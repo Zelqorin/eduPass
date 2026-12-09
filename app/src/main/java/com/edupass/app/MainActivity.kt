@@ -1,24 +1,17 @@
 package com.edupass.app
 
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.runtime.Composable
+import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import com.edupass.app.ui.student.notifications.NotificationsScreen
-import com.edupass.app.ui.student.passes.PermissionDetailsScreen
-import com.edupass.app.ui.student.passes.DigitalPermissionPassScreen
-import com.edupass.app.ui.student.requests.MyRequestsScreen
-import com.edupass.app.ui.student.permission.RequestReviewScreen
-import com.edupass.app.ui.student.permission.DocumentUploadScreen
-import com.edupass.app.ui.student.permission.ApplyPermissionScreen
-import com.edupass.app.ui.student.dashboard.StudentDashboardScreen
 import com.edupass.app.ui.faculty.FacultyTypography
 import com.edupass.app.ui.faculty.dashboard.FacultyDashboardScreen
 import com.edupass.app.ui.faculty.live.CurrentlyOutsideScreen
@@ -28,18 +21,33 @@ import com.edupass.app.ui.faculty.reports.FacultyReportsScreen
 import com.edupass.app.ui.faculty.requests.PermissionRequestsScreen
 import com.edupass.app.ui.faculty.requests.ReviewRequestScreen
 import com.edupass.app.ui.faculty.sections.SectionOverviewScreen
-import com.edupass.app.ui.login.UserRole
 import com.edupass.app.ui.login.LoginScreen
+import com.edupass.app.ui.login.UserRole
+import com.edupass.app.ui.principal.approvals.PrincipalPendingApprovalsScreen
+import com.edupass.app.ui.principal.approvals.PrincipalReviewRequestData
+import com.edupass.app.ui.principal.approvals.PrincipalReviewRequestScreen
+import com.edupass.app.ui.principal.dashboard.PrincipalDashboardScreen
+import com.edupass.app.ui.principal.live.PrincipalCurrentlyOutsideScreen
+import com.edupass.app.ui.principal.notifications.PrincipalNotificationsScreen
+import com.edupass.app.ui.principal.profile.PrincipalProfileScreen
+import com.edupass.app.ui.principal.reports.PrincipalDepartmentActivityScreen
 import com.edupass.app.ui.splash.SplashScreen
+import com.edupass.app.ui.student.dashboard.StudentDashboardScreen
+import com.edupass.app.ui.student.notifications.NotificationsScreen
+import com.edupass.app.ui.student.passes.DigitalPermissionPassScreen
+import com.edupass.app.ui.student.passes.PermissionDetailsScreen
+import com.edupass.app.ui.student.permission.ApplyPermissionScreen
+import com.edupass.app.ui.student.permission.DocumentUploadScreen
+import com.edupass.app.ui.student.permission.RequestReviewScreen
+import com.edupass.app.ui.student.requests.MyRequestsScreen
 import com.edupass.app.ui.theme.EduPassTheme
 import kotlinx.coroutines.delay
 
 enum class Screen {
     Splash,
     Login,
+    // Student screens
     StudentDashBoard,
-    FacultyDashboard,
-    AdminDashboard,
     ApplyPermission,
     DocumentUpload,
     RequestReview,
@@ -47,6 +55,9 @@ enum class Screen {
     Notifications,
     Passes,
     PermissionDetails,
+    Profile,
+    // Faculty screens
+    FacultyDashboard,
     FacultySectionOverview,
     FacultyPermissionRequests,
     FacultyReviewRequest,
@@ -54,7 +65,16 @@ enum class Screen {
     FacultyOverview,
     FacultyReports,
     FacultyProfile,
-    Profile
+    // Principal screens
+    PrincipalDashboard,
+    PrincipalPendingApprovals,
+    PrincipalReviewRequest,
+    PrincipalCurrentlyOutside,
+    PrincipalDepartmentActivity,
+    PrincipalProfile,
+    PrincipalNotifications,
+    // Admin (reserved for future web dashboard)
+    AdminDashboard
 }
 
 class MainActivity : ComponentActivity() {
@@ -64,11 +84,35 @@ class MainActivity : ComponentActivity() {
         setContent {
             EduPassTheme {
                 var currentScreen by remember { mutableStateOf(Screen.Splash) }
+                var selectedPrincipalRequestId by remember { mutableStateOf("REQ-002") }
 
-                BackHandler(enabled = currentScreen != Screen.Splash && currentScreen != Screen.Login && currentScreen != Screen.StudentDashBoard && currentScreen != Screen.FacultyDashboard) {
+                // Graceful handler for missing Principal Sections screen
+                val onPrincipalSectionsUnavailable: () -> Unit = {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Principal sections view will be available in an upcoming update.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+
+                // Centralized BackHandler for Student, Faculty, and Principal
+                BackHandler(
+                    enabled = currentScreen != Screen.Splash &&
+                            currentScreen != Screen.Login &&
+                            currentScreen != Screen.StudentDashBoard &&
+                            currentScreen != Screen.FacultyDashboard &&
+                            currentScreen != Screen.PrincipalDashboard
+                ) {
                     when (currentScreen) {
+                        // Student back navigation
                         Screen.Notifications -> currentScreen = Screen.StudentDashBoard
                         Screen.PermissionDetails -> currentScreen = Screen.Passes
+                        Screen.ApplyPermission -> currentScreen = Screen.StudentDashBoard
+                        Screen.DocumentUpload -> currentScreen = Screen.ApplyPermission
+                        Screen.RequestReview -> currentScreen = Screen.DocumentUpload
+                        Screen.MyRequests, Screen.Passes, Screen.Profile -> currentScreen = Screen.StudentDashBoard
+
+                        // Faculty back navigation
                         Screen.FacultySectionOverview,
                         Screen.FacultyPermissionRequests,
                         Screen.FacultyLive,
@@ -76,53 +120,135 @@ class MainActivity : ComponentActivity() {
                         Screen.FacultyOverview,
                         Screen.FacultyReports -> currentScreen = Screen.FacultyDashboard
                         Screen.FacultyReviewRequest -> currentScreen = Screen.FacultyPermissionRequests
+
+                        // Principal back navigation
+                        Screen.PrincipalReviewRequest -> currentScreen = Screen.PrincipalPendingApprovals
+                        Screen.PrincipalPendingApprovals,
+                        Screen.PrincipalCurrentlyOutside,
+                        Screen.PrincipalDepartmentActivity,
+                        Screen.PrincipalProfile,
+                        Screen.PrincipalNotifications -> currentScreen = Screen.PrincipalDashboard
+
                         else -> currentScreen = Screen.StudentDashBoard
                     }
                 }
-                
+
                 when (currentScreen) {
+                    // -----------------------------------------------------------------
+                    // Entry Flows
+                    // -----------------------------------------------------------------
                     Screen.Splash -> {
                         SplashScreen()
-                        // 2-second splash timer before transitioning to Login
                         LaunchedEffect(Unit) {
                             delay(2000)
                             currentScreen = Screen.Login
                         }
                     }
+
                     Screen.Login -> {
                         LoginScreen(
                             onSignInClick = { collegeId, role ->
-                                currentScreen = when (role) {
-                                    UserRole.STUDENT -> Screen.StudentDashBoard
-                                    UserRole.FACULTY -> Screen.FacultyDashboard
-                                    UserRole.ADMIN -> Screen.AdminDashboard
+                                currentScreen = when {
+                                    // Route Principal accounts (HOD / Principal IDs or Admin selector)
+                                    collegeId.startsWith("HOD", ignoreCase = true) ||
+                                    collegeId.contains("principal", ignoreCase = true) ||
+                                    collegeId.contains("raman", ignoreCase = true) ||
+                                    role == UserRole.ADMIN -> {
+                                        Screen.PrincipalDashboard
+                                    }
+                                    role == UserRole.FACULTY -> Screen.FacultyDashboard
+                                    else -> Screen.StudentDashBoard
                                 }
                             }
                         )
                     }
+
+                    Screen.AdminDashboard -> {
+                        Text(text = "Admin Dashboard Coming Soon on Web")
+                    }
+
+                    // -----------------------------------------------------------------
+                    // Student Screens
+                    // -----------------------------------------------------------------
                     Screen.StudentDashBoard -> {
                         StudentDashboardScreen(
-                            onNotificationClick = {
-                                currentScreen = Screen.Notifications
-                            },
-                            
-                            onRequestPermissionClick = {
-                                currentScreen = Screen.ApplyPermission
-                            },
-                            onRequestsTabClick = {
-                                currentScreen = Screen.MyRequests
-                            },
-                                
-                            onPassesTabClick = {
-                                currentScreen = Screen.Passes
-                            },
-                                
-                            onProfileTabClick = {
-                                currentScreen = Screen.Profile
+                            onNotificationClick = { currentScreen = Screen.Notifications },
+                            onRequestPermissionClick = { currentScreen = Screen.ApplyPermission },
+                            onRequestsTabClick = { currentScreen = Screen.MyRequests },
+                            onPassesTabClick = { currentScreen = Screen.Passes },
+                            onProfileTabClick = { currentScreen = Screen.Profile }
+                        )
+                    }
+
+                    Screen.ApplyPermission -> {
+                        ApplyPermissionScreen(
+                            onBackClick = { currentScreen = Screen.StudentDashBoard },
+                            onNotificationClick = { currentScreen = Screen.Notifications },
+                            onNextClick = { currentScreen = Screen.DocumentUpload }
+                        )
+                    }
+
+                    Screen.DocumentUpload -> {
+                        DocumentUploadScreen(
+                            onBackClick = { currentScreen = Screen.ApplyPermission },
+                            onContinueClick = { currentScreen = Screen.RequestReview }
+                        )
+                    }
+
+                    Screen.RequestReview -> {
+                        RequestReviewScreen(
+                            onEditDetailsClick = { currentScreen = Screen.ApplyPermission }
+                        )
+                    }
+
+                    Screen.MyRequests -> {
+                        MyRequestsScreen(
+                            onNotificationClick = { currentScreen = Screen.Notifications },
+                            onBottomNavTabSelected = { index ->
+                                when (index) {
+                                    0 -> currentScreen = Screen.StudentDashBoard
+                                    2 -> currentScreen = Screen.Passes
+                                    3 -> currentScreen = Screen.Profile
+                                }
                             }
                         )
                     }
-                    
+
+                    Screen.Passes -> {
+                        DigitalPermissionPassScreen(
+                            onBackClick = { currentScreen = Screen.StudentDashBoard },
+                            onNotificationClick = { currentScreen = Screen.Notifications },
+                            onViewDigitalPassClick = { currentScreen = Screen.PermissionDetails },
+                            onBottomNavTabSelected = { index ->
+                                when (index) {
+                                    0 -> currentScreen = Screen.StudentDashBoard
+                                    1 -> currentScreen = Screen.MyRequests
+                                    3 -> currentScreen = Screen.Profile
+                                }
+                            }
+                        )
+                    }
+
+                    Screen.Profile -> {
+                        Text(text = "Profile Coming Soon")
+                    }
+
+                    Screen.Notifications -> {
+                        NotificationsScreen(
+                            onBackClick = { currentScreen = Screen.StudentDashBoard }
+                        )
+                    }
+
+                    Screen.PermissionDetails -> {
+                        PermissionDetailsScreen(
+                            onBackClick = { currentScreen = Screen.Passes },
+                            onNotificationClick = { currentScreen = Screen.Notifications }
+                        )
+                    }
+
+                    // -----------------------------------------------------------------
+                    // Faculty Screens
+                    // -----------------------------------------------------------------
                     Screen.FacultyDashboard -> {
                         FacultyTypography {
                             FacultyDashboardScreen(
@@ -206,102 +332,99 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     }
-                    
-                    Screen.AdminDashboard -> {
-                        androidx.compose.material3.Text(text = "Admin Dashboard Coming Soon")
+
+                    // -----------------------------------------------------------------
+                    // Principal Screens
+                    // -----------------------------------------------------------------
+                    Screen.PrincipalDashboard -> {
+                        PrincipalDashboardScreen(
+                            onReviewApprovalsClick = { currentScreen = Screen.PrincipalPendingApprovals },
+                            onViewLiveClick = { currentScreen = Screen.PrincipalCurrentlyOutside },
+                            onDepartmentReportsClick = { currentScreen = Screen.PrincipalDepartmentActivity },
+                            onApprovalRulesClick = { currentScreen = Screen.PrincipalProfile },
+                            onHomeTabClick = { currentScreen = Screen.PrincipalDashboard },
+                            onSectionsTabClick = onPrincipalSectionsUnavailable,
+                            onLiveTabClick = { currentScreen = Screen.PrincipalCurrentlyOutside },
+                            onProfileTabClick = { currentScreen = Screen.PrincipalProfile }
+                        )
                     }
-                    
-                    Screen.ApplyPermission -> {
-                        ApplyPermissionScreen(
-                            onBackClick = {
-                                currentScreen = Screen.StudentDashBoard
-                            },
-                            onNotificationClick = {
-                                currentScreen = Screen.Notifications
-                            },
-                            onNextClick = {
-                                currentScreen = Screen.DocumentUpload
+
+                    Screen.PrincipalPendingApprovals -> {
+                        PrincipalPendingApprovalsScreen(
+                            onRequestClick = { requestId ->
+                                selectedPrincipalRequestId = requestId
+                                currentScreen = Screen.PrincipalReviewRequest
                             }
                         )
                     }
-                    Screen.DocumentUpload -> {
-                        DocumentUploadScreen(
-                            onBackClick = {
-                                currentScreen = Screen.ApplyPermission
-                            },
-                            onContinueClick = {
-                                currentScreen = Screen.RequestReview
+
+                    Screen.PrincipalReviewRequest -> {
+                        val reviewData = remember(selectedPrincipalRequestId) {
+                            when (selectedPrincipalRequestId) {
+                                "REQ-001" -> PrincipalReviewRequestData(
+                                    studentName = "Riya Shah",
+                                    rollNumber = "22CSE1012",
+                                    type = "Workshop",
+                                    date = "19 Jun 2025"
+                                )
+                                "REQ-003" -> PrincipalReviewRequestData(
+                                    studentName = "Meera Iyer",
+                                    rollNumber = "22CSE1088",
+                                    type = "Medical",
+                                    date = "18 Jun 2025"
+                                )
+                                else -> PrincipalReviewRequestData() // Default Arjun Kumar (REQ-002)
+                            }
+                        }
+
+                        PrincipalReviewRequestScreen(
+                            data = reviewData,
+                            onDocumentClick = { fileName ->
+                                Toast.makeText(this@MainActivity, "Opening $fileName", Toast.LENGTH_SHORT).show()
                             }
                         )
                     }
-                    Screen.RequestReview -> {
-                        RequestReviewScreen(
-                            onEditDetailsClick = {
-                                currentScreen = Screen.ApplyPermission
+
+                    Screen.PrincipalCurrentlyOutside -> {
+                        PrincipalCurrentlyOutsideScreen(
+                            onViewPassClick = { passId ->
+                                Toast.makeText(this@MainActivity, "Pass details for $passId", Toast.LENGTH_SHORT).show()
                             }
                         )
                     }
-                    Screen.MyRequests -> {
-                        MyRequestsScreen(
-                            onNotificationClick = {
-                                currentScreen = Screen.Notifications
-                            },
-                            
-                            onBottomNavTabSelected = { index ->
-                                when (index) {
-                                    0 -> currentScreen = Screen.StudentDashBoard
-                                    2 -> currentScreen = Screen.Passes
-                                    3 -> currentScreen = Screen.Profile
-                                }
-                            }
+
+                    Screen.PrincipalDepartmentActivity -> {
+                        PrincipalDepartmentActivityScreen(
+                            onLiveSnapshotClick = { currentScreen = Screen.PrincipalCurrentlyOutside }
                         )
                     }
-                    
-                    Screen.Passes -> {
-                        DigitalPermissionPassScreen(
-                            onBackClick = {
-                                currentScreen = Screen.StudentDashBoard
-                            },
-                                
-                            onNotificationClick = {
-                                currentScreen = Screen.Notifications
-                            },
-                            
-                            onViewDigitalPassClick = {
-                                currentScreen = Screen.PermissionDetails
-                            },
-                                
-                            onBottomNavTabSelected = { index ->
-                                when (index) {
-                                    0 -> currentScreen = Screen.StudentDashBoard
-                                    1 -> currentScreen = Screen.MyRequests
-                                    3 -> currentScreen = Screen.Profile
-                                }
-                            }
+
+                    Screen.PrincipalNotifications -> {
+                        PrincipalNotificationsScreen(
+                            onHomeNavClick = { currentScreen = Screen.PrincipalDashboard },
+                            onMySectionsNavClick = onPrincipalSectionsUnavailable,
+                            onLiveNavClick = { currentScreen = Screen.PrincipalCurrentlyOutside },
+                            onProfileNavClick = { currentScreen = Screen.PrincipalProfile }
                         )
                     }
-                    
-                    Screen.Profile -> {
-                        androidx.compose.material3.Text(text = "Profile Coming Soon")
-                    }
-                    
-                    Screen.Notifications -> {
-                        NotificationsScreen(
-                            onBackClick = {
-                                currentScreen = Screen.StudentDashBoard
-                            }
-                        )
-                    }
-                    
-                    Screen.PermissionDetails -> {
-                        PermissionDetailsScreen(
-                            onBackClick = {
-                                currentScreen = Screen.Passes
+
+                    Screen.PrincipalProfile -> {
+                        PrincipalProfileScreen(
+                            onNotificationPreferencesClick = { currentScreen = Screen.PrincipalNotifications },
+                            onApprovalRulesClick = {
+                                Toast.makeText(this@MainActivity, "Approval rules: Department-wide active", Toast.LENGTH_SHORT).show()
                             },
-                            
-                            onNotificationClick = {
-                                currentScreen = Screen.Notifications
-                            }
+                            onDelegationClick = {
+                                Toast.makeText(this@MainActivity, "Delegation settings configured", Toast.LENGTH_SHORT).show()
+                            },
+                            onHelpSupportClick = {
+                                Toast.makeText(this@MainActivity, "Support contact: support@viit.ac.in", Toast.LENGTH_SHORT).show()
+                            },
+                            onSignOutClick = { currentScreen = Screen.Login },
+                            onHomeTabClick = { currentScreen = Screen.PrincipalDashboard },
+                            onSectionsTabClick = onPrincipalSectionsUnavailable,
+                            onLiveTabClick = { currentScreen = Screen.PrincipalCurrentlyOutside },
+                            onProfileTabClick = { currentScreen = Screen.PrincipalProfile }
                         )
                     }
                 }
