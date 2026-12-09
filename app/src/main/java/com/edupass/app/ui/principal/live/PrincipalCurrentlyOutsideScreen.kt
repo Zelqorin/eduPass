@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -25,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -42,10 +42,12 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.edupass.app.R
+import com.edupass.app.ui.components.PrincipalBottomNavBar
 import com.edupass.app.ui.theme.EduPassBlue
 import com.edupass.app.ui.theme.EduPassCardBorder
 import com.edupass.app.ui.theme.EduPassNavy
@@ -53,10 +55,6 @@ import com.edupass.app.ui.theme.EduPassScreenBg
 import com.edupass.app.ui.theme.EduPassTextSecondary
 import com.edupass.app.ui.theme.EduPassTheme
 import com.edupass.app.ui.theme.EduPassWhite
-
-// ---------------------------------------------------------------------------
-// Data Models
-// ---------------------------------------------------------------------------
 
 enum class DepartmentFilter(val label: String) {
     ALL_DEPARTMENTS("All departments"),
@@ -82,20 +80,18 @@ data class OutsideStudentCardData(
     val department: DepartmentFilter = DepartmentFilter.CSE
 )
 
-// ---------------------------------------------------------------------------
-// Main Screen Composable
-// ---------------------------------------------------------------------------
-
 @Composable
 fun PrincipalCurrentlyOutsideScreen(
     modifier: Modifier = Modifier,
-    onViewPassClick: (String) -> Unit = {}
+    onViewPassClick: (String) -> Unit = {},
+    onHomeTabClick: () -> Unit = {},
+    onSectionsTabClick: () -> Unit = {},
+    onLiveTabClick: () -> Unit = {},
+    onProfileTabClick: () -> Unit = {}
 ) {
-    // Independent filter states
     var selectedDepartment by rememberSaveable { mutableStateOf(DepartmentFilter.ALL_DEPARTMENTS) }
     var selectedYear by rememberSaveable { mutableStateOf(YearFilter.ALL) }
 
-    // Reference sample student records
     val sampleStudents = remember {
         listOf(
             OutsideStudentCardData(
@@ -125,7 +121,6 @@ fun PrincipalCurrentlyOutsideScreen(
         )
     }
 
-    // Filter dynamic list based on selected state
     val visibleStudents = remember(selectedDepartment, selectedYear) {
         sampleStudents.filter { student ->
             val matchesDept = selectedDepartment == DepartmentFilter.ALL_DEPARTMENTS || student.department == selectedDepartment
@@ -140,128 +135,136 @@ fun PrincipalCurrentlyOutsideScreen(
         }
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(EduPassScreenBg)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-        horizontalAlignment = Alignment.Start
-    ) {
-        // 1. Header: Logo, App Name, Principal Role
-        PrincipalHeader()
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        // 2. Eyebrow, Title & Subtitle
-        Text(
-            text = "• LIVE MONITORING",
-            color = EduPassTextSecondary,
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.8.sp
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = "Currently outside",
-            color = EduPassNavy,
-            fontSize = 28.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = (-0.5).sp
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = "18 students have Active permissions right now",
-            color = EduPassTextSecondary,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Normal
-        )
-
-        Spacer(modifier = Modifier.height(18.dp))
-
-        // 3. Department Filters Row
-        Row(
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = EduPassScreenBg,
+        bottomBar = {
+            PrincipalBottomNavBar(
+                selectedTab = 2, // Live selected
+                onHomeClick = onHomeTabClick,
+                onSectionsClick = onSectionsTabClick,
+                onLiveClick = onLiveTabClick,
+                onProfileClick = onProfileTabClick
+            )
+        }
+    ) { innerPadding ->
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                .fillMaxSize()
+                .padding(innerPadding)
+                .statusBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.Start
         ) {
-            DepartmentFilter.entries.forEach { dept ->
-                FilterChip(
-                    label = dept.label,
-                    isSelected = selectedDepartment == dept,
-                    onClick = { selectedDepartment = dept }
-                )
+            // Header
+            PrincipalHeader()
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            // Eyebrow, Title & Subtitle
+            Text(
+                text = "• LIVE MONITORING",
+                color = EduPassTextSecondary,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.8.sp
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "Currently outside",
+                color = EduPassNavy,
+                fontSize = 28.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.5).sp
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "18 students have Active permissions right now",
+                color = EduPassTextSecondary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Normal
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Department Filters Row
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                DepartmentFilter.entries.forEach { dept ->
+                    FilterChip(
+                        label = dept.label,
+                        isSelected = selectedDepartment == dept,
+                        onClick = { selectedDepartment = dept }
+                    )
+                }
             }
-        }
 
-        Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-        // 4. Year Filters Row
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            YearFilter.entries.forEach { year ->
-                FilterChip(
-                    label = year.label,
-                    isSelected = selectedYear == year,
-                    onClick = { selectedYear = year }
-                )
+            // Year Filters Row
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                YearFilter.entries.forEach { year ->
+                    FilterChip(
+                        label = year.label,
+                        isSelected = selectedYear == year,
+                        onClick = { selectedYear = year }
+                    )
+                }
             }
-        }
 
-        Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-        // 5. Statistics Card (Currently outside 18 & Visible list 3)
-        StatisticsOverviewCard(
-            totalOutsideCount = 18,
-            visibleListCount = visibleStudents.size
-        )
+            // Statistics Card
+            StatisticsOverviewCard(
+                totalOutsideCount = 18,
+                visibleListCount = visibleStudents.size
+            )
 
-        Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-        // 6. Section Distribution Card
-        SectionDistributionCard(
-            totalStudents = 18,
-            shownStudents = visibleStudents.size
-        )
+            // Section Distribution Card
+            SectionDistributionCard(
+                totalStudents = 18,
+                shownStudents = visibleStudents.size
+            )
 
-        Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-        // 7. Student Cards List
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            visibleStudents.forEach { student ->
-                StudentOutsideCard(
-                    data = student,
-                    onViewPassClick = { onViewPassClick(student.id) }
-                )
+            // Student Cards List
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                visibleStudents.forEach { student ->
+                    StudentOutsideCard(
+                        data = student,
+                        onViewPassClick = { onViewPassClick(student.id) }
+                    )
+                }
             }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Text(
+                text = "Last updated just now",
+                color = EduPassTextSecondary,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Normal,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
         }
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        // 8. Footer Note
-        Text(
-            text = "Last updated just now",
-            color = EduPassTextSecondary,
-            fontSize = 12.5.sp,
-            fontWeight = FontWeight.Normal,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
     }
 }
-
-// ---------------------------------------------------------------------------
-// Header Component
-// ---------------------------------------------------------------------------
 
 @Composable
 private fun PrincipalHeader() {
@@ -294,10 +297,6 @@ private fun PrincipalHeader() {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Reusable Filter Chip
-// ---------------------------------------------------------------------------
-
 @Composable
 private fun FilterChip(
     label: String,
@@ -329,10 +328,6 @@ private fun FilterChip(
     }
 }
 
-// ---------------------------------------------------------------------------
-// Statistics Card
-// ---------------------------------------------------------------------------
-
 @Composable
 private fun StatisticsOverviewCard(
     totalOutsideCount: Int,
@@ -348,14 +343,11 @@ private fun StatisticsOverviewCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 16.dp),
+                .padding(horizontal = 18.dp, vertical = 14.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Stat 1: Currently outside
-            Row(
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
                         .size(34.dp)
@@ -384,10 +376,7 @@ private fun StatisticsOverviewCard(
                 )
             }
 
-            // Stat 2: Visible list
-            Row(
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
                         .size(34.dp)
@@ -419,10 +408,6 @@ private fun StatisticsOverviewCard(
     }
 }
 
-// ---------------------------------------------------------------------------
-// Section Distribution Card
-// ---------------------------------------------------------------------------
-
 @Composable
 private fun SectionDistributionCard(
     totalStudents: Int,
@@ -440,7 +425,6 @@ private fun SectionDistributionCard(
                 .fillMaxWidth()
                 .padding(16.dp)
         ) {
-            // Header Row: Bar chart icon + Title
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
@@ -463,37 +447,23 @@ private fun SectionDistributionCard(
                 )
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            // 3 Progress Bars (Section A, Section B, Section C)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                SectionProgressBar(
-                    sectionLabel = "Section A",
-                    count = 1,
-                    modifier = Modifier.weight(1f)
-                )
-                SectionProgressBar(
-                    sectionLabel = "Section B",
-                    count = 1,
-                    modifier = Modifier.weight(1f)
-                )
-                SectionProgressBar(
-                    sectionLabel = "Section C",
-                    count = 1,
-                    modifier = Modifier.weight(1f)
-                )
+                SectionProgressBar(sectionLabel = "Section A", count = 1, modifier = Modifier.weight(1f))
+                SectionProgressBar(sectionLabel = "Section B", count = 1, modifier = Modifier.weight(1f))
+                SectionProgressBar(sectionLabel = "Section C", count = 1, modifier = Modifier.weight(1f))
             }
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Footer tally
             Text(
                 text = "$shownStudents of $totalStudents students shown · A: 1 · B: 1 · C: 1",
                 color = EduPassTextSecondary,
-                fontSize = 12.5.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Normal
             )
         }
@@ -515,13 +485,13 @@ private fun SectionProgressBar(
             Text(
                 text = sectionLabel,
                 color = EduPassTextSecondary,
-                fontSize = 12.5.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Normal
             )
             Text(
                 text = "$count",
                 color = EduPassNavy,
-                fontSize = 13.sp,
+                fontSize = 12.5.sp,
                 fontWeight = FontWeight.Bold
             )
         }
@@ -546,10 +516,6 @@ private fun SectionProgressBar(
     }
 }
 
-// ---------------------------------------------------------------------------
-// Student Outside Card
-// ---------------------------------------------------------------------------
-
 @Composable
 private fun StudentOutsideCard(
     data: OutsideStudentCardData,
@@ -567,17 +533,15 @@ private fun StudentOutsideCard(
                 .fillMaxWidth()
                 .padding(16.dp)
         ) {
-            // Year and Section
             Text(
                 text = "${data.year} · ${data.section}",
                 color = EduPassTextSecondary,
-                fontSize = 12.5.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Normal
             )
 
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(3.dp))
 
-            // Name & "Permission active" Badge
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -587,14 +551,19 @@ private fun StudentOutsideCard(
                     text = data.name,
                     color = EduPassNavy,
                     fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f, fill = false),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
+
+                Spacer(modifier = Modifier.width(8.dp))
 
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
                         .background(EduPassBlue)
-                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -606,24 +575,22 @@ private fun StudentOutsideCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(3.dp))
 
-            // Permission type & Time Slot
             Text(
                 text = "${data.permissionType} · ${data.timeSlot}",
                 color = EduPassTextSecondary,
-                fontSize = 13.5.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Normal
             )
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            // Full-width Outlined "View pass" Button
             OutlinedButton(
                 onClick = onViewPassClick,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(44.dp),
+                    .height(42.dp),
                 shape = RoundedCornerShape(10.dp),
                 border = BorderStroke(1.dp, EduPassCardBorder),
                 colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
@@ -641,10 +608,6 @@ private fun StudentOutsideCard(
         }
     }
 }
-
-// ---------------------------------------------------------------------------
-// Standalone Vector Icons
-// ---------------------------------------------------------------------------
 
 private object LiveMonitoringIcons {
     val LocationPin: ImageVector = ImageVector.Builder(
@@ -710,10 +673,6 @@ private object LiveMonitoringIcons {
         lineTo(18f, 14f)
     }.build()
 }
-
-// ---------------------------------------------------------------------------
-// Preview
-// ---------------------------------------------------------------------------
 
 @Preview(
     showBackground = true,

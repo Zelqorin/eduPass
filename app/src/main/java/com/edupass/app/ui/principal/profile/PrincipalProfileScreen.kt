@@ -4,7 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -28,13 +26,9 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,19 +43,15 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.edupass.app.R
+import com.edupass.app.ui.components.PrincipalBottomNavBar
 import com.edupass.app.ui.theme.EduPassBlue
 import com.edupass.app.ui.theme.EduPassCardBorder
 import com.edupass.app.ui.theme.EduPassNavy
 import com.edupass.app.ui.theme.EduPassRed
 import com.edupass.app.ui.theme.EduPassScreenBg
-import com.edupass.app.ui.theme.EduPassTextMuted
 import com.edupass.app.ui.theme.EduPassTextSecondary
 import com.edupass.app.ui.theme.EduPassTheme
 import com.edupass.app.ui.theme.EduPassWhite
-
-// ---------------------------------------------------------------------------
-// Data Model & Navigation Enums
-// ---------------------------------------------------------------------------
 
 data class PrincipalProfileData(
     val name: String = "Prof. N. Raman",
@@ -71,17 +61,6 @@ data class PrincipalProfileData(
     val department: String = "Computer Science & Engineering",
     val approvalScope: String = "Department-wide"
 )
-
-enum class PrincipalProfileTab(val label: String) {
-    HOME("Home"),
-    MY_SECTIONS("My sections"),
-    LIVE("Live"),
-    PROFILE("Profile")
-}
-
-// ---------------------------------------------------------------------------
-// Main Screen Composable
-// ---------------------------------------------------------------------------
 
 @Composable
 fun PrincipalProfileScreen(
@@ -97,23 +76,16 @@ fun PrincipalProfileScreen(
     onLiveTabClick: () -> Unit = {},
     onProfileTabClick: () -> Unit = {}
 ) {
-    var selectedTabIndex by remember { mutableIntStateOf(PrincipalProfileTab.PROFILE.ordinal) }
-
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = EduPassScreenBg,
         bottomBar = {
-            PrincipalProfileBottomNavBar(
-                selectedIndex = selectedTabIndex,
-                onTabSelected = { index ->
-                    selectedTabIndex = index
-                    when (PrincipalProfileTab.entries[index]) {
-                        PrincipalProfileTab.HOME -> onHomeTabClick()
-                        PrincipalProfileTab.MY_SECTIONS -> onSectionsTabClick()
-                        PrincipalProfileTab.LIVE -> onLiveTabClick()
-                        PrincipalProfileTab.PROFILE -> onProfileTabClick()
-                    }
-                }
+            PrincipalBottomNavBar(
+                selectedTab = 3, // Profile selected
+                onHomeClick = onHomeTabClick,
+                onSectionsClick = onSectionsTabClick,
+                onLiveClick = onLiveTabClick,
+                onProfileClick = onProfileTabClick
             )
         }
     ) { innerPadding ->
@@ -123,15 +95,15 @@ fun PrincipalProfileScreen(
                 .padding(innerPadding)
                 .statusBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(horizontal = 20.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.Start
         ) {
-            // 1. Header: Logo, App Name, Principal Role
+            // Header
             PrincipalProfileHeader()
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-            // 2. Eyebrow & Title
+            // Eyebrow & Title
             Text(
                 text = "PRINCIPAL WORKSPACE",
                 color = EduPassTextSecondary,
@@ -139,7 +111,7 @@ fun PrincipalProfileScreen(
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 0.8.sp
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = "Principal profile",
                 color = EduPassNavy,
@@ -148,36 +120,36 @@ fun PrincipalProfileScreen(
                 letterSpacing = (-0.5).sp
             )
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-            // 3. Identity Card (Avatar + Name + Designation)
+            // Identity Card
             IdentityCard(profileData = profileData)
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-            // 4. "Work profile" Section
+            // Work profile section
             Text(
                 text = "Work profile",
                 color = EduPassNavy,
-                fontSize = 18.sp,
+                fontSize = 17.sp,
                 fontWeight = FontWeight.Bold
             )
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             WorkProfileCard(profileData = profileData)
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-            // 5. "Settings" Section
+            // Settings section
             Text(
                 text = "Settings",
                 color = EduPassNavy,
-                fontSize = 18.sp,
+                fontSize = 17.sp,
                 fontWeight = FontWeight.Bold
             )
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             SettingsCard(
                 onNotificationPreferencesClick = onNotificationPreferencesClick,
@@ -186,15 +158,15 @@ fun PrincipalProfileScreen(
                 onHelpSupportClick = onHelpSupportClick
             )
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            // 6. Sign Out Action
+            // Sign out button
             OutlinedButton(
                 onClick = onSignOutClick,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp),
-                shape = RoundedCornerShape(14.dp),
+                    .height(46.dp),
+                shape = RoundedCornerShape(12.dp),
                 border = BorderStroke(1.dp, Color(0xFFFCA5A5)),
                 colors = ButtonDefaults.outlinedButtonColors(
                     containerColor = EduPassWhite,
@@ -208,26 +180,22 @@ fun PrincipalProfileScreen(
                     Image(
                         imageVector = ProfileIcons.Logout,
                         contentDescription = null,
-                        modifier = Modifier.size(17.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Sign out",
                         color = EduPassRed,
-                        fontSize = 14.5.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 }
-
-// ---------------------------------------------------------------------------
-// Header Component
-// ---------------------------------------------------------------------------
 
 @Composable
 private fun PrincipalProfileHeader() {
@@ -260,14 +228,10 @@ private fun PrincipalProfileHeader() {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Identity Card
-// ---------------------------------------------------------------------------
-
 @Composable
 private fun IdentityCard(profileData: PrincipalProfileData) {
     Card(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = EduPassWhite),
         border = BorderStroke(1.dp, EduPassCardBorder),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
@@ -276,13 +240,12 @@ private fun IdentityCard(profileData: PrincipalProfileData) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp),
+                .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Circular Avatar initials
             Box(
                 modifier = Modifier
-                    .size(58.dp)
+                    .size(56.dp)
                     .clip(CircleShape)
                     .background(EduPassBlue),
                 contentAlignment = Alignment.Center
@@ -295,30 +258,26 @@ private fun IdentityCard(profileData: PrincipalProfileData) {
                 )
             }
 
-            Spacer(modifier = Modifier.width(16.dp))
+            Spacer(modifier = Modifier.width(14.dp))
 
             Column {
                 Text(
                     text = profileData.name,
                     color = EduPassNavy,
-                    fontSize = 20.sp,
+                    fontSize = 19.sp,
                     fontWeight = FontWeight.Bold
                 )
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(3.dp))
                 Text(
                     text = profileData.designation,
                     color = EduPassTextSecondary,
-                    fontSize = 13.5.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Normal
                 )
             }
         }
     }
 }
-
-// ---------------------------------------------------------------------------
-// Work Profile Card
-// ---------------------------------------------------------------------------
 
 @Composable
 private fun WorkProfileCard(profileData: PrincipalProfileData) {
@@ -332,26 +291,26 @@ private fun WorkProfileCard(profileData: PrincipalProfileData) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 6.dp)
+                .padding(horizontal = 16.dp, vertical = 4.dp)
         ) {
             // Row 1: Employee ID
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 14.dp),
+                    .padding(vertical = 11.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = "Employee ID",
                     color = EduPassNavy,
-                    fontSize = 14.5.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
                     text = profileData.employeeId,
                     color = EduPassTextSecondary,
-                    fontSize = 14.sp,
+                    fontSize = 13.5.sp,
                     fontWeight = FontWeight.Normal
                 )
             }
@@ -362,7 +321,7 @@ private fun WorkProfileCard(profileData: PrincipalProfileData) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 14.dp),
+                    .padding(vertical = 11.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -383,7 +342,7 @@ private fun WorkProfileCard(profileData: PrincipalProfileData) {
                     Text(
                         text = "Department",
                         color = EduPassNavy,
-                        fontSize = 14.5.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -391,7 +350,7 @@ private fun WorkProfileCard(profileData: PrincipalProfileData) {
                 Text(
                     text = profileData.department,
                     color = EduPassTextSecondary,
-                    fontSize = 13.5.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Normal,
                     textAlign = TextAlign.End,
                     modifier = Modifier.weight(1f, fill = false)
@@ -404,7 +363,7 @@ private fun WorkProfileCard(profileData: PrincipalProfileData) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 14.dp),
+                    .padding(vertical = 11.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -425,7 +384,7 @@ private fun WorkProfileCard(profileData: PrincipalProfileData) {
                     Text(
                         text = "Approval scope",
                         color = EduPassNavy,
-                        fontSize = 14.5.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -433,17 +392,13 @@ private fun WorkProfileCard(profileData: PrincipalProfileData) {
                 Text(
                     text = profileData.approvalScope,
                     color = EduPassTextSecondary,
-                    fontSize = 14.sp,
+                    fontSize = 13.5.sp,
                     fontWeight = FontWeight.Normal
                 )
             }
         }
     }
 }
-
-// ---------------------------------------------------------------------------
-// Settings Card
-// ---------------------------------------------------------------------------
 
 @Composable
 private fun SettingsCard(
@@ -460,34 +415,30 @@ private fun SettingsCard(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Row 1: Notification preferences
             SettingRow(
                 icon = ProfileIcons.NotificationBell,
                 title = "Notification preferences",
                 onClick = onNotificationPreferencesClick
             )
 
-            ProfileDivider(modifier = Modifier.padding(horizontal = 18.dp))
+            ProfileDivider(modifier = Modifier.padding(horizontal = 16.dp))
 
-            // Row 2: Approval rules
             SettingRow(
                 icon = ProfileIcons.ApprovalRules,
                 title = "Approval rules",
                 onClick = onApprovalRulesClick
             )
 
-            ProfileDivider(modifier = Modifier.padding(horizontal = 18.dp))
+            ProfileDivider(modifier = Modifier.padding(horizontal = 16.dp))
 
-            // Row 3: Delegation
             SettingRow(
                 icon = ProfileIcons.Delegation,
                 title = "Delegation",
                 onClick = onDelegationClick
             )
 
-            ProfileDivider(modifier = Modifier.padding(horizontal = 18.dp))
+            ProfileDivider(modifier = Modifier.padding(horizontal = 16.dp))
 
-            // Row 4: Help & support
             SettingRow(
                 icon = ProfileIcons.HelpSupport,
                 title = "Help & support",
@@ -507,28 +458,28 @@ private fun SettingRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() }
-            .padding(horizontal = 18.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 11.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(30.dp)
                     .background(Color(0xFFEBF3FE), RoundedCornerShape(8.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Image(
                     imageVector = icon,
                     contentDescription = null,
-                    modifier = Modifier.size(17.dp)
+                    modifier = Modifier.size(16.dp)
                 )
             }
-            Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(12.dp))
             Text(
                 text = title,
                 color = EduPassNavy,
-                fontSize = 15.sp,
+                fontSize = 14.5.sp,
                 fontWeight = FontWeight.SemiBold
             )
         }
@@ -549,71 +500,6 @@ private fun ProfileDivider(modifier: Modifier = Modifier) {
         color = Color(0xFFF1F5F9)
     )
 }
-
-// ---------------------------------------------------------------------------
-// Principal Bottom Navigation Bar
-// ---------------------------------------------------------------------------
-
-@Composable
-private fun PrincipalProfileBottomNavBar(
-    selectedIndex: Int,
-    onTabSelected: (Int) -> Unit
-) {
-    Surface(
-        color = EduPassWhite,
-        border = BorderStroke(1.dp, EduPassCardBorder),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceAround,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val tabs = PrincipalProfileTab.entries
-            tabs.forEachIndexed { index, destination ->
-                val isSelected = index == selectedIndex
-                val color = if (isSelected) EduPassBlue else EduPassTextMuted
-
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) { onTabSelected(index) }
-                        .padding(horizontal = 14.dp, vertical = 4.dp)
-                ) {
-                    val icon = when (destination) {
-                        PrincipalProfileTab.HOME -> ProfileIcons.NavHome(color)
-                        PrincipalProfileTab.MY_SECTIONS -> ProfileIcons.NavMySections(color)
-                        PrincipalProfileTab.LIVE -> ProfileIcons.NavLive(color)
-                        PrincipalProfileTab.PROFILE -> ProfileIcons.NavProfile(color)
-                    }
-
-                    Image(
-                        imageVector = icon,
-                        contentDescription = destination.label,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = destination.label,
-                        color = color,
-                        fontSize = 11.sp,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
-                    )
-                }
-            }
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Standalone Vector Icons
-// ---------------------------------------------------------------------------
 
 private object ProfileIcons {
     val DepartmentBuilding: ImageVector = ImageVector.Builder(
@@ -795,105 +681,7 @@ private object ProfileIcons {
         moveTo(21f, 12f)
         lineTo(9f, 12f)
     }.build()
-
-    fun NavHome(color: Color): ImageVector = ImageVector.Builder(
-        name = "NavHome",
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f
-    ).path(
-        stroke = SolidColor(color),
-        strokeLineWidth = 1.8f
-    ) {
-        moveTo(4f, 11f)
-        lineTo(12f, 4f)
-        lineTo(20f, 11f)
-        lineTo(20f, 19f)
-        curveTo(20f, 19.6f, 19.6f, 20f, 19f, 20f)
-        lineTo(5f, 20f)
-        curveTo(4.4f, 20f, 4f, 19.6f, 4f, 19f)
-        close()
-    }.build()
-
-    fun NavMySections(color: Color): ImageVector = ImageVector.Builder(
-        name = "NavMySections",
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f
-    ).path(
-        stroke = SolidColor(color),
-        strokeLineWidth = 1.8f
-    ) {
-        moveTo(7f, 4f)
-        lineTo(17f, 4f)
-        lineTo(17f, 19f)
-        lineTo(7f, 19f)
-        close()
-        moveTo(10f, 8f)
-        lineTo(14f, 8f)
-        moveTo(10f, 12f)
-        lineTo(14f, 12f)
-    }.build()
-
-    fun NavLive(color: Color): ImageVector = ImageVector.Builder(
-        name = "NavLive",
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f
-    ).path(
-        stroke = SolidColor(color),
-        strokeLineWidth = 1.8f
-    ) {
-        moveTo(4f, 4f)
-        lineTo(10f, 4f)
-        lineTo(10f, 10f)
-        lineTo(4f, 10f)
-        close()
-        moveTo(14f, 4f)
-        lineTo(20f, 4f)
-        lineTo(20f, 10f)
-        lineTo(14f, 10f)
-        close()
-        moveTo(4f, 14f)
-        lineTo(10f, 14f)
-        lineTo(10f, 20f)
-        lineTo(4f, 20f)
-        close()
-        moveTo(14f, 14f)
-        lineTo(20f, 14f)
-        lineTo(20f, 20f)
-        lineTo(14f, 20f)
-        close()
-    }.build()
-
-    fun NavProfile(color: Color): ImageVector = ImageVector.Builder(
-        name = "NavProfile",
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f
-    ).path(
-        stroke = SolidColor(color),
-        strokeLineWidth = 1.8f
-    ) {
-        moveTo(12f, 11f)
-        curveTo(13.65f, 11f, 15f, 9.65f, 15f, 8f)
-        curveTo(15f, 6.35f, 13.65f, 5f, 12f, 5f)
-        curveTo(10.35f, 5f, 9f, 6.35f, 9f, 8f)
-        curveTo(9f, 9.65f, 10.35f, 11f, 12f, 11f)
-        close()
-        moveTo(5f, 19f)
-        curveTo(5f, 15.7f, 8.1f, 14f, 12f, 14f)
-        curveTo(15.9f, 14f, 19f, 15.7f, 19f, 19f)
-    }.build()
 }
-
-// ---------------------------------------------------------------------------
-// Preview
-// ---------------------------------------------------------------------------
 
 @Preview(
     showBackground = true,

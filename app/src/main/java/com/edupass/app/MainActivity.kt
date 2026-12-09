@@ -86,7 +86,6 @@ class MainActivity : ComponentActivity() {
                 var currentScreen by remember { mutableStateOf(Screen.Splash) }
                 var selectedPrincipalRequestId by remember { mutableStateOf("REQ-002") }
 
-                // Graceful handler for missing Principal Sections screen
                 val onPrincipalSectionsUnavailable: () -> Unit = {
                     Toast.makeText(
                         this@MainActivity,
@@ -95,7 +94,6 @@ class MainActivity : ComponentActivity() {
                     ).show()
                 }
 
-                // Centralized BackHandler for Student, Faculty, and Principal
                 BackHandler(
                     enabled = currentScreen != Screen.Splash &&
                             currentScreen != Screen.Login &&
@@ -134,9 +132,6 @@ class MainActivity : ComponentActivity() {
                 }
 
                 when (currentScreen) {
-                    // -----------------------------------------------------------------
-                    // Entry Flows
-                    // -----------------------------------------------------------------
                     Screen.Splash -> {
                         SplashScreen()
                         LaunchedEffect(Unit) {
@@ -149,7 +144,6 @@ class MainActivity : ComponentActivity() {
                         LoginScreen(
                             onSignInClick = { collegeId, role ->
                                 currentScreen = when {
-                                    // Route Principal accounts (HOD / Principal IDs or Admin selector)
                                     collegeId.startsWith("HOD", ignoreCase = true) ||
                                     collegeId.contains("principal", ignoreCase = true) ||
                                     collegeId.contains("raman", ignoreCase = true) ||
@@ -167,9 +161,6 @@ class MainActivity : ComponentActivity() {
                         Text(text = "Admin Dashboard Coming Soon on Web")
                     }
 
-                    // -----------------------------------------------------------------
-                    // Student Screens
-                    // -----------------------------------------------------------------
                     Screen.StudentDashBoard -> {
                         StudentDashboardScreen(
                             onNotificationClick = { currentScreen = Screen.Notifications },
@@ -246,9 +237,6 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    // -----------------------------------------------------------------
-                    // Faculty Screens
-                    // -----------------------------------------------------------------
                     Screen.FacultyDashboard -> {
                         FacultyTypography {
                             FacultyDashboardScreen(
@@ -333,9 +321,6 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    // -----------------------------------------------------------------
-                    // Principal Screens
-                    // -----------------------------------------------------------------
                     Screen.PrincipalDashboard -> {
                         PrincipalDashboardScreen(
                             onReviewApprovalsClick = { currentScreen = Screen.PrincipalPendingApprovals },
@@ -373,7 +358,7 @@ class MainActivity : ComponentActivity() {
                                     type = "Medical",
                                     date = "18 Jun 2025"
                                 )
-                                else -> PrincipalReviewRequestData() // Default Arjun Kumar (REQ-002)
+                                else -> PrincipalReviewRequestData()
                             }
                         }
 
@@ -389,7 +374,11 @@ class MainActivity : ComponentActivity() {
                         PrincipalCurrentlyOutsideScreen(
                             onViewPassClick = { passId ->
                                 Toast.makeText(this@MainActivity, "Pass details for $passId", Toast.LENGTH_SHORT).show()
-                            }
+                            },
+                            onHomeTabClick = { currentScreen = Screen.PrincipalDashboard },
+                            onSectionsTabClick = onPrincipalSectionsUnavailable,
+                            onLiveTabClick = { currentScreen = Screen.PrincipalCurrentlyOutside },
+                            onProfileTabClick = { currentScreen = Screen.PrincipalProfile }
                         )
                     }
 

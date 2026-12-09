@@ -4,16 +4,17 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -27,13 +28,8 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,33 +39,19 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.edupass.app.R
+import com.edupass.app.ui.components.PrincipalBottomNavBar
 import com.edupass.app.ui.theme.EduPassBlue
 import com.edupass.app.ui.theme.EduPassCardBorder
 import com.edupass.app.ui.theme.EduPassNavy
 import com.edupass.app.ui.theme.EduPassScreenBg
-import com.edupass.app.ui.theme.EduPassTextMuted
 import com.edupass.app.ui.theme.EduPassTextSecondary
 import com.edupass.app.ui.theme.EduPassTheme
 import com.edupass.app.ui.theme.EduPassWhite
-
-// ---------------------------------------------------------------------------
-// Navigation Enum
-// ---------------------------------------------------------------------------
-
-enum class PrincipalDashboardTab(val label: String) {
-    HOME("Home"),
-    MY_SECTIONS("My sections"),
-    LIVE("Live"),
-    PROFILE("Profile")
-}
-
-// ---------------------------------------------------------------------------
-// Main Dashboard Screen Composable
-// ---------------------------------------------------------------------------
 
 @Composable
 fun PrincipalDashboardScreen(
@@ -83,23 +65,16 @@ fun PrincipalDashboardScreen(
     onLiveTabClick: () -> Unit = {},
     onProfileTabClick: () -> Unit = {}
 ) {
-    var selectedTabIndex by remember { mutableIntStateOf(PrincipalDashboardTab.HOME.ordinal) }
-
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = EduPassScreenBg,
         bottomBar = {
-            PrincipalDashboardBottomNavBar(
-                selectedIndex = selectedTabIndex,
-                onTabSelected = { index ->
-                    selectedTabIndex = index
-                    when (PrincipalDashboardTab.entries[index]) {
-                        PrincipalDashboardTab.HOME -> onHomeTabClick()
-                        PrincipalDashboardTab.MY_SECTIONS -> onSectionsTabClick()
-                        PrincipalDashboardTab.LIVE -> onLiveTabClick()
-                        PrincipalDashboardTab.PROFILE -> onProfileTabClick()
-                    }
-                }
+            PrincipalBottomNavBar(
+                selectedTab = 0, // Home selected
+                onHomeClick = onHomeTabClick,
+                onSectionsClick = onSectionsTabClick,
+                onLiveClick = onLiveTabClick,
+                onProfileClick = onProfileTabClick
             )
         }
     ) { innerPadding ->
@@ -112,12 +87,12 @@ fun PrincipalDashboardScreen(
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.Start
         ) {
-            // 1. Header: Logo, App Name, Principal Role
+            // Header
             PrincipalTopHeader()
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
-            // 2. Eyebrow, Title & Subtitles
+            // Eyebrow, Title & Subtitles
             Text(
                 text = "PRINCIPAL WORKSPACE",
                 color = EduPassTextSecondary,
@@ -125,7 +100,7 @@ fun PrincipalDashboardScreen(
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 0.8.sp
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = "Principal dashboard",
                 color = EduPassNavy,
@@ -133,7 +108,7 @@ fun PrincipalDashboardScreen(
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.5).sp
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = "Prof. N. Raman · HOD CSE",
                 color = EduPassTextSecondary,
@@ -141,9 +116,9 @@ fun PrincipalDashboardScreen(
                 fontWeight = FontWeight.Normal
             )
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            // Sub-context Row: Left = "CSE · June 2025", Right = "Department-wide"
+            // Sub-context Row: CSE · June 2025 / Department-wide
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -152,63 +127,69 @@ fun PrincipalDashboardScreen(
                 Text(
                     text = "CSE · June 2025",
                     color = EduPassNavy,
-                    fontSize = 14.5.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
                     text = "Department-wide",
                     color = EduPassTextSecondary,
-                    fontSize = 13.5.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Normal
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            // 3. Two Statistics Cards (Submitted 87, Passes issued 62)
+            // Statistics Cards: Equal width and equal height
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Max),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 StatOverviewCard(
                     icon = DashboardIcons.DocumentOutline,
                     label = "Submitted requests",
                     count = "87",
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
                 )
 
                 StatOverviewCard(
                     icon = DashboardIcons.CheckCircleOutline,
                     label = "Passes issued",
                     count = "62",
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
                 )
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-            // 4. Request Analytics Card
+            // Request Analytics Card
             RequestAnalyticsCard()
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-            // 5. Pending Approvals Card (6 pending approvals)
+            // Pending Approvals Card
             PendingApprovalsQueueCard(
                 pendingCount = 6,
                 onReviewClick = onReviewApprovalsClick
             )
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-            // 6. Live Monitoring Card (18 currently outside)
+            // Live Monitoring Card
             LiveMonitoringSummaryCard(
                 outsideCount = 18,
                 onViewAllClick = onViewLiveClick
             )
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
-            // 7. Quick Actions Section
+            // Quick Actions Section
             Text(
                 text = "Quick actions",
                 color = EduPassNavy,
@@ -216,11 +197,13 @@ fun PrincipalDashboardScreen(
                 fontWeight = FontWeight.Bold
             )
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Max),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 OutlinedButton(
                     onClick = onDepartmentReportsClick,
@@ -229,6 +212,7 @@ fun PrincipalDashboardScreen(
                         .height(48.dp),
                     shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(1.dp, EduPassCardBorder),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                     colors = ButtonDefaults.outlinedButtonColors(
                         containerColor = EduPassWhite,
                         contentColor = EduPassBlue
@@ -243,12 +227,14 @@ fun PrincipalDashboardScreen(
                             contentDescription = null,
                             modifier = Modifier.size(16.dp)
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = "Department reports",
                             color = EduPassBlue,
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -260,6 +246,7 @@ fun PrincipalDashboardScreen(
                         .height(48.dp),
                     shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(1.dp, EduPassCardBorder),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                     colors = ButtonDefaults.outlinedButtonColors(
                         containerColor = EduPassWhite,
                         contentColor = EduPassBlue
@@ -274,25 +261,23 @@ fun PrincipalDashboardScreen(
                             contentDescription = null,
                             modifier = Modifier.size(16.dp)
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = "Approval rules",
                             color = EduPassBlue,
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }
-
-// ---------------------------------------------------------------------------
-// Header Component
-// ---------------------------------------------------------------------------
 
 @Composable
 private fun PrincipalTopHeader() {
@@ -325,10 +310,6 @@ private fun PrincipalTopHeader() {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Statistics Card (Submitted & Issued)
-// ---------------------------------------------------------------------------
-
 @Composable
 private fun StatOverviewCard(
     icon: ImageVector,
@@ -345,10 +326,14 @@ private fun StatOverviewCard(
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
+                .fillMaxSize()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Box(
                     modifier = Modifier
                         .size(28.dp)
@@ -365,8 +350,12 @@ private fun StatOverviewCard(
                 Text(
                     text = label,
                     color = EduPassTextSecondary,
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Normal
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Normal,
+                    maxLines = 2,
+                    lineHeight = 15.sp,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
             }
 
@@ -375,17 +364,13 @@ private fun StatOverviewCard(
             Text(
                 text = count,
                 color = EduPassBlue,
-                fontSize = 36.sp,
+                fontSize = 34.sp,
                 fontWeight = FontWeight.Bold,
                 lineHeight = 36.sp
             )
         }
     }
 }
-
-// ---------------------------------------------------------------------------
-// Request Analytics Card
-// ---------------------------------------------------------------------------
 
 @Composable
 private fun RequestAnalyticsCard() {
@@ -399,15 +384,17 @@ private fun RequestAnalyticsCard() {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(18.dp)
+                .padding(16.dp)
         ) {
-            // Header Row: Analytics icon + Title + June 2025
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f, fill = false)
+                ) {
                     Box(
                         modifier = Modifier
                             .size(28.dp)
@@ -424,22 +411,25 @@ private fun RequestAnalyticsCard() {
                     Text(
                         text = "Request analytics",
                         color = EduPassNavy,
-                        fontSize = 16.5.sp,
-                        fontWeight = FontWeight.Bold
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
+
+                Spacer(modifier = Modifier.width(8.dp))
 
                 Text(
                     text = "June 2025",
                     color = EduPassTextSecondary,
-                    fontSize = 13.5.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Normal
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            // Pass issuance rate summary
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -448,9 +438,13 @@ private fun RequestAnalyticsCard() {
                 Text(
                     text = "Pass issuance · 62 of 87 requests",
                     color = EduPassTextSecondary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Normal
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Normal,
+                    modifier = Modifier.weight(1f, fill = false),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
+                Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "71%",
                     color = EduPassBlue,
@@ -461,7 +455,6 @@ private fun RequestAnalyticsCard() {
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // 71% Progress Bar
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -478,21 +471,20 @@ private fun RequestAnalyticsCard() {
                 )
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-            // Review activity by role
             Text(
                 text = "Review activity by role",
                 color = EduPassNavy,
-                fontSize = 14.5.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Bold
             )
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 RoleProgressColumn(
                     icon = DashboardIcons.FacultyGroup,
@@ -519,9 +511,8 @@ private fun RequestAnalyticsCard() {
                 )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            // Footnote
             Text(
                 text = "Role counts may overlap; not a breakdown of 87.",
                 color = EduPassTextSecondary,
@@ -546,21 +537,26 @@ private fun RoleProgressColumn(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f, fill = false)
+            ) {
                 Image(
                     imageVector = icon,
                     contentDescription = null,
                     modifier = Modifier.size(13.dp)
                 )
-                Spacer(modifier = Modifier.width(4.dp))
+                Spacer(modifier = Modifier.width(3.dp))
                 Text(
                     text = role,
                     color = EduPassTextSecondary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Normal
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-
+            Spacer(modifier = Modifier.width(2.dp))
             Text(
                 text = count,
                 color = EduPassBlue,
@@ -589,10 +585,6 @@ private fun RoleProgressColumn(
     }
 }
 
-// ---------------------------------------------------------------------------
-// Pending Approvals Card
-// ---------------------------------------------------------------------------
-
 @Composable
 private fun PendingApprovalsQueueCard(
     pendingCount: Int,
@@ -614,11 +606,13 @@ private fun PendingApprovalsQueueCard(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 12.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(42.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(Color(0xFFFEF3C7)),
                     contentAlignment = Alignment.Center
@@ -630,21 +624,25 @@ private fun PendingApprovalsQueueCard(
                     )
                 }
 
-                Spacer(modifier = Modifier.width(14.dp))
+                Spacer(modifier = Modifier.width(12.dp))
 
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "$pendingCount pending approvals",
                         color = EduPassNavy,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = "Your HOD queue · live",
                         color = EduPassTextSecondary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Normal
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Normal,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -656,6 +654,7 @@ private fun PendingApprovalsQueueCard(
                     containerColor = EduPassBlue,
                     contentColor = EduPassWhite
                 ),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
                 modifier = Modifier.height(38.dp)
             ) {
@@ -682,10 +681,6 @@ private fun PendingApprovalsQueueCard(
     }
 }
 
-// ---------------------------------------------------------------------------
-// Live Monitoring Summary Card
-// ---------------------------------------------------------------------------
-
 @Composable
 private fun LiveMonitoringSummaryCard(
     outsideCount: Int,
@@ -701,35 +696,41 @@ private fun LiveMonitoringSummaryCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(18.dp)
+                .padding(16.dp)
         ) {
-            // Header Row: Pin icon + "18 currently outside" + "• Live"
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f, fill = false)
+                ) {
                     Box(
                         modifier = Modifier
-                            .size(34.dp)
+                            .size(32.dp)
                             .background(Color(0xFFEBF3FE), RoundedCornerShape(10.dp)),
                         contentAlignment = Alignment.Center
                     ) {
                         Image(
                             imageVector = DashboardIcons.LocationPin,
                             contentDescription = null,
-                            modifier = Modifier.size(17.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = "$outsideCount currently outside",
                         color = EduPassNavy,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold
+                        fontSize = 16.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
+
+                Spacer(modifier = Modifier.width(8.dp))
 
                 Text(
                     text = "• Live",
@@ -741,49 +742,39 @@ private fun LiveMonitoringSummaryCard(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // 3 Section progress bars
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                SectionStatBar(
-                    section = "Section A",
-                    count = 1,
-                    modifier = Modifier.weight(1f)
-                )
-                SectionStatBar(
-                    section = "Section B",
-                    count = 1,
-                    modifier = Modifier.weight(1f)
-                )
-                SectionStatBar(
-                    section = "Section C",
-                    count = 1,
-                    modifier = Modifier.weight(1f)
-                )
+                SectionStatBar(section = "Section A", count = 1, modifier = Modifier.weight(1f))
+                SectionStatBar(section = "Section B", count = 1, modifier = Modifier.weight(1f))
+                SectionStatBar(section = "Section C", count = 1, modifier = Modifier.weight(1f))
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            // Footer note on left + "View all ›" action link on right
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Bottom
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                     Text(
                         text = "All departments · visible list only",
                         color = EduPassTextSecondary,
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.Normal
+                        fontWeight = FontWeight.Normal,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = "3 of 18 students shown",
                         color = EduPassTextSecondary,
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.Normal
+                        fontWeight = FontWeight.Normal,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
@@ -844,71 +835,6 @@ private fun SectionStatBar(
         }
     }
 }
-
-// ---------------------------------------------------------------------------
-// Principal Bottom Navigation Bar
-// ---------------------------------------------------------------------------
-
-@Composable
-private fun PrincipalDashboardBottomNavBar(
-    selectedIndex: Int,
-    onTabSelected: (Int) -> Unit
-) {
-    Surface(
-        color = EduPassWhite,
-        border = BorderStroke(1.dp, EduPassCardBorder),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceAround,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val tabs = PrincipalDashboardTab.entries
-            tabs.forEachIndexed { index, destination ->
-                val isSelected = index == selectedIndex
-                val color = if (isSelected) EduPassBlue else EduPassTextMuted
-
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) { onTabSelected(index) }
-                        .padding(horizontal = 14.dp, vertical = 4.dp)
-                ) {
-                    val icon = when (destination) {
-                        PrincipalDashboardTab.HOME -> DashboardIcons.NavHome(color)
-                        PrincipalDashboardTab.MY_SECTIONS -> DashboardIcons.NavMySections(color)
-                        PrincipalDashboardTab.LIVE -> DashboardIcons.NavLive(color)
-                        PrincipalDashboardTab.PROFILE -> DashboardIcons.NavProfile(color)
-                    }
-
-                    Image(
-                        imageVector = icon,
-                        contentDescription = destination.label,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = destination.label,
-                        color = color,
-                        fontSize = 11.sp,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
-                    )
-                }
-            }
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Standalone Vector Icons
-// ---------------------------------------------------------------------------
 
 private object DashboardIcons {
     val DocumentOutline: ImageVector = ImageVector.Builder(
@@ -1093,105 +1019,7 @@ private object DashboardIcons {
         curveTo(14.5f, 10.38f, 13.38f, 11.5f, 12f, 11.5f)
         close()
     }.build()
-
-    fun NavHome(color: Color): ImageVector = ImageVector.Builder(
-        name = "NavHome",
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f
-    ).path(
-        stroke = SolidColor(color),
-        strokeLineWidth = 1.8f
-    ) {
-        moveTo(4f, 11f)
-        lineTo(12f, 4f)
-        lineTo(20f, 11f)
-        lineTo(20f, 19f)
-        curveTo(20f, 19.6f, 19.6f, 20f, 19f, 20f)
-        lineTo(5f, 20f)
-        curveTo(4.4f, 20f, 4f, 19.6f, 4f, 19f)
-        close()
-    }.build()
-
-    fun NavMySections(color: Color): ImageVector = ImageVector.Builder(
-        name = "NavMySections",
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f
-    ).path(
-        stroke = SolidColor(color),
-        strokeLineWidth = 1.8f
-    ) {
-        moveTo(7f, 4f)
-        lineTo(17f, 4f)
-        lineTo(17f, 19f)
-        lineTo(7f, 19f)
-        close()
-        moveTo(10f, 8f)
-        lineTo(14f, 8f)
-        moveTo(10f, 12f)
-        lineTo(14f, 12f)
-    }.build()
-
-    fun NavLive(color: Color): ImageVector = ImageVector.Builder(
-        name = "NavLive",
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f
-    ).path(
-        stroke = SolidColor(color),
-        strokeLineWidth = 1.8f
-    ) {
-        moveTo(4f, 4f)
-        lineTo(10f, 4f)
-        lineTo(10f, 10f)
-        lineTo(4f, 10f)
-        close()
-        moveTo(14f, 4f)
-        lineTo(20f, 4f)
-        lineTo(20f, 10f)
-        lineTo(14f, 10f)
-        close()
-        moveTo(4f, 14f)
-        lineTo(10f, 14f)
-        lineTo(10f, 20f)
-        lineTo(4f, 20f)
-        close()
-        moveTo(14f, 14f)
-        lineTo(20f, 14f)
-        lineTo(20f, 20f)
-        lineTo(14f, 20f)
-        close()
-    }.build()
-
-    fun NavProfile(color: Color): ImageVector = ImageVector.Builder(
-        name = "NavProfile",
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f
-    ).path(
-        stroke = SolidColor(color),
-        strokeLineWidth = 1.8f
-    ) {
-        moveTo(12f, 11f)
-        curveTo(13.65f, 11f, 15f, 9.65f, 15f, 8f)
-        curveTo(15f, 6.35f, 13.65f, 5f, 12f, 5f)
-        curveTo(10.35f, 5f, 9f, 6.35f, 9f, 8f)
-        curveTo(9f, 9.65f, 10.35f, 11f, 12f, 11f)
-        close()
-        moveTo(5f, 19f)
-        curveTo(5f, 15.7f, 8.1f, 14f, 12f, 14f)
-        curveTo(15.9f, 14f, 19f, 15.7f, 19f, 19f)
-    }.build()
 }
-
-// ---------------------------------------------------------------------------
-// Preview
-// ---------------------------------------------------------------------------
 
 @Preview(
     showBackground = true,
