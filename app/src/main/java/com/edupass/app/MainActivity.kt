@@ -32,6 +32,7 @@ import com.edupass.app.ui.principal.notifications.PrincipalNotificationsScreen
 import com.edupass.app.ui.principal.profile.PrincipalProfileScreen
 import com.edupass.app.ui.principal.reports.PrincipalDepartmentActivityScreen
 import com.edupass.app.ui.splash.SplashScreen
+import com.edupass.app.ui.student.profile.StudentProfileScreen
 import com.edupass.app.ui.student.dashboard.StudentDashboardScreen
 import com.edupass.app.ui.student.notifications.NotificationsScreen
 import com.edupass.app.ui.student.passes.DigitalPermissionPassScreen
@@ -147,7 +148,7 @@ class MainActivity : ComponentActivity() {
                                     collegeId.startsWith("HOD", ignoreCase = true) ||
                                     collegeId.contains("principal", ignoreCase = true) ||
                                     collegeId.contains("raman", ignoreCase = true) ||
-                                    role == UserRole.ADMIN -> {
+                                    role == UserRole.PRINCIPAL -> {
                                         Screen.PrincipalDashboard
                                     }
                                     role == UserRole.FACULTY -> Screen.FacultyDashboard
@@ -221,7 +222,22 @@ class MainActivity : ComponentActivity() {
                     }
 
                     Screen.Profile -> {
-                        Text(text = "Profile Coming Soon")
+                        StudentProfileScreen(
+                            onHomeTabClick = { currentScreen = Screen.StudentDashBoard },
+                            onRequestsTabClick = { currentScreen = Screen.MyRequests },
+                            onPassesTabClick = { currentScreen = Screen.Passes },
+                            onProfileTabClick = { currentScreen = Screen.Profile },
+                            onSignOutClick = { currentScreen = Screen.Login },
+                            onNotificationPreferencesClick = {
+                                Toast.makeText(this@MainActivity, "Notification preferences coming soon", Toast.LENGTH_SHORT).show()
+                            },
+                            onPrivacySecurityClick = {
+                                Toast.makeText(this@MainActivity, "Privacy & security coming soon", Toast.LENGTH_SHORT).show()
+                            },
+                            onHelpSupportClick = {
+                                Toast.makeText(this@MainActivity, "Support contact: support@viit.ac.in", Toast.LENGTH_SHORT).show()
+                            }
+                        )
                     }
 
                     Screen.Notifications -> {

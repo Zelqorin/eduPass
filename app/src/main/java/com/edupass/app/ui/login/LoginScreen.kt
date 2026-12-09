@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -30,8 +29,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -73,7 +70,8 @@ import com.edupass.app.ui.theme.EduPassWhite
 enum class UserRole(val displayName: String) {
     STUDENT("Student"),
     FACULTY("Faculty"),
-    ADMIN("Admin")
+    HOD("HOD"),
+    PRINCIPAL("Principal")
 }
 
 @Composable
@@ -97,41 +95,41 @@ fun LoginScreen(
             .background(EduPassScreenBg)
             .systemBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+            .padding(horizontal = 20.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // 1. Top Header Card (EduPass VIIT Brand)
+        // 1. Top Header Card
         TopBrandBar(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 4.dp, bottom = 28.dp)
+                .padding(bottom = 12.dp)
         )
 
         // 2. Greeting Section
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 24.dp)
+                .padding(bottom = 14.dp)
         ) {
             Text(
                 text = "Welcome back",
                 color = EduPassNavy,
-                fontSize = 32.sp,
+                fontSize = 26.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.5).sp
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = "Sign in to manage campus permissions.",
                 color = EduPassTextSecondary,
-                fontSize = 15.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Normal
             )
         }
 
         // 3. Main Form Card
         Card(
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(containerColor = EduPassWhite),
             border = BorderStroke(1.dp, EduPassCardBorder),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
@@ -140,26 +138,20 @@ fun LoginScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(22.dp)
+                    .padding(16.dp)
             ) {
                 Text(
                     text = "Sign in",
                     color = EduPassNavy,
-                    fontSize = 20.sp,
+                    fontSize = 18.sp,
                     fontWeight = FontWeight.Bold
                 )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Use your college credentials",
-                    color = EduPassTextSecondary,
-                    fontSize = 13.5.sp
-                )
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-                // College ID Input
+                // College ID
                 InputFieldLabel(label = "College ID")
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 LoginInputField(
                     value = collegeId,
                     onValueChange = { collegeId = it },
@@ -168,11 +160,11 @@ fun LoginScreen(
                     imeAction = ImeAction.Next
                 )
 
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
-                // Password Input
+                // Password
                 InputFieldLabel(label = "Password")
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 LoginInputField(
                     value = password,
                     onValueChange = { password = it },
@@ -183,19 +175,19 @@ fun LoginScreen(
                     onImeAction = { focusManager.clearFocus() }
                 )
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
-                // Role Selector Section
+                // Role Selector (2x2 grid)
                 InputFieldLabel(label = "Sign in as")
-                Spacer(modifier = Modifier.height(10.dp))
-                RoleSelectorRow(
+                Spacer(modifier = Modifier.height(8.dp))
+                RoleSelectorGrid(
                     selectedRole = selectedRole,
                     onRoleSelected = { selectedRole = it }
                 )
 
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
-                // Remember Me & Forgot Password Row
+                // Remember Me & Forgot Password
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -203,33 +195,32 @@ fun LoginScreen(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) { rememberMe = !rememberMe }
+                        modifier = Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { rememberMe = !rememberMe }
                     ) {
                         CustomCheckbox(checked = rememberMe)
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "Remember me",
                             color = EduPassTextSecondary,
-                            fontSize = 13.5.sp
+                            fontSize = 13.sp
                         )
                     }
 
                     Text(
                         text = "Forgot password?",
                         color = EduPassNavy,
-                        fontSize = 13.5.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.clickable { onForgotPasswordClick() }
                     )
                 }
 
-                Spacer(modifier = Modifier.height(22.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-                // Primary Button: "Sign in ->"
+                // Primary Button
                 Button(
                     onClick = {
                         focusManager.clearFocus()
@@ -237,7 +228,7 @@ fun LoginScreen(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp),
+                        .height(44.dp),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = EduPassBlue,
@@ -249,28 +240,20 @@ fun LoginScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
-                        Text(
-                            text = "Sign in",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        Text("Sign in", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "→",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Text("→", fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
-                // Secondary Button: "Sign in with College Account"
+                // Secondary Button
                 OutlinedButton(
                     onClick = { onCollegeAccountClick() },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp),
+                        .height(44.dp),
                     shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(1.dp, EduPassCardBorder),
                     colors = ButtonDefaults.outlinedButtonColors(
@@ -280,7 +263,7 @@ fun LoginScreen(
                 ) {
                     Text(
                         text = "Sign in with College Account",
-                        fontSize = 14.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         color = EduPassBlue
                     )
@@ -288,7 +271,7 @@ fun LoginScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
         // 4. Bottom Security Notice Banner
         InfoBanner(
@@ -365,10 +348,10 @@ private fun LoginInputField(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(50.dp)
+            .height(44.dp)
             .background(EduPassFieldBg, RoundedCornerShape(12.dp))
             .border(1.dp, EduPassFieldBorder, RoundedCornerShape(12.dp))
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 14.dp),
         contentAlignment = Alignment.CenterStart
     ) {
         if (value.isEmpty()) {
@@ -401,23 +384,34 @@ private fun LoginInputField(
     }
 }
 
+
 @Composable
-private fun RoleSelectorRow(
+private fun RoleSelectorGrid(
     selectedRole: UserRole,
     onRoleSelected: (UserRole) -> Unit
 ) {
-    Row(
+    val roles = UserRole.entries
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        UserRole.entries.forEach { role ->
-            val isSelected = role == selectedRole
-            RoleOptionButton(
-                role = role,
-                isSelected = isSelected,
-                onClick = { onRoleSelected(role) },
-                modifier = Modifier.weight(1f)
-            )
+        roles.chunked(2).forEach { rowRoles ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                rowRoles.forEach { role ->
+                    RoleOptionButton(
+                        role = role,
+                        isSelected = role == selectedRole,
+                        onClick = { onRoleSelected(role) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                if (rowRoles.size == 1) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
         }
     }
 }
@@ -435,20 +429,17 @@ private fun RoleOptionButton(
 
     Box(
         modifier = modifier
-            .height(44.dp)
+            .height(40.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(backgroundColor)
             .border(1.dp, borderColor, RoundedCornerShape(10.dp))
             .clickable { onClick() }
-            .padding(horizontal = 8.dp),
-        contentAlignment = Alignment.Center
+            .padding(horizontal = 10.dp),
+        contentAlignment = Alignment.CenterStart
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             RadioIndicator(isSelected = isSelected)
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = role.displayName,
                 color = textColor,
@@ -464,14 +455,14 @@ private fun RadioIndicator(isSelected: Boolean) {
     val outerColor = if (isSelected) EduPassWhite else EduPassTextMuted
     Box(
         modifier = Modifier
-            .size(13.dp)
+            .size(14.dp)
             .border(1.5.dp, outerColor, CircleShape),
         contentAlignment = Alignment.Center
     ) {
         if (isSelected) {
             Box(
                 modifier = Modifier
-                    .size(5.dp)
+                    .size(6.dp)
                     .background(EduPassWhite, CircleShape)
             )
         }
@@ -510,30 +501,27 @@ private fun InfoBanner(
         modifier = modifier
             .background(EduPassInfoBg, RoundedCornerShape(16.dp))
             .border(1.dp, EduPassInfoBorder, RoundedCornerShape(16.dp))
-            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Circular (i) Icon
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
-                    .size(20.dp)
+                    .size(18.dp)
                     .border(1.5.dp, EduPassBlue, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = "i",
                     color = EduPassBlue,
-                    fontSize = 11.sp,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.Bold
                 )
             }
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(10.dp))
             Text(
                 text = text,
                 color = EduPassTextSecondary,
-                fontSize = 13.sp,
+                fontSize = 12.5.sp,
                 fontWeight = FontWeight.Normal
             )
         }
