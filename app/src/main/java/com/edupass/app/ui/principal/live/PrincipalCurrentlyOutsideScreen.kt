@@ -23,7 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -91,6 +90,8 @@ fun PrincipalCurrentlyOutsideScreen(
 ) {
     var selectedDepartment by rememberSaveable { mutableStateOf(DepartmentFilter.ALL_DEPARTMENTS) }
     var selectedYear by rememberSaveable { mutableStateOf(YearFilter.ALL) }
+
+    val totalOutsideCount = 18
 
     val sampleStudents = remember {
         listOf(
@@ -180,7 +181,7 @@ fun PrincipalCurrentlyOutsideScreen(
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "18 students have Active permissions right now",
+                text = "$totalOutsideCount students currently outside · showing ${visibleStudents.size}",
                 color = EduPassTextSecondary,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Normal
@@ -226,7 +227,7 @@ fun PrincipalCurrentlyOutsideScreen(
 
             // Statistics Card
             StatisticsOverviewCard(
-                totalOutsideCount = 18,
+                totalOutsideCount = totalOutsideCount,
                 visibleListCount = visibleStudents.size
             )
 
@@ -234,19 +235,23 @@ fun PrincipalCurrentlyOutsideScreen(
 
             // Section Distribution Card
             SectionDistributionCard(
-                totalStudents = 18,
+                totalStudents = totalOutsideCount,
                 shownStudents = visibleStudents.size
             )
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Student Cards List
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                visibleStudents.forEach { student ->
-                    StudentOutsideCard(
-                        data = student,
-                        onViewPassClick = { onViewPassClick(student.id) }
-                    )
+            // Student Cards List / Empty state
+            if (visibleStudents.isEmpty()) {
+                EmptyStateCard()
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    visibleStudents.forEach { student ->
+                        StudentOutsideCard(
+                            data = student,
+                            onViewPassClick = { onViewPassClick(student.id) }
+                        )
+                    }
                 }
             }
 
@@ -328,6 +333,11 @@ private fun FilterChip(
     }
 }
 
+/**
+ * Two-line primary stat card:
+ *  - "Currently outside" label + big 18
+ *  - "Showing 3 of 18 · filtered list" subtitle beneath
+ */
 @Composable
 private fun StatisticsOverviewCard(
     totalOutsideCount: Int,
@@ -343,76 +353,75 @@ private fun StatisticsOverviewCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .padding(horizontal = 18.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .background(Color(0xFFEBF3FE), RoundedCornerShape(10.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Image(
-                        imageVector = LiveMonitoringIcons.LocationPin,
-                        contentDescription = null,
-                        modifier = Modifier.size(17.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = "Currently outside",
-                    color = EduPassTextSecondary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Normal
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "$totalOutsideCount",
-                    color = EduPassBlue,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .background(Color(0xFFEBF3FE), RoundedCornerShape(10.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    imageVector = LiveMonitoringIcons.LocationPin,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
                 )
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .background(Color(0xFFEBF3FE), RoundedCornerShape(10.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Image(
-                        imageVector = LiveMonitoringIcons.VisibilityUser,
-                        contentDescription = null,
-                        modifier = Modifier.size(17.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Visible list",
+                    text = "Currently outside",
                     color = EduPassTextSecondary,
-                    fontSize = 13.sp,
+                    fontSize = 12.5.sp,
                     fontWeight = FontWeight.Normal
                 )
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "$visibleListCount",
+                    text = "$totalOutsideCount",
                     color = EduPassBlue,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.Bold,
+                    lineHeight = 32.sp
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Showing $visibleListCount of $totalOutsideCount · filtered list",
+                    color = EduPassTextSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Normal
                 )
             }
         }
     }
 }
 
+/**
+ * Section distribution is a real proportion (A/B/C counts against the visible list),
+ * so it uses a single horizontal stacked bar + legend rows.
+ */
+private data class SectionSlice(
+    val label: String,
+    val count: Int,
+    val color: Color
+)
+
 @Composable
 private fun SectionDistributionCard(
     totalStudents: Int,
     shownStudents: Int
 ) {
+    // Counts are derived from the same visible-list source used elsewhere.
+    // Once you wire this to real data, feed the per-section counts directly.
+    val slices = listOf(
+        SectionSlice("Section A", 1, Color(0xFF2F76F6)),
+        SectionSlice("Section B", 1, Color(0xFF00A6B2)),
+        SectionSlice("Section C", 1, Color(0xFFE9A000))
+    )
+    val sliceTotal = slices.sumOf { it.count }.coerceAtLeast(1)
+
     Card(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = EduPassWhite),
@@ -443,27 +452,72 @@ private fun SectionDistributionCard(
                     text = "Section distribution · visible list",
                     color = EduPassNavy,
                     fontSize = 14.5.sp,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Single stacked bar reflecting per-section counts
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(14.dp)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(Color(0xFFF1F5F9))
+            ) {
+                slices.forEach { slice ->
+                    if (slice.count > 0) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(slice.count.toFloat() / sliceTotal)
+                                .height(14.dp)
+                                .background(slice.color)
+                        )
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                SectionProgressBar(sectionLabel = "Section A", count = 1, modifier = Modifier.weight(1f))
-                SectionProgressBar(sectionLabel = "Section B", count = 1, modifier = Modifier.weight(1f))
-                SectionProgressBar(sectionLabel = "Section C", count = 1, modifier = Modifier.weight(1f))
+            // Legend rows
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                slices.forEach { slice ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .background(slice.color, RoundedCornerShape(3.dp))
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = slice.label,
+                            color = EduPassTextSecondary,
+                            fontSize = 12.5.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = "${slice.count}",
+                            color = EduPassNavy,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
 
             Text(
-                text = "$shownStudents of $totalStudents students shown · A: 1 · B: 1 · C: 1",
+                text = "Showing $shownStudents of $totalStudents · visible list only",
                 color = EduPassTextSecondary,
-                fontSize = 12.sp,
+                fontSize = 11.5.sp,
                 fontWeight = FontWeight.Normal
             )
         }
@@ -471,46 +525,26 @@ private fun SectionDistributionCard(
 }
 
 @Composable
-private fun SectionProgressBar(
-    sectionLabel: String,
-    count: Int,
-    modifier: Modifier = Modifier
-) {
-    Column(modifier = modifier) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = sectionLabel,
-                color = EduPassTextSecondary,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Normal
-            )
-            Text(
-                text = "$count",
-                color = EduPassNavy,
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
-        Spacer(modifier = Modifier.height(4.dp))
-
-        Box(
+private fun EmptyStateCard() {
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = EduPassWhite),
+        border = BorderStroke(1.dp, EduPassCardBorder),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(4.dp)
-                .clip(RoundedCornerShape(50))
-                .background(Color(0xFFE2E8F0))
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(0.35f)
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(EduPassBlue)
+            Text(
+                text = "No students match these filters.",
+                color = EduPassTextSecondary,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.Normal,
+                textAlign = TextAlign.Center
             )
         }
     }
@@ -526,7 +560,9 @@ private fun StudentOutsideCard(
         colors = CardDefaults.cardColors(containerColor = EduPassWhite),
         border = BorderStroke(1.dp, EduPassCardBorder),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onViewPassClick() }
     ) {
         Column(
             modifier = Modifier
@@ -584,25 +620,18 @@ private fun StudentOutsideCard(
                 fontWeight = FontWeight.Normal
             )
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            OutlinedButton(
-                onClick = onViewPassClick,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(42.dp),
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, EduPassCardBorder),
-                colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
-                    containerColor = EduPassWhite,
-                    contentColor = EduPassBlue
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "View pass",
+                    text = "View pass ›",
                     color = EduPassBlue,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold
                 )
             }
         }
@@ -632,27 +661,6 @@ private object LiveMonitoringIcons {
         curveTo(13.38f, 6.5f, 14.5f, 7.62f, 14.5f, 9f)
         curveTo(14.5f, 10.38f, 13.38f, 11.5f, 12f, 11.5f)
         close()
-    }.build()
-
-    val VisibilityUser: ImageVector = ImageVector.Builder(
-        name = "VisibilityUser",
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f
-    ).path(
-        stroke = SolidColor(EduPassBlue),
-        strokeLineWidth = 1.8f
-    ) {
-        moveTo(12f, 11f)
-        curveTo(13.65f, 11f, 15f, 9.65f, 15f, 8f)
-        curveTo(15f, 6.35f, 13.65f, 5f, 12f, 5f)
-        curveTo(10.35f, 5f, 9f, 6.35f, 9f, 8f)
-        curveTo(9f, 9.65f, 10.35f, 11f, 12f, 11f)
-        close()
-        moveTo(5f, 19f)
-        curveTo(5f, 15.7f, 8.1f, 14f, 12f, 14f)
-        curveTo(15.9f, 14f, 19f, 15.7f, 19f, 19f)
     }.build()
 
     val BarChart: ImageVector = ImageVector.Builder(

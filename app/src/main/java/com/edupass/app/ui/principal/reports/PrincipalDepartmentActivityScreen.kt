@@ -496,13 +496,13 @@ private fun PassIssuanceRateCard(
                                 .fillMaxWidth()
                                 .height(5.dp)
                                 .clip(RoundedCornerShape(50))
-                                .background(Color.White.copy(alpha = 0.25f))
+                                .background(Color.White.copy(alpha = 0.2f))
                         ) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(5.dp)
-                                    .background(Color.White.copy(alpha = 0.45f))
+                                    .background(Color.White.copy(alpha = 0.9f))
                             )
                         }
 
@@ -531,7 +531,7 @@ private fun PassIssuanceRateCard(
                                 .fillMaxWidth()
                                 .height(5.dp)
                                 .clip(RoundedCornerShape(50))
-                                .background(Color.Black.copy(alpha = 0.2f))
+                                .background(Color.White.copy(alpha = 0.2f))
                         ) {
                             Box(
                                 modifier = Modifier
@@ -740,8 +740,23 @@ private fun StageProgressRow(
 // Live Snapshot Card
 // ---------------------------------------------------------------------------
 
+private data class SnapshotSectionSlice(
+    val label: String,
+    val count: Int,
+    val color: Color
+)
+
 @Composable
 private fun LiveSnapshotCard(onClick: () -> Unit) {
+    // Counts feed both the stacked bar and the legend rows.
+    // Replace with real per-section data when wired up.
+    val slices = listOf(
+        SnapshotSectionSlice("Sec A", 1, Color(0xFF2F76F6)),
+        SnapshotSectionSlice("Sec B", 1, Color(0xFF00A6B2)),
+        SnapshotSectionSlice("Sec C", 1, Color(0xFFE9A000))
+    )
+    val sliceTotal = slices.sumOf { it.count }.coerceAtLeast(1)
+
     Card(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = EduPassWhite),
@@ -795,26 +810,55 @@ private fun LiveSnapshotCard(onClick: () -> Unit) {
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Row 2: 3 Section progress bars
+            // Row 2: Single stacked bar reflecting per-section counts
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(12.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color(0xFFF1F5F9))
             ) {
-                SnapshotSectionBar(
-                    section = "Sec A",
-                    count = 1,
-                    modifier = Modifier.weight(1f)
-                )
-                SnapshotSectionBar(
-                    section = "Sec B",
-                    count = 1,
-                    modifier = Modifier.weight(1f)
-                )
-                SnapshotSectionBar(
-                    section = "Sec C",
-                    count = 1,
-                    modifier = Modifier.weight(1f)
-                )
+                slices.forEach { slice ->
+                    if (slice.count > 0) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(slice.count.toFloat() / sliceTotal)
+                                .height(12.dp)
+                                .background(slice.color)
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Row 3: Legend rows
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                slices.forEach { slice ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .background(slice.color, RoundedCornerShape(3.dp))
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = slice.label,
+                            color = EduPassTextSecondary,
+                            fontSize = 12.5.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = "${slice.count}",
+                            color = EduPassNavy,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -825,52 +869,6 @@ private fun LiveSnapshotCard(onClick: () -> Unit) {
                 color = EduPassTextSecondary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Normal
-            )
-        }
-    }
-}
-
-@Composable
-private fun SnapshotSectionBar(
-    section: String,
-    count: Int,
-    modifier: Modifier = Modifier
-) {
-    Column(modifier = modifier) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = section,
-                color = EduPassTextSecondary,
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.Normal
-            )
-            Text(
-                text = "$count",
-                color = EduPassNavy,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
-        Spacer(modifier = Modifier.height(4.dp))
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(4.dp)
-                .clip(RoundedCornerShape(50))
-                .background(Color(0xFFE2E8F0))
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(0.35f)
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(EduPassBlue)
             )
         }
     }

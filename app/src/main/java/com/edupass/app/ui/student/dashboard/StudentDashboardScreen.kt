@@ -6,17 +6,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -25,12 +22,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -40,32 +34,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.edupass.app.R
+import com.edupass.app.ui.components.EduPassBottomNavBar
+import com.edupass.app.ui.components.EduPassTopHeader
 import com.edupass.app.ui.theme.EduPassBlue
 import com.edupass.app.ui.theme.EduPassCardBorder
 import com.edupass.app.ui.theme.EduPassInfoBg
 import com.edupass.app.ui.theme.EduPassInfoBorder
 import com.edupass.app.ui.theme.EduPassNavy
 import com.edupass.app.ui.theme.EduPassScreenBg
-import com.edupass.app.ui.theme.EduPassTextMuted
-import com.edupass.app.ui.theme.EduPassTextPrimary
 import com.edupass.app.ui.theme.EduPassTextSecondary
 import com.edupass.app.ui.theme.EduPassTheme
 import com.edupass.app.ui.theme.EduPassWhite
-import com.edupass.app.ui.components.EduPassTopHeader
-import com.edupass.app.ui.components.EduPassBottomNavBar
-import com.edupass.app.ui.components.SharedIcons
 
 // ---------------------------------------------------------------------------
 // Sample Data Models
@@ -95,15 +83,6 @@ data class CollegeEvent(
     val locationAndDetails: String
 )
 
-data class ImportantUpdate(
-    val id: String,
-    val title: String,
-    val subtitle: String,
-    val updateType: UpdateType
-)
-
-enum class UpdateType { EVENTS, ACADEMICS, PLACEMENTS, ANNOUNCEMENTS }
-
 enum class StudentNavTab(val label: String) {
     HOME("Home"),
     REQUESTS("Requests"),
@@ -121,10 +100,11 @@ fun StudentDashboardScreen(
     studentName: String = "Arjun",
     studentDetails: String = "3rd Year · CSE · Section B",
     onNotificationClick: () -> Unit = {},
-    onRequestPermissionClick: () -> Unit = {},
+    onApplyPermissionClick: () -> Unit = {},
+    onMyActivePassClick: () -> Unit = {},
+    onPermissionHistoryClick: () -> Unit = {},
     onViewAllRequestsClick: () -> Unit = {},
     onViewAllEventsClick: () -> Unit = {},
-    onViewAllUpdatesClick: () -> Unit = {},
     onRequestItemClick: (RecentRequest) -> Unit = {},
     onEventItemClick: (CollegeEvent) -> Unit = {},
     onRequestsTabClick: () -> Unit = {},
@@ -168,15 +148,6 @@ fun StudentDashboardScreen(
                 schedule = "18 Jun 2025 · 09:30–16:30",
                 locationAndDetails = "Seminar Hall A · Pre-placement talks & interviews"
             )
-        )
-    }
-
-    val importantUpdates = remember {
-        listOf(
-            ImportantUpdate("1", "Events", "Event calendar", UpdateType.EVENTS),
-            ImportantUpdate("2", "Academics", "Academic notices", UpdateType.ACADEMICS),
-            ImportantUpdate("3", "Placements", "Campus recruitment", UpdateType.PLACEMENTS),
-            ImportantUpdate("4", "Announcements", "Campus circulars", UpdateType.ANNOUNCEMENTS)
         )
     }
 
@@ -236,8 +207,12 @@ fun StudentDashboardScreen(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            // 3. Active Permission Banner Card
-            ActivePermissionCard(onRequestPermissionClick = onRequestPermissionClick)
+            // 3. Permission Action Grid (3 tiles)
+            PermissionActionGrid(
+                onApplyPermissionClick = onApplyPermissionClick,
+                onMyActivePassClick = onMyActivePassClick,
+                onPermissionHistoryClick = onPermissionHistoryClick
+            )
 
             Spacer(modifier = Modifier.height(26.dp))
 
@@ -321,43 +296,6 @@ fun StudentDashboardScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(26.dp))
-
-            // 6. Important Updates Section (2-Column Grid)
-            SectionHeader(
-                title = "Important Updates",
-                onViewAllClick = onViewAllUpdatesClick
-            )
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                ImportantUpdateCard(
-                    item = importantUpdates[0],
-                    modifier = Modifier.weight(1f)
-                )
-                ImportantUpdateCard(
-                    item = importantUpdates[1],
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                ImportantUpdateCard(
-                    item = importantUpdates[2],
-                    modifier = Modifier.weight(1f)
-                )
-                ImportantUpdateCard(
-                    item = importantUpdates[3],
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
             Spacer(modifier = Modifier.height(20.dp))
         }
     }
@@ -394,92 +332,96 @@ private fun SectionHeader(
 }
 
 // ---------------------------------------------------------------------------
-// Active Permission Card
+// Permission Action Grid (3 tiles)
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun ActivePermissionCard(onRequestPermissionClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color(0xFF3882F6),
-                        Color(0xFF2563EB)
-                    )
-                )
+private fun PermissionActionGrid(
+    onApplyPermissionClick: () -> Unit,
+    onMyActivePassClick: () -> Unit,
+    onPermissionHistoryClick: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            PermissionActionTile(
+                modifier = Modifier.weight(1f),
+                icon = DashboardIcons.ApplyPlus,
+                label = "Apply\nPermission",
+                containerColor = EduPassBlue,
+                contentColor = EduPassWhite,
+                onClick = onApplyPermissionClick
             )
-            .padding(20.dp)
+            PermissionActionTile(
+                modifier = Modifier.weight(1f),
+                icon = DashboardIcons.ActivePass,
+                label = "My Active Pass",
+                containerColor = Color(0xFFE8F5E9),
+                contentColor = Color(0xFF2E7D32),
+                onClick = onMyActivePassClick
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            PermissionActionTile(
+                modifier = Modifier.weight(1f),
+                icon = DashboardIcons.HistoryClock,
+                label = "Permission\nHistory",
+                containerColor = Color(0xFFF3E8FF),
+                contentColor = Color(0xFF7B1FA2),
+                onClick = onPermissionHistoryClick
+            )
+            Spacer(modifier = Modifier.weight(1f)) // keeps 2-col alignment
+        }
+    }
+}
+
+@Composable
+private fun PermissionActionTile(
+    modifier: Modifier = Modifier,
+    icon: ImageVector,
+    label: String,
+    containerColor: Color,
+    contentColor: Color,
+    onClick: () -> Unit
+) {
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = containerColor),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        modifier = modifier
+            .height(108.dp)
+            .clickable { onClick() }
     ) {
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .background(Color.White.copy(alpha = 0.85f), CircleShape)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "YOU'RE ON CAMPUS",
-                    color = Color.White.copy(alpha = 0.85f),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.8.sp
-                )
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Text(
-                text = "No active permission",
-                color = Color.White,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold
-            )
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            Text(
-                text = "You have no active pass in use right now.",
-                color = Color.White.copy(alpha = 0.85f),
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.Normal
-            )
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            Button(
-                onClick = onRequestPermissionClick,
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = EduPassWhite,
-                    contentColor = EduPassBlue
-                ),
-                elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
+                    .size(34.dp)
+                    .background(contentColor.copy(alpha = 0.14f), CircleShape),
+                contentAlignment = Alignment.Center
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    Image(
-                        imageVector = DashboardIcons.RequestDoc,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Request permission",
-                        color = EduPassBlue,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
+                Image(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
             }
+            Text(
+                text = label,
+                color = contentColor,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                lineHeight = 18.sp
+            )
         }
     }
 }
@@ -510,7 +452,6 @@ private fun RecentRequestItemView(
         ) {
             // Icon container
             val iconBg = if (item.iconType == RequestIconType.WORKSHOP) Color(0xFFE0F7F6) else Color(0xFFFEF3C7)
-            val iconTint = if (item.iconType == RequestIconType.WORKSHOP) Color(0xFF0D9488) else Color(0xFFD97706)
 
             Box(
                 modifier = Modifier
@@ -681,96 +622,10 @@ private fun CollegeEventCard(
 }
 
 // ---------------------------------------------------------------------------
-// Important Updates Components
-// ---------------------------------------------------------------------------
-
-@Composable
-private fun ImportantUpdateCard(
-    item: ImportantUpdate,
-    modifier: Modifier = Modifier
-) {
-    Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = EduPassWhite),
-        border = BorderStroke(1.dp, EduPassCardBorder),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        modifier = modifier
-    ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .background(Color(0xFFEBF3FE), RoundedCornerShape(9.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                val icon = when (item.updateType) {
-                    UpdateType.EVENTS -> DashboardIcons.CalendarOutline
-                    UpdateType.ACADEMICS -> DashboardIcons.OpenBook
-                    UpdateType.PLACEMENTS -> DashboardIcons.BriefcaseOutline
-                    UpdateType.ANNOUNCEMENTS -> SharedIcons.NotificationBell
-                }
-                Image(
-                    imageVector = icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(17.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Text(
-                text = item.title,
-                color = EduPassNavy,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = item.subtitle,
-                color = EduPassTextSecondary,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.Normal
-            )
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Bottom Navigation Bar
-// ---------------------------------------------------------------------------
-
-
-// ---------------------------------------------------------------------------
 // Standalone Vector Icon Definitions (Independent of external icon libraries)
 // ---------------------------------------------------------------------------
 
 private object DashboardIcons {
-
-    val RequestDoc: ImageVector = ImageVector.Builder(
-        name = "RequestDoc",
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f
-    ).path(
-        stroke = SolidColor(EduPassBlue),
-        strokeLineWidth = 1.8f
-    ) {
-        moveTo(8f, 4f)
-        lineTo(16f, 4f)
-        curveTo(17.1f, 4f, 18f, 4.9f, 18f, 6f)
-        lineTo(18f, 18f)
-        curveTo(18f, 19.1f, 17.1f, 20f, 16f, 20f)
-        lineTo(8f, 20f)
-        curveTo(6.9f, 20f, 6f, 19.1f, 6f, 18f)
-        lineTo(6f, 6f)
-        curveTo(6f, 4.9f, 6.9f, 4f, 8f, 4f)
-        close()
-        moveTo(10f, 9f)
-        lineTo(14f, 9f)
-        moveTo(10f, 13f)
-        lineTo(14f, 13f)
-    }.build()
 
     val CalendarOutline: ImageVector = ImageVector.Builder(
         name = "CalendarOutline",
@@ -846,25 +701,66 @@ private object DashboardIcons {
         close()
     }.build()
 
-    val OpenBook: ImageVector = ImageVector.Builder(
-        name = "OpenBook",
+    val ApplyPlus: ImageVector = ImageVector.Builder(
+        name = "ApplyPlus",
         defaultWidth = 24.dp,
         defaultHeight = 24.dp,
         viewportWidth = 24f,
         viewportHeight = 24f
     ).path(
-        stroke = SolidColor(EduPassBlue),
+        stroke = SolidColor(EduPassWhite),
+        strokeLineWidth = 2f
+    ) {
+        moveTo(12f, 5f)
+        lineTo(12f, 19f)
+        moveTo(5f, 12f)
+        lineTo(19f, 12f)
+    }.build()
+
+    val ActivePass: ImageVector = ImageVector.Builder(
+        name = "ActivePass",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).path(
+        stroke = SolidColor(Color(0xFF2E7D32)),
         strokeLineWidth = 1.8f
     ) {
-        moveTo(4f, 6f)
-        curveTo(7f, 5f, 10f, 6f, 12f, 7f)
-        curveTo(14f, 6f, 17f, 5f, 20f, 6f)
-        lineTo(20f, 19f)
-        curveTo(17f, 18f, 14f, 19f, 12f, 20f)
-        curveTo(10f, 19f, 7f, 18f, 4f, 19f)
+        moveTo(6f, 4f)
+        lineTo(18f, 4f)
+        curveTo(19.1f, 4f, 20f, 4.9f, 20f, 6f)
+        lineTo(20f, 18f)
+        curveTo(20f, 19.1f, 19.1f, 20f, 18f, 20f)
+        lineTo(6f, 20f)
+        curveTo(4.9f, 20f, 4f, 19.1f, 4f, 18f)
+        lineTo(4f, 6f)
+        curveTo(4f, 4.9f, 4.9f, 4f, 6f, 4f)
+        close()
+        moveTo(8f, 12f)
+        lineTo(11f, 15f)
+        lineTo(16f, 9f)
+    }.build()
+
+    val HistoryClock: ImageVector = ImageVector.Builder(
+        name = "HistoryClock",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).path(
+        stroke = SolidColor(Color(0xFF7B1FA2)),
+        strokeLineWidth = 1.8f
+    ) {
+        moveTo(12f, 21f)
+        curveTo(16.97f, 21f, 21f, 16.97f, 21f, 12f)
+        curveTo(21f, 7.03f, 16.97f, 3f, 12f, 3f)
+        curveTo(7.03f, 3f, 3f, 7.03f, 3f, 12f)
+        curveTo(3f, 16.97f, 7.03f, 21f, 12f, 21f)
         close()
         moveTo(12f, 7f)
-        lineTo(12f, 20f)
+        lineTo(12f, 12f)
+        lineTo(16f, 14f)
     }.build()
 }
 

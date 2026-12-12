@@ -165,7 +165,9 @@ class MainActivity : ComponentActivity() {
                     Screen.StudentDashBoard -> {
                         StudentDashboardScreen(
                             onNotificationClick = { currentScreen = Screen.Notifications },
-                            onRequestPermissionClick = { currentScreen = Screen.ApplyPermission },
+                            onApplyPermissionClick = { currentScreen = Screen.ApplyPermission },
+                            onMyActivePassClick = { currentScreen = Screen.Passes },
+                            onPermissionHistoryClick = { currentScreen = Screen.MyRequests },
                             onRequestsTabClick = { currentScreen = Screen.MyRequests },
                             onPassesTabClick = { currentScreen = Screen.Passes },
                             onProfileTabClick = { currentScreen = Screen.Profile }
