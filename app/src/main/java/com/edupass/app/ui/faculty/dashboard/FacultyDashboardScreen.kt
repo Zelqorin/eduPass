@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -147,10 +148,7 @@ fun FacultyDashboardScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            RequestStatusCard(onSnapshotClick = onReportsClick)
-
-            Spacer(modifier = Modifier.height(13.dp))
-
+            // 1. Needs your attention (moved up)
             FacultySectionHeading(
                 title = "Needs your attention",
                 icon = FacultyIcons.Alert(FacultyColors.Amber),
@@ -166,6 +164,11 @@ fun FacultyDashboardScreen(
             Spacer(modifier = Modifier.height(10.dp))
 
             AttentionCard(onItemClick = onAttentionClick)
+
+            Spacer(modifier = Modifier.height(13.dp))
+
+            // 2. Request status (moved down, new stacked-bar viz)
+            RequestStatusCard(onSnapshotClick = onReportsClick)
 
             Spacer(modifier = Modifier.height(24.dp))
         }
@@ -297,8 +300,25 @@ private fun StatCard(
     }
 }
 
+// ---------------------------------------------------------------------------
+// Request Status Card (horizontal stacked bar + legend rows)
+// ---------------------------------------------------------------------------
+
+private data class StatusSlice(
+    val label: String,
+    val value: Int,
+    val color: Color
+)
+
 @Composable
 private fun RequestStatusCard(onSnapshotClick: () -> Unit) {
+    val slices = listOf(
+        StatusSlice("Approved", 18, FacultyColors.Teal),
+        StatusSlice("Pending", 12, FacultyColors.Amber),
+        StatusSlice("Rejected", 0, FacultyColors.Slate)
+    )
+    val total = slices.sumOf { it.value }.coerceAtLeast(1)
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -306,6 +326,7 @@ private fun RequestStatusCard(onSnapshotClick: () -> Unit) {
             .border(1.dp, FacultyColors.Border, RoundedCornerShape(16.dp))
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
+        // Title row
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -334,116 +355,73 @@ private fun RequestStatusCard(onSnapshotClick: () -> Unit) {
             )
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
+        // Stacked progress bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(FacultyColors.Panel, RoundedCornerShape(12.dp))
-                .border(1.dp, FacultyColors.Border, RoundedCornerShape(12.dp))
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .height(14.dp)
+                .clip(RoundedCornerShape(7.dp))
+                .background(FacultyColors.Panel)
         ) {
-            Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.Top
-            ) {
-                BarColumn("Approved", 40.dp, FacultyColors.Teal, Modifier.weight(1f))
-                BarColumn("Pending", 27.dp, FacultyColors.Amber, Modifier.weight(1f))
-                RejectedColumn(Modifier.weight(1f))
+            slices.forEach { slice ->
+                if (slice.value > 0) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .weight(slice.value.toFloat() / total)
+                            .background(slice.color)
+                    )
+                }
             }
-            Spacer(modifier = Modifier.width(8.dp))
-            Column(
-                modifier = Modifier
-                    .width(100.dp)
-                    .padding(top = 3.dp, end = 2.dp)
-            ) {
-                LegendRow("Approved", "18", FacultyColors.Teal)
-                Spacer(modifier = Modifier.height(7.5.dp))
-                LegendRow("Pending", "12", FacultyColors.Amber)
-                Spacer(modifier = Modifier.height(7.5.dp))
-                LegendRow("Rejected", "—", FacultyColors.Slate)
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // Legend rows
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            slices.forEach { slice ->
+                LegendRow(
+                    label = slice.label,
+                    value = if (slice.value > 0) slice.value.toString() else "—",
+                    color = slice.color
+                )
             }
         }
     }
 }
 
 @Composable
-private fun BarColumn(
-    label: String,
-    height: androidx.compose.ui.unit.Dp,
-    color: Color,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally
+private fun LegendRow(label: String, value: String, color: Color) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .width(48.dp)
-                .height(height)
-                .background(color, RoundedCornerShape(7.dp))
+                .size(10.dp)
+                .background(color, RoundedCornerShape(3.dp))
         )
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = label,
-            color = color,
-            fontSize = 12.sp,
-            lineHeight = 15.sp,
-            fontWeight = FontWeight.Bold
-        )
-    }
-}
-
-@Composable
-private fun RejectedColumn(modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier
-            .height(63.dp)
-            .padding(top = 33.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            text = "Rejected",
-            color = FacultyColors.Slate,
-            fontSize = 12.sp,
-            lineHeight = 15.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = "—",
-            color = FacultyColors.Slate,
-            fontSize = 13.sp,
-            lineHeight = 9.sp
-        )
-    }
-}
-
-@Composable
-private fun LegendRow(label: String, value: String, valueColor: Color) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
+        Spacer(modifier = Modifier.width(10.dp))
         Text(
             text = label,
             color = FacultyColors.Slate,
-            fontSize = 12.sp,
-            lineHeight = 15.sp
+            fontSize = 12.5.sp,
+            modifier = Modifier.weight(1f)
         )
         Text(
             text = value,
-            color = valueColor,
-            fontSize = 12.5.sp,
-            lineHeight = 15.sp,
+            color = color,
+            fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold
         )
     }
 }
+
+// ---------------------------------------------------------------------------
+// Needs your attention
+// ---------------------------------------------------------------------------
 
 @Composable
 private fun AttentionCard(onItemClick: () -> Unit) {
