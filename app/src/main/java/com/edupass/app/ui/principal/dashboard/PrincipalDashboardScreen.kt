@@ -168,12 +168,7 @@ fun PrincipalDashboardScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Request Analytics Card
-            RequestAnalyticsCard()
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Pending Approvals Card
+            // 1. Pending Approvals Card (moved up — most urgent)
             PendingApprovalsQueueCard(
                 pendingCount = 6,
                 onReviewClick = onReviewApprovalsClick
@@ -181,15 +176,20 @@ fun PrincipalDashboardScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Live Monitoring Card
+            // 2. Live Monitoring Card (moved up — second-most urgent)
             LiveMonitoringSummaryCard(
                 outsideCount = 18,
                 onViewAllClick = onViewLiveClick
             )
 
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // 3. Request Analytics Card (read-only, below actionables)
+            RequestAnalyticsCard()
+
             Spacer(modifier = Modifier.height(20.dp))
 
-            // Quick Actions Section
+            // 4. Quick Actions Section (footer)
             Text(
                 text = "Quick actions",
                 color = EduPassNavy,
@@ -482,32 +482,26 @@ private fun RequestAnalyticsCard() {
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                RoleProgressColumn(
+            Column {
+                RoleProgressRow(
                     icon = DashboardIcons.FacultyGroup,
                     role = "Faculty",
                     count = "19",
-                    progressFraction = 0.65f,
-                    modifier = Modifier.weight(1f)
+                    fraction = 1.0f
                 )
-
-                RoleProgressColumn(
+                Spacer(modifier = Modifier.height(10.dp))
+                RoleProgressRow(
                     icon = DashboardIcons.ShieldCheck,
                     role = "HOD",
                     count = "6",
-                    progressFraction = 0.35f,
-                    modifier = Modifier.weight(1f)
+                    fraction = 6f / 19f
                 )
-
-                RoleProgressColumn(
+                Spacer(modifier = Modifier.height(10.dp))
+                RoleProgressRow(
                     icon = DashboardIcons.MedalRibbon,
                     role = "Principal",
                     count = "2",
-                    progressFraction = 0.15f,
-                    modifier = Modifier.weight(1f)
+                    fraction = 2f / 19f
                 )
             }
 
@@ -524,64 +518,60 @@ private fun RequestAnalyticsCard() {
 }
 
 @Composable
-private fun RoleProgressColumn(
+private fun RoleProgressRow(
     icon: ImageVector,
     role: String,
     count: String,
-    progressFraction: Float,
-    modifier: Modifier = Modifier
+    fraction: Float
 ) {
-    Column(modifier = modifier) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.width(96.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f, fill = false)
-            ) {
-                Image(
-                    imageVector = icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(13.dp)
-                )
-                Spacer(modifier = Modifier.width(3.dp))
-                Text(
-                    text = role,
-                    color = EduPassTextSecondary,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Normal,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Spacer(modifier = Modifier.width(2.dp))
+            Image(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(13.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
             Text(
-                text = count,
-                color = EduPassBlue,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold
+                text = role,
+                color = EduPassTextSecondary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Normal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
 
-        Spacer(modifier = Modifier.height(4.dp))
-
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(5.dp)
+                .weight(1f)
+                .height(8.dp)
                 .clip(RoundedCornerShape(50))
                 .background(Color(0xFFF1F5F9))
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(progressFraction)
-                    .height(5.dp)
+                    .fillMaxWidth(fraction.coerceIn(0f, 1f))
+                    .height(8.dp)
                     .clip(RoundedCornerShape(50))
                     .background(EduPassBlue)
             )
         }
+
+        Spacer(modifier = Modifier.width(10.dp))
+
+        Text(
+            text = count,
+            color = EduPassNavy,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold
+        )
     }
 }
 
