@@ -89,7 +89,8 @@ fun ApplyPermissionScreen(
 ) {
     // Interactive Form State (Step 1)
     var permissionType by rememberSaveable { mutableStateOf("Internship") }
-    var selectedDate by rememberSaveable { mutableStateOf("18 Jun 2025") }
+    var startDate by rememberSaveable { mutableStateOf("18 Jun 2025") }
+    var endDate by rememberSaveable { mutableStateOf("18 Jun 2025") }
     var startTime by rememberSaveable { mutableStateOf("10:00 AM") }
     var endTime by rememberSaveable { mutableStateOf("02:00 PM") }
     var reason by rememberSaveable { mutableStateOf("") }
@@ -159,8 +160,10 @@ fun ApplyPermissionScreen(
             PermissionDetailsCard(
                 permissionType = permissionType,
                 onPermissionTypeChange = { permissionType = it },
-                selectedDate = selectedDate,
-                onDateChange = { selectedDate = it },
+                startDate = startDate,
+                onStartDateChange = { startDate = it },
+                endDate = endDate,
+                onEndDateChange = { endDate = it },
                 startTime = startTime,
                 onStartTimeChange = { startTime = it },
                 endTime = endTime,
@@ -423,8 +426,10 @@ private fun ApplicantIdentityCard(applicant: ApplicantIdentity) {
 private fun PermissionDetailsCard(
     permissionType: String,
     onPermissionTypeChange: (String) -> Unit,
-    selectedDate: String,
-    onDateChange: (String) -> Unit,
+    startDate: String,
+    onStartDateChange: (String) -> Unit,
+    endDate: String,
+    onEndDateChange: (String) -> Unit,
     startTime: String,
     onStartTimeChange: (String) -> Unit,
     endTime: String,
@@ -534,29 +539,64 @@ private fun PermissionDetailsCard(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            // 2. Date Input Box
-            Text(
-                text = "Date",
-                color = EduPassNavy,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-                    .background(EduPassFieldBg, RoundedCornerShape(12.dp))
-                    .border(1.dp, EduPassFieldBorder, RoundedCornerShape(12.dp))
-                    .clickable { /* Hook for DatePickerDialog when hooked to ViewModel */ }
-                    .padding(horizontal = 16.dp),
-                contentAlignment = Alignment.CenterStart
+            // 2. Start Date & End Date Row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Text(
-                    text = selectedDate,
-                    color = EduPassTextPrimary,
-                    fontSize = 14.5.sp
-                )
+                // Start Date
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Start date",
+                        color = EduPassNavy,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                            .background(EduPassFieldBg, RoundedCornerShape(12.dp))
+                            .border(1.dp, EduPassFieldBorder, RoundedCornerShape(12.dp))
+                            .clickable { /* Hook for DatePickerDialog when hooked to ViewModel */ }
+                            .padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Text(
+                            text = startDate,
+                            color = EduPassTextPrimary,
+                            fontSize = 14.5.sp
+                        )
+                    }
+                }
+
+                // End Date
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "End date",
+                        color = EduPassNavy,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                            .background(EduPassFieldBg, RoundedCornerShape(12.dp))
+                            .border(1.dp, EduPassFieldBorder, RoundedCornerShape(12.dp))
+                            .clickable { /* Hook for DatePickerDialog when hooked to ViewModel */ }
+                            .padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Text(
+                            text = endDate,
+                            color = EduPassTextPrimary,
+                            fontSize = 14.5.sp
+                        )
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(18.dp))
