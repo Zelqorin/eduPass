@@ -1,6 +1,8 @@
 
 from fastapi import FastAPI, HTTPException
-from app.core.supabase import supabase
+
+from app.core.supabase import admin_supabase
+from app.routers.auth import router as auth_router
 
 app = FastAPI(
     title="EduPass API",
@@ -8,26 +10,19 @@ app = FastAPI(
     version="1.0.0",
 )
 
+app.include_router(auth_router, prefix="/api/v1")
+
 
 @app.get("/")
 def root():
     return {"message": "EduPass API is running"}
 
 
-
 @app.get("/health")
 def health_check():
     try:
-        result = supabase.table("departments").select("id").limit(1).execute()
-
-        return {
-            "status": "healthy",
-            "database": "connected",
-        }
-
+        admin_supabase.table("departments").select("id").limit(1).execute()
+        return {"status": "healthy", "database": "connected"}
     except Exception as e:
         print("SUPABASE ERROR:", repr(e))
-        raise HTTPException(
-            status_code=503,
-            detail=str(e),
-        )
+        raise HTTPException(status_code=503, detail="Database connection failed")
