@@ -4,4 +4,4 @@ uvicorn[standard]
 supabase
 python-dotenv
 pydantic-settings
-python-jose[cryptography]
+PyJWT[crypto]
