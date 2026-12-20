@@ -10,6 +10,8 @@ from app.routers.academic import router as academic_router
 from app.routers.faculty import router as faculty_router
 from app.routers.student import router as student_router
 from app.routers.cr import router as cr_router
+from app.routers.approvals import router as approvals_router
+from app.routers.passes import router as passes_router
 
 
 app = FastAPI(
@@ -26,6 +28,8 @@ app.include_router(academic_router, prefix="/api/v1")
 app.include_router(faculty_router, prefix="/api/v1")
 app.include_router(student_router, prefix="/api/v1")
 app.include_router(cr_router, prefix="/api/v1")
+app.include_router(approvals_router, prefix="/api/v1")
+app.include_router(passes_router, prefix="/api/v1")
 
 @app.get("/")
 def root():
