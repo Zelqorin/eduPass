@@ -7,6 +7,9 @@ from app.routers.users import router as users_router
 from app.routers.admin import router as admin_router
 from app.routers.password import router as password_router
 from app.routers.academic import router as academic_router
+from app.routers.faculty import router as faculty_router
+from app.routers.student import router as student_router
+from app.routers.cr import router as cr_router
 
 
 app = FastAPI(
@@ -20,6 +23,9 @@ app.include_router(users_router, prefix="/api/v1")
 app.include_router(admin_router, prefix="/api/v1")
 app.include_router(password_router, prefix="/api/v1")
 app.include_router(academic_router, prefix="/api/v1")
+app.include_router(faculty_router, prefix="/api/v1")
+app.include_router(student_router, prefix="/api/v1")
+app.include_router(cr_router, prefix="/api/v1")
 
 @app.get("/")
 def root():
