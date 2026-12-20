@@ -21,8 +21,10 @@ import com.edupass.app.ui.faculty.reports.FacultyReportsScreen
 import com.edupass.app.ui.faculty.requests.PermissionRequestsScreen
 import com.edupass.app.ui.faculty.requests.ReviewRequestScreen
 import com.edupass.app.ui.faculty.sections.SectionOverviewScreen
+import com.edupass.app.ui.cr.CrPanelScreen
 import com.edupass.app.ui.login.LoginScreen
 import com.edupass.app.ui.login.UserRole
+import com.edupass.app.ui.shared.CrAssignmentStore
 import com.edupass.app.ui.principal.approvals.PrincipalPendingApprovalsScreen
 import com.edupass.app.ui.principal.approvals.PrincipalReviewRequestData
 import com.edupass.app.ui.principal.approvals.PrincipalReviewRequestScreen
@@ -32,6 +34,7 @@ import com.edupass.app.ui.principal.notifications.PrincipalNotificationsScreen
 import com.edupass.app.ui.principal.profile.PrincipalProfileScreen
 import com.edupass.app.ui.principal.reports.PrincipalDepartmentActivityScreen
 import com.edupass.app.ui.splash.SplashScreen
+import com.edupass.app.ui.student.profile.StudentProfileData
 import com.edupass.app.ui.student.profile.StudentProfileScreen
 import com.edupass.app.ui.student.dashboard.StudentDashboardScreen
 import com.edupass.app.ui.student.notifications.NotificationsScreen
@@ -57,6 +60,7 @@ enum class Screen {
     Passes,
     PermissionDetails,
     Profile,
+    StudentCrPanel,
     // Faculty screens
     FacultyDashboard,
     FacultySectionOverview,
@@ -86,6 +90,21 @@ class MainActivity : ComponentActivity() {
             EduPassTheme {
                 var currentScreen by remember { mutableStateOf(Screen.Splash) }
                 var selectedPrincipalRequestId by remember { mutableStateOf("REQ-002") }
+                var loggedInStudentRoll by remember { mutableStateOf(CrAssignmentStore.DEFAULT_DEMO_STUDENT_ROLL) }
+
+                // Reactive CR lookup bound directly to the logged-in student roll number.
+                val assignedCrSection = CrAssignmentStore.getAssignedSectionForStudent(loggedInStudentRoll)
+                val studentRecord = CrAssignmentStore.findStudentByRoll(loggedInStudentRoll)
+                val studentDisplayName = studentRecord?.second?.name?.substringBefore(" ") ?: "Arjun"
+                val studentFullName = studentRecord?.second?.name ?: "Arjun Kumar"
+                val studentInitials = studentFullName
+                    .split(" ")
+                    .filter { it.isNotBlank() }
+                    .take(2)
+                    .joinToString("") { it.take(1).uppercase() }
+                    .ifEmpty { "ST" }
+                val studentSectionLetter = studentRecord?.first ?: CrAssignmentStore.DEFAULT_SECTION
+                val studentDetailsLine = "3rd Year \u00B7 ${CrAssignmentStore.DEFAULT_DEPARTMENT} \u00B7 Section $studentSectionLetter"
 
                 val onPrincipalSectionsUnavailable: () -> Unit = {
                     Toast.makeText(
@@ -109,7 +128,7 @@ class MainActivity : ComponentActivity() {
                         Screen.ApplyPermission -> currentScreen = Screen.StudentDashBoard
                         Screen.DocumentUpload -> currentScreen = Screen.ApplyPermission
                         Screen.RequestReview -> currentScreen = Screen.DocumentUpload
-                        Screen.MyRequests, Screen.Passes, Screen.Profile -> currentScreen = Screen.StudentDashBoard
+                        Screen.MyRequests, Screen.Passes, Screen.Profile, Screen.StudentCrPanel -> currentScreen = Screen.StudentDashBoard
 
                         // Faculty back navigation
                         Screen.FacultySectionOverview,
@@ -152,7 +171,12 @@ class MainActivity : ComponentActivity() {
                                         Screen.PrincipalDashboard
                                     }
                                     role == UserRole.FACULTY -> Screen.FacultyDashboard
-                                    else -> Screen.StudentDashBoard
+                                    else -> {
+                                        loggedInStudentRoll = collegeId.trim()
+                                            .uppercase()
+                                            .ifEmpty { CrAssignmentStore.DEFAULT_DEMO_STUDENT_ROLL }
+                                        Screen.StudentDashBoard
+                                    }
                                 }
                             }
                         )
@@ -164,6 +188,14 @@ class MainActivity : ComponentActivity() {
 
                     Screen.StudentDashBoard -> {
                         StudentDashboardScreen(
+                            studentName = studentDisplayName,
+                            studentDetails = studentDetailsLine,
+                            assignedCrSection = assignedCrSection,
+                            onOpenCrPanelClick = {
+                                if (assignedCrSection != null) {
+                                    currentScreen = Screen.StudentCrPanel
+                                }
+                            },
                             onNotificationClick = { currentScreen = Screen.Notifications },
                             onApplyPermissionClick = { currentScreen = Screen.ApplyPermission },
                             onMyActivePassClick = { currentScreen = Screen.Passes },
@@ -171,6 +203,14 @@ class MainActivity : ComponentActivity() {
                             onRequestsTabClick = { currentScreen = Screen.MyRequests },
                             onPassesTabClick = { currentScreen = Screen.Passes },
                             onProfileTabClick = { currentScreen = Screen.Profile }
+                        )
+                    }
+
+                    Screen.StudentCrPanel -> {
+                        CrPanelScreen(
+                            sectionLetter = assignedCrSection,
+                            onBackClick = { currentScreen = Screen.StudentDashBoard },
+                            onCrRevoked = { currentScreen = Screen.StudentDashBoard }
                         )
                     }
 
@@ -225,6 +265,12 @@ class MainActivity : ComponentActivity() {
 
                     Screen.Profile -> {
                         StudentProfileScreen(
+                            profileData = StudentProfileData(
+                                name = studentFullName,
+                                initials = studentInitials,
+                                rollNumber = loggedInStudentRoll,
+                                section = studentSectionLetter
+                            ),
                             onHomeTabClick = { currentScreen = Screen.StudentDashBoard },
                             onRequestsTabClick = { currentScreen = Screen.MyRequests },
                             onPassesTabClick = { currentScreen = Screen.Passes },

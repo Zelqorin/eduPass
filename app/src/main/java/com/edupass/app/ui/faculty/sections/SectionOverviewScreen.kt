@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,17 +17,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -35,6 +41,8 @@ import com.edupass.app.ui.faculty.FacultyColors
 import com.edupass.app.ui.faculty.FacultyDimens
 import com.edupass.app.ui.faculty.FacultyIcons
 import com.edupass.app.ui.faculty.FacultyTopHeader
+import com.edupass.app.ui.shared.CrAssignResult
+import com.edupass.app.ui.shared.CrAssignmentStore
 import com.edupass.app.ui.theme.EduPassTheme
 
 private data class FacultySection(
@@ -62,6 +70,14 @@ fun SectionOverviewScreen(
         FacultySection("F", 57, 2)
     )
 
+    // Tab switcher: 0 = My sections (default), 1 = Assign CR
+    var assignTab by remember { mutableIntStateOf(0) }
+    var selectedCrSection by remember {
+        mutableStateOf(CrAssignmentStore.allSections.firstOrNull() ?: CrAssignmentStore.DEFAULT_SECTION)
+    }
+    var crFeedbackMessage by remember { mutableStateOf<String?>(null) }
+    var crFeedbackIsWarning by remember { mutableStateOf(false) }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = FacultyColors.Background,
@@ -79,100 +95,226 @@ fun SectionOverviewScreen(
             )
         }
     ) { innerPadding ->
-        Column(
+        // Single vertical scroll container for the entire screen (no nested verticalScroll).
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .statusBarsPadding()
-                .padding(horizontal = FacultyDimens.ScreenPadding)
+                .statusBarsPadding(),
+            contentPadding = PaddingValues(
+                start = FacultyDimens.ScreenPadding,
+                end = FacultyDimens.ScreenPadding,
+                top = 16.dp,
+                bottom = 88.dp
+            )
         ) {
-            Spacer(modifier = Modifier.height(16.dp))
-            FacultyTopHeader(spacedSubtitle = true, onNotificationClick = onNotificationClick)
+            item(key = "header") {
+                FacultyTopHeader(spacedSubtitle = true, onNotificationClick = onNotificationClick)
 
-            Spacer(modifier = Modifier.height(25.dp))
+                Spacer(modifier = Modifier.height(25.dp))
 
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(FacultyColors.Blue)
-                    .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 12.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(FacultyColors.Blue)
+                        .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 12.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "Faculty",
+                            color = Color.White.copy(alpha = 0.78f),
+                            fontSize = 14.sp
+                        )
+                        Spacer(modifier = Modifier.width(16.dp))
+                        Text(
+                            text = "workspace",
+                            color = Color.White.copy(alpha = 0.78f),
+                            fontSize = 14.sp
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Faculty",
-                        color = Color.White.copy(alpha = 0.78f),
-                        fontSize = 14.sp
-                    )
-                    Spacer(modifier = Modifier.width(16.dp))
-                    Text(
-                        text = "workspace",
-                        color = Color.White.copy(alpha = 0.78f),
-                        fontSize = 14.sp
+                        text = "Section overview",
+                        color = Color.White,
+                        fontSize = 30.sp,
+                        lineHeight = 38.sp,
+                        fontWeight = FontWeight.Normal,
+                        letterSpacing = (-0.4).sp
                     )
                 }
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "Section overview",
-                    color = Color.White,
-                    fontSize = 30.sp,
-                    lineHeight = 38.sp,
-                    fontWeight = FontWeight.Normal,
-                    letterSpacing = (-0.4).sp
-                )
-            }
 
-            Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(20.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Choose a section",
-                    color = FacultyColors.Navy,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.2).sp
-                )
-                Box(
-                    modifier = Modifier
-                        .background(FacultyColors.BluePale, RoundedCornerShape(50))
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "6 sections",
+                        text = "Choose a section",
                         color = FacultyColors.Navy,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.2).sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .background(FacultyColors.BluePale, RoundedCornerShape(50))
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = "6 sections",
+                            color = FacultyColors.Navy,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1
+                        )
+                    }
                 }
+                Spacer(modifier = Modifier.height(3.dp))
+                Text(
+                    text = "12 pending across 6 sections",
+                    color = FacultyColors.Slate,
+                    fontSize = 14.sp
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // 2-tab switcher: My sections (default) | Assign CR
+                SectionTabSwitcher(
+                    selectedTab = assignTab,
+                    onTabSelected = { newTab ->
+                        assignTab = newTab
+                        if (newTab == 0) {
+                            crFeedbackMessage = null
+                            crFeedbackIsWarning = false
+                        }
+                    }
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
             }
-            Spacer(modifier = Modifier.height(3.dp))
-            Text(
-                text = "12 pending across 6 sections",
-                color = FacultyColors.Slate,
-                fontSize = 14.sp
-            )
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            sections.forEachIndexed { index, section ->
-                SectionCard(section = section, onClick = { onSectionClick(section.letter) })
-                if (index != sections.lastIndex) {
-                    Spacer(modifier = Modifier.height(12.dp))
+            if (assignTab == 0) {
+                item(key = "sections_list") {
+                    sections.forEachIndexed { index, section ->
+                        SectionCard(
+                            section = section,
+                            onClick = { onSectionClick(section.letter) }
+                        )
+                        if (index != sections.lastIndex) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                        }
+                    }
                 }
+            } else {
+                crAssignItems(
+                    selectedSection = selectedCrSection,
+                    feedbackMessage = crFeedbackMessage,
+                    feedbackIsWarning = crFeedbackIsWarning,
+                    onSectionSelected = { section ->
+                        selectedCrSection = section
+                        crFeedbackMessage = null
+                        crFeedbackIsWarning = false
+                    },
+                    onAssignCr = { section, student ->
+                        when (CrAssignmentStore.assignCr(section, student.rollNumber)) {
+                            CrAssignResult.ASSIGNED -> {
+                                val count = CrAssignmentStore.getCrRollsForSection(section).size
+                                crFeedbackMessage = "${student.name} assigned as CR ($count/${CrAssignmentStore.MAX_CRS_PER_SECTION})"
+                                crFeedbackIsWarning = false
+                            }
+                            CrAssignResult.ALREADY_ASSIGNED -> {
+                                crFeedbackMessage = "${student.name} is already a CR for Section $section"
+                                crFeedbackIsWarning = false
+                            }
+                            CrAssignResult.LIMIT_REACHED -> {
+                                crFeedbackMessage = "Maximum 4 CRs allowed per section. Remove one first."
+                                crFeedbackIsWarning = true
+                            }
+                        }
+                    },
+                    onRemoveCr = { section, student ->
+                        CrAssignmentStore.removeCr(section, student.rollNumber)
+                        crFeedbackMessage = "${student.name} removed from CRs"
+                        crFeedbackIsWarning = false
+                    },
+                    onLimitHit = {
+                        crFeedbackMessage = "Maximum 4 CRs allowed per section. Remove one first."
+                        crFeedbackIsWarning = true
+                    }
+                )
             }
-
-            Spacer(modifier = Modifier.height(24.dp))
         }
     }
 }
 
 @Composable
-private fun SectionCard(section: FacultySection, onClick: () -> Unit) {
+private fun SectionTabSwitcher(
+    selectedTab: Int,
+    onTabSelected: (Int) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(42.dp)
+            .background(FacultyColors.BlueSoft, RoundedCornerShape(12.dp))
+            .padding(4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SectionTabItem(
+            label = "My sections",
+            selected = selectedTab == 0,
+            onClick = { onTabSelected(0) },
+            modifier = Modifier.weight(1f)
+        )
+        Spacer(modifier = Modifier.width(4.dp))
+        SectionTabItem(
+            label = "Assign CR",
+            selected = selectedTab == 1,
+            onClick = { onTabSelected(1) },
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun SectionTabItem(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .height(34.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(if (selected) FacultyColors.White else Color.Transparent)
+            .clickable { onClick() }
+            .padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            color = if (selected) FacultyColors.Navy else FacultyColors.Slate,
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun SectionCard(
+    section: FacultySection,
+    onClick: () -> Unit
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -287,6 +429,7 @@ private fun SectionCard(section: FacultySection, onClick: () -> Unit) {
         }
 
         Spacer(modifier = Modifier.width(8.dp))
+
         Image(
             imageVector = FacultyIcons.ChevronRight(FacultyColors.Navy),
             contentDescription = null,

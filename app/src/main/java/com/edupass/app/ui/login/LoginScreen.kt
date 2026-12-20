@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
@@ -159,6 +160,13 @@ fun LoginScreen(
                     keyboardType = KeyboardType.Text,
                     imeAction = ImeAction.Next
                 )
+                if (selectedRole == UserRole.STUDENT) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    StudentDemoQuickPickRow(
+                        selectedRoll = collegeId.trim(),
+                        onPickRoll = { roll -> collegeId = roll }
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(12.dp))
 
@@ -319,6 +327,58 @@ private fun TopBrandBar(modifier: Modifier = Modifier) {
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
                     letterSpacing = 0.5.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StudentDemoQuickPickRow(
+    selectedRoll: String,
+    onPickRoll: (String) -> Unit
+) {
+    val quickPicks = remember {
+        listOf(
+            "Arjun" to "22CSE1047",
+            "Riya" to "22CSE1012",
+            "Kiran" to "22CSE1088",
+            "Sanya" to "22CSE1055"
+        )
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "Demo:",
+            color = EduPassTextMuted,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium
+        )
+        quickPicks.forEach { (firstName, roll) ->
+            val isPicked = selectedRoll.equals(roll, ignoreCase = true)
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(if (isPicked) EduPassInfoBg else EduPassFieldBg)
+                    .border(
+                        1.dp,
+                        if (isPicked) EduPassBlue else EduPassFieldBorder,
+                        RoundedCornerShape(50)
+                    )
+                    .clickable { onPickRoll(roll) }
+                    .padding(horizontal = 9.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    text = "$firstName \u00B7 ${roll.takeLast(4)}",
+                    color = if (isPicked) EduPassBlue else EduPassTextSecondary,
+                    fontSize = 11.sp,
+                    fontWeight = if (isPicked) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 1
                 )
             }
         }
