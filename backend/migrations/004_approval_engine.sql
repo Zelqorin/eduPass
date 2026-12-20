@@ -99,6 +99,13 @@ BEGIN
         SET status = 'rejected'
         WHERE id = p_request_id;
 
+        INSERT INTO public.notifications (user_id, title, message)
+        VALUES (
+            v_request.student_id,
+            'Permission rejected',
+            'Your permission request has been rejected. Check the request for its status.'
+        );
+
         RETURN jsonb_build_object('status', 'rejected');
     END IF;
 
@@ -110,16 +117,26 @@ BEGIN
     ORDER BY step_order
     LIMIT 1;
 
+    
     IF FOUND THEN
         UPDATE public.permission_requests
         SET current_step_order = v_next_step
         WHERE id = p_request_id;
+
+        INSERT INTO public.notifications (user_id, title, message)
+        VALUES (
+            v_request.student_id,
+            'Approval progress updated',
+            'Your request has moved to the next approval stage: '
+                || upper(v_next_role) || '.'
+        );
 
         RETURN jsonb_build_object(
             'status', 'pending',
             'next_approver', v_next_role
         );
     END IF;
+
 
     -- All approval stages completed.
     UPDATE public.permission_requests
@@ -143,6 +160,13 @@ BEGIN
         encode(extensions.digest(v_raw_token, 'sha256'), 'hex'),
         v_request.start_at,
         v_request.end_at
+    );
+
+    INSERT INTO public.notifications (user_id, title, message)
+    VALUES (
+        v_request.student_id,
+        'Permission approved',
+        'Your permission request has been fully approved. Your digital pass is ready.'
     );
 
     RETURN jsonb_build_object(

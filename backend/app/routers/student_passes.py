@@ -1,4 +1,6 @@
 
+from uuid import UUID
+
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.core.permissions import require_roles
@@ -24,7 +26,7 @@ def active_passes(
     for request in requests:
         digital_pass = (
             admin_supabase.table("digital_passes")
-            .select("id, pass_code, valid_from, valid_until, is_revoked")
+            .select("pass_code, valid_from, valid_until, is_revoked")
             .eq("request_id", request["id"])
             .maybe_single()
             .execute()
@@ -40,3 +42,29 @@ def active_passes(
             })
 
     return passes
+
+
+@router.get("/{request_id}/qr-token")
+def get_qr_token(
+    request_id: UUID,
+    user: dict = Depends(require_roles("student")),
+):
+    try:
+        result = admin_supabase.rpc(
+            "rotate_pass_qr_token",
+            {
+                "p_request_id": str(request_id),
+                "p_student_id": user["id"],
+            },
+        ).execute()
+
+        if not result.data:
+            raise HTTPException(404, "Pass not found")
+
+        return result.data
+
+    except HTTPException:
+        raise
+
+    except Exception:
+        raise HTTPException(400, "Unable to generate QR token")

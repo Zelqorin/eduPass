@@ -18,6 +18,9 @@ def change_password(
     if data.current_password == data.new_password:
         raise HTTPException(400, "New password must be different")
 
+    if data.new_password.strip() != data.new_password:
+        raise HTTPException(400, "Password cannot start or end with spaces")
+
     email = f"{user['college_id'].strip().lower()}@users.edupass.invalid"
 
     try:
