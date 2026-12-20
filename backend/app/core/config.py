@@ -9,6 +9,8 @@ class Settings(BaseSettings):
     SUPABASE_URL: str
     SUPABASE_ANON_KEY: str
     SUPABASE_SERVICE_ROLE_KEY: str
+    FIREBASE_PROJECT_ID: str
+    WEBHOOK_SECRET: str
 
     model_config = SettingsConfigDict(
         env_file=BACKEND_DIR / ".env",

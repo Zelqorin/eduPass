@@ -16,6 +16,8 @@ from app.routers.notifications import router as notifications_router
 from app.routers.student_passes import router as student_passes_router
 from app.routers.dashboard import router as dashboard_router
 from app.routers.workflow import router as workflow_router
+from app.routers.devices import router as devices_router
+from app.routers.internal import router as internal_router
 
 
 app = FastAPI(
@@ -38,6 +40,9 @@ app.include_router(notifications_router, prefix="/api/v1")
 app.include_router(student_passes_router, prefix="/api/v1")
 app.include_router(dashboard_router, prefix="/api/v1")
 app.include_router(workflow_router, prefix="/api/v1")
+app.include_router(devices_router, prefix="/api/v1")
+app.include_router(internal_router, prefix="/api/v1")
+
 
 @app.get("/")
 def root():
