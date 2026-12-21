@@ -3,6 +3,15 @@ package com.edupass.app.data.remote
 import com.edupass.app.data.remote.dto.ActivePassDto
 import com.edupass.app.data.remote.dto.ChangePasswordRequest
 import com.edupass.app.data.remote.dto.ChangePasswordResponse
+import com.edupass.app.data.remote.dto.FacultyDashboardDto
+import com.edupass.app.data.remote.dto.FacultyDecisionRequest
+import com.edupass.app.data.remote.dto.FacultyDecisionResponse
+import com.edupass.app.data.remote.dto.FacultyOutsideStudentDto
+import com.edupass.app.data.remote.dto.FacultyProfileDto
+import com.edupass.app.data.remote.dto.FacultyRequestDetailDto
+import com.edupass.app.data.remote.dto.FacultyRequestSummaryDto
+import com.edupass.app.data.remote.dto.FacultySectionDto
+import com.edupass.app.data.remote.dto.FacultySectionStudentDto
 import com.edupass.app.data.remote.dto.LoginRequest
 import com.edupass.app.data.remote.dto.LoginResponse
 import com.edupass.app.data.remote.dto.PermissionCreateRequest
@@ -86,4 +95,53 @@ interface ApiService {
         @Header("Authorization") authorization: String,
         @Path("requestId") requestId: String
     ): QrTokenResponse
+
+    // Faculty endpoints
+    @GET("api/v1/faculty/profile")
+    suspend fun getFacultyProfile(
+        @Header("Authorization") authorization: String
+    ): FacultyProfileDto
+
+    @GET("api/v1/faculty/dashboard")
+    suspend fun getFacultyDashboard(
+        @Header("Authorization") authorization: String
+    ): FacultyDashboardDto
+
+    @GET("api/v1/faculty/sections")
+    suspend fun getFacultySections(
+        @Header("Authorization") authorization: String
+    ): List<FacultySectionDto>
+
+    @GET("api/v1/faculty/sections/{sectionId}/students")
+    suspend fun getFacultySectionStudents(
+        @Header("Authorization") authorization: String,
+        @Path("sectionId") sectionId: String
+    ): List<FacultySectionStudentDto>
+
+    @GET("api/v1/faculty/requests")
+    suspend fun getFacultyRequests(
+        @Header("Authorization") authorization: String,
+        @Query("section_id") sectionId: String? = null,
+        @Query("status") status: String? = null,
+        @Query("awaiting_my_action") awaitingMyAction: Boolean = false,
+        @Query("search") search: String? = null
+    ): List<FacultyRequestSummaryDto>
+
+    @GET("api/v1/faculty/requests/{requestId}")
+    suspend fun getFacultyRequestDetail(
+        @Header("Authorization") authorization: String,
+        @Path("requestId") requestId: String
+    ): FacultyRequestDetailDto
+
+    @POST("api/v1/faculty/requests/{requestId}/decision")
+    suspend fun submitFacultyDecision(
+        @Header("Authorization") authorization: String,
+        @Path("requestId") requestId: String,
+        @Body request: FacultyDecisionRequest
+    ): FacultyDecisionResponse
+
+    @GET("api/v1/faculty/currently-outside")
+    suspend fun getFacultyCurrentlyOutside(
+        @Header("Authorization") authorization: String
+    ): List<FacultyOutsideStudentDto>
 }

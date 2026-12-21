@@ -1,6 +1,8 @@
 
 package com.edupass.app
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -15,12 +17,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import com.edupass.app.data.remote.dto.ActivePassDto
+import com.edupass.app.data.remote.dto.FacultyDashboardDto
+import com.edupass.app.data.remote.dto.FacultyOutsideStudentDto
+import com.edupass.app.data.remote.dto.FacultyProfileDto
+import com.edupass.app.data.remote.dto.FacultyRequestDetailDto
+import com.edupass.app.data.remote.dto.FacultyRequestSummaryDto
+import com.edupass.app.data.remote.dto.FacultySectionDto
 import com.edupass.app.data.remote.dto.PermissionCreateRequest
 import com.edupass.app.data.remote.dto.PermissionRequestDto
 import com.edupass.app.data.remote.dto.PermissionTypeDto
 import com.edupass.app.data.remote.dto.StudentProfile
 import com.edupass.app.data.repository.AuthRepository
 import com.edupass.app.data.repository.AuthResult
+import com.edupass.app.data.repository.FacultyRepository
 import com.edupass.app.data.repository.SessionExpiredException
 import com.edupass.app.data.repository.StudentPermissionRepository
 import com.edupass.app.ui.cr.CrPanelScreen
@@ -30,6 +39,7 @@ import com.edupass.app.ui.faculty.live.CurrentlyOutsideScreen
 import com.edupass.app.ui.faculty.overview.FacultyOverviewScreen
 import com.edupass.app.ui.faculty.profile.FacultyProfileScreen
 import com.edupass.app.ui.faculty.reports.FacultyReportsScreen
+import com.edupass.app.ui.faculty.requests.FacultyRequestFilter
 import com.edupass.app.ui.faculty.requests.PermissionRequestsScreen
 import com.edupass.app.ui.faculty.requests.ReviewRequestScreen
 import com.edupass.app.ui.faculty.sections.SectionOverviewScreen
@@ -215,12 +225,63 @@ class MainActivity : ComponentActivity() {
                     qrError = null
                 }
 
+                // Faculty workflow state
+                val facultyRepository = remember { FacultyRepository() }
+
+                var facultyProfile by remember { mutableStateOf<FacultyProfileDto?>(null) }
+                var facultyDashboard by remember { mutableStateOf<FacultyDashboardDto?>(null) }
+                var isLoadingFacultyDashboard by remember { mutableStateOf(false) }
+                var facultyDashboardError by remember { mutableStateOf<String?>(null) }
+
+                var facultySections by remember { mutableStateOf<List<FacultySectionDto>>(emptyList()) }
+                var isLoadingFacultySections by remember { mutableStateOf(false) }
+                var facultySectionsError by remember { mutableStateOf<String?>(null) }
+                var selectedFacultySection by remember { mutableStateOf<FacultySectionDto?>(null) }
+
+                var facultyRequests by remember { mutableStateOf<List<FacultyRequestSummaryDto>>(emptyList()) }
+                var isLoadingFacultyRequests by remember { mutableStateOf(false) }
+                var facultyRequestsError by remember { mutableStateOf<String?>(null) }
+                var facultyRequestSearch by remember { mutableStateOf("") }
+                var facultyRequestFilter by remember { mutableStateOf(FacultyRequestFilter.PENDING) }
+
+                var selectedFacultyRequestId by remember { mutableStateOf<String?>(null) }
+                var facultyRequestDetail by remember { mutableStateOf<FacultyRequestDetailDto?>(null) }
+                var isLoadingFacultyDetail by remember { mutableStateOf(false) }
+                var facultyDetailError by remember { mutableStateOf<String?>(null) }
+                var isSubmittingFacultyDecision by remember { mutableStateOf(false) }
+                var facultyDecisionError by remember { mutableStateOf<String?>(null) }
+
+                var facultyOutsideStudents by remember { mutableStateOf<List<FacultyOutsideStudentDto>>(emptyList()) }
+                var isLoadingFacultyOutside by remember { mutableStateOf(false) }
+                var facultyOutsideError by remember { mutableStateOf<String?>(null) }
+
+                fun resetFacultyWorkflowState() {
+                    facultyProfile = null
+                    facultyDashboard = null
+                    facultyDashboardError = null
+                    facultySections = emptyList()
+                    facultySectionsError = null
+                    selectedFacultySection = null
+                    facultyRequests = emptyList()
+                    facultyRequestsError = null
+                    facultyRequestSearch = ""
+                    facultyRequestFilter = FacultyRequestFilter.PENDING
+                    selectedFacultyRequestId = null
+                    facultyRequestDetail = null
+                    facultyDetailError = null
+                    isSubmittingFacultyDecision = false
+                    facultyDecisionError = null
+                    facultyOutsideStudents = emptyList()
+                    facultyOutsideError = null
+                }
+
                 fun handleSessionExpiredIfNeeded(error: Throwable): Boolean {
                     if (error is SessionExpiredException) {
                         accessToken = null
                         loggedInProfile = null
                         loggedInStudentProfile = null
                         resetStudentWorkflowState()
+                        resetFacultyWorkflowState()
                         Toast.makeText(
                             this@MainActivity,
                             error.message ?: "Session expired. Please sign in again.",
@@ -404,6 +465,140 @@ class MainActivity : ComponentActivity() {
                     if (isStudentSession && currentScreen == Screen.MyRequests) {
                         if (myRequestsSearchQuery.isNotEmpty()) delay(250)
                         loadMyRequests(myRequestsFilter, myRequestsSearchQuery)
+                    }
+                }
+
+                fun loadFacultyProfile() {
+                    val token = accessToken ?: return
+                    coroutineScope.launch {
+                        facultyRepository.getProfile(token).onSuccess {
+                            facultyProfile = it
+                        }.onFailure { err ->
+                            handleSessionExpiredIfNeeded(err)
+                        }
+                    }
+                }
+
+                fun loadFacultyDashboard() {
+                    val token = accessToken ?: return
+                    isLoadingFacultyDashboard = true
+                    facultyDashboardError = null
+                    coroutineScope.launch {
+                        facultyRepository.getDashboard(token).onSuccess {
+                            facultyDashboard = it
+                        }.onFailure { err ->
+                            if (!handleSessionExpiredIfNeeded(err)) {
+                                facultyDashboardError = err.message ?: "Unable to load faculty dashboard."
+                            }
+                        }
+                        isLoadingFacultyDashboard = false
+                    }
+                }
+
+                fun loadFacultySections() {
+                    val token = accessToken ?: return
+                    isLoadingFacultySections = true
+                    facultySectionsError = null
+                    coroutineScope.launch {
+                        facultyRepository.getSections(token).onSuccess {
+                            facultySections = it
+                        }.onFailure { err ->
+                            if (!handleSessionExpiredIfNeeded(err)) {
+                                facultySectionsError = err.message ?: "Unable to load assigned sections."
+                            }
+                        }
+                        isLoadingFacultySections = false
+                    }
+                }
+
+                fun loadFacultyRequests(
+                    sectionId: String? = selectedFacultySection?.id,
+                    filter: FacultyRequestFilter = facultyRequestFilter,
+                    query: String = facultyRequestSearch
+                ) {
+                    val token = accessToken ?: return
+                    isLoadingFacultyRequests = true
+                    facultyRequestsError = null
+                    coroutineScope.launch {
+                        facultyRepository.getRequests(
+                            accessToken = token,
+                            sectionId = sectionId,
+                            status = filter.apiStatus,
+                            awaitingMyAction = (filter == FacultyRequestFilter.PENDING),
+                            search = query.trim().ifBlank { null }
+                        ).onSuccess {
+                            facultyRequests = it
+                        }.onFailure { err ->
+                            if (!handleSessionExpiredIfNeeded(err)) {
+                                facultyRequestsError = err.message ?: "Unable to load permission requests."
+                            }
+                        }
+                        isLoadingFacultyRequests = false
+                    }
+                }
+
+                fun loadFacultyRequestDetail(requestId: String) {
+                    val token = accessToken ?: return
+                    isLoadingFacultyDetail = true
+                    facultyDetailError = null
+                    facultyDecisionError = null
+                    coroutineScope.launch {
+                        facultyRepository.getRequestDetail(token, requestId).onSuccess {
+                            facultyRequestDetail = it
+                        }.onFailure { err ->
+                            if (!handleSessionExpiredIfNeeded(err)) {
+                                facultyDetailError = err.message ?: "Unable to load request details."
+                            }
+                        }
+                        isLoadingFacultyDetail = false
+                    }
+                }
+
+                fun loadFacultyCurrentlyOutside() {
+                    val token = accessToken ?: return
+                    isLoadingFacultyOutside = true
+                    facultyOutsideError = null
+                    coroutineScope.launch {
+                        facultyRepository.getCurrentlyOutside(token).onSuccess {
+                            facultyOutsideStudents = it
+                        }.onFailure { err ->
+                            if (!handleSessionExpiredIfNeeded(err)) {
+                                facultyOutsideError = err.message ?: "Unable to load live outside students."
+                            }
+                        }
+                        isLoadingFacultyOutside = false
+                    }
+                }
+
+                val isFacultySession = accessToken != null &&
+                    loggedInProfile?.role?.equals("faculty", ignoreCase = true) == true &&
+                    loggedInProfile?.must_change_password != true
+
+                LaunchedEffect(isFacultySession) {
+                    if (isFacultySession) {
+                        loadFacultyProfile()
+                        loadFacultyDashboard()
+                        loadFacultySections()
+                    }
+                }
+
+                LaunchedEffect(currentScreen, isFacultySession) {
+                    if (isFacultySession) {
+                        when (currentScreen) {
+                            Screen.FacultyDashboard -> loadFacultyDashboard()
+                            Screen.FacultySectionOverview -> loadFacultySections()
+                            Screen.FacultyPermissionRequests -> loadFacultyRequests()
+                            Screen.FacultyLive -> loadFacultyCurrentlyOutside()
+                            Screen.FacultyProfile -> loadFacultyProfile()
+                            else -> {}
+                        }
+                    }
+                }
+
+                LaunchedEffect(facultyRequestSearch, facultyRequestFilter, selectedFacultySection, currentScreen) {
+                    if (isFacultySession && currentScreen == Screen.FacultyPermissionRequests) {
+                        if (facultyRequestSearch.isNotEmpty()) delay(250)
+                        loadFacultyRequests(selectedFacultySection?.id, facultyRequestFilter, facultyRequestSearch)
                     }
                 }
 
@@ -1205,22 +1400,49 @@ class MainActivity : ComponentActivity() {
                     // FACULTY DASHBOARD
                     // -----------------------------------------
                     Screen.FacultyDashboard -> {
+                        val facultyDisplayName = loggedInProfile?.full_name
+                            ?.takeIf { it.isNotBlank() }
+                            ?: "Faculty"
                         FacultyTypography {
                             FacultyDashboardScreen(
+                                facultyName = facultyDisplayName,
+                                dashboard = facultyDashboard,
+                                isLoading = isLoadingFacultyDashboard,
+                                errorMessage = facultyDashboardError,
+                                onRetryClick = { loadFacultyDashboard() },
                                 onPendingRequestsClick = {
+                                    selectedFacultySection = null
+                                    facultyRequestFilter = FacultyRequestFilter.PENDING
+                                    currentScreen = Screen.FacultyPermissionRequests
+                                },
+                                onApprovedRequestsClick = {
+                                    selectedFacultySection = null
+                                    facultyRequestFilter = FacultyRequestFilter.APPROVED
                                     currentScreen = Screen.FacultyPermissionRequests
                                 },
                                 onOutsideClick = {
                                     currentScreen = Screen.FacultyLive
                                 },
-                                onReportsClick = {
-                                    currentScreen = Screen.FacultyReports
+                                onExpiredClick = {
+                                    selectedFacultySection = null
+                                    facultyRequestFilter = FacultyRequestFilter.EXPIRED
+                                    currentScreen = Screen.FacultyPermissionRequests
                                 },
-                                onAttentionClick = {
+                                onReportsClick = {
+                                    selectedFacultySection = null
+                                    facultyRequestFilter = FacultyRequestFilter.ALL
+                                    currentScreen = Screen.FacultyPermissionRequests
+                                },
+                                onAttentionClick = { requestId ->
+                                    selectedFacultyRequestId = requestId
+                                    facultyRequestDetail = null
+                                    loadFacultyRequestDetail(requestId)
                                     currentScreen = Screen.FacultyReviewRequest
                                 },
                                 onQueueClick = {
-                                    currentScreen = Screen.FacultyOverview
+                                    selectedFacultySection = null
+                                    facultyRequestFilter = FacultyRequestFilter.PENDING
+                                    currentScreen = Screen.FacultyPermissionRequests
                                 },
                                 onHomeTabClick = {
                                     currentScreen = Screen.FacultyDashboard
@@ -1244,7 +1466,13 @@ class MainActivity : ComponentActivity() {
                     Screen.FacultySectionOverview -> {
                         FacultyTypography {
                             SectionOverviewScreen(
-                                onSectionClick = {
+                                sections = facultySections,
+                                isLoading = isLoadingFacultySections,
+                                errorMessage = facultySectionsError,
+                                onRetryClick = { loadFacultySections() },
+                                onSectionClick = { section ->
+                                    selectedFacultySection = section
+                                    facultyRequestFilter = FacultyRequestFilter.PENDING
                                     currentScreen = Screen.FacultyPermissionRequests
                                 },
                                 onHomeTabClick = {
@@ -1267,9 +1495,29 @@ class MainActivity : ComponentActivity() {
                     // FACULTY PERMISSION REQUESTS
                     // -----------------------------------------
                     Screen.FacultyPermissionRequests -> {
+                        val sectionLabel = selectedFacultySection?.let {
+                            buildString {
+                                if (it.academic_year.isNotBlank()) append("${it.academic_year} · ")
+                                append("Section ${it.name}")
+                            }
+                        }
                         FacultyTypography {
                             PermissionRequestsScreen(
-                                onRequestClick = {
+                                requests = facultyRequests,
+                                isLoading = isLoadingFacultyRequests,
+                                errorMessage = facultyRequestsError,
+                                sectionLabel = sectionLabel,
+                                sectionStudentCount = selectedFacultySection?.student_count,
+                                searchQuery = facultyRequestSearch,
+                                onSearchQueryChange = { facultyRequestSearch = it },
+                                selectedFilter = facultyRequestFilter,
+                                onFilterSelected = { facultyRequestFilter = it },
+                                onClearSectionFilter = { selectedFacultySection = null },
+                                onRetryClick = { loadFacultyRequests() },
+                                onRequestClick = { requestId ->
+                                    selectedFacultyRequestId = requestId
+                                    facultyRequestDetail = null
+                                    loadFacultyRequestDetail(requestId)
                                     currentScreen = Screen.FacultyReviewRequest
                                 },
                                 onHomeTabClick = {
@@ -1293,7 +1541,95 @@ class MainActivity : ComponentActivity() {
                     // -----------------------------------------
                     Screen.FacultyReviewRequest -> {
                         FacultyTypography {
-                            ReviewRequestScreen()
+                            ReviewRequestScreen(
+                                detail = facultyRequestDetail,
+                                isLoading = isLoadingFacultyDetail,
+                                errorMessage = facultyDetailError,
+                                isSubmitting = isSubmittingFacultyDecision,
+                                decisionError = facultyDecisionError,
+                                onRetryClick = {
+                                    selectedFacultyRequestId?.let { loadFacultyRequestDetail(it) }
+                                },
+                                onBackClick = {
+                                    currentScreen = Screen.FacultyPermissionRequests
+                                },
+                                onOpenDocumentClick = { doc ->
+                                    val url = doc.signed_url
+                                    if (!url.isNullOrBlank()) {
+                                        runCatching {
+                                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                        }.onFailure {
+                                            Toast.makeText(
+                                                this@MainActivity,
+                                                "No application found to open ${doc.file_name}",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    }
+                                },
+                                onApproveClick = { remarks ->
+                                    val token = accessToken ?: return@ReviewRequestScreen
+                                    val reqId = selectedFacultyRequestId ?: return@ReviewRequestScreen
+                                    if (!isSubmittingFacultyDecision) {
+                                        isSubmittingFacultyDecision = true
+                                        facultyDecisionError = null
+                                        coroutineScope.launch {
+                                            facultyRepository.submitDecision(
+                                                accessToken = token,
+                                                requestId = reqId,
+                                                decision = "approved",
+                                                remarks = remarks
+                                            ).onSuccess {
+                                                Toast.makeText(
+                                                    this@MainActivity,
+                                                    "Request approved and forwarded.",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                                loadFacultyDashboard()
+                                                loadFacultySections()
+                                                loadFacultyRequests()
+                                                currentScreen = Screen.FacultyPermissionRequests
+                                            }.onFailure { err ->
+                                                if (!handleSessionExpiredIfNeeded(err)) {
+                                                    facultyDecisionError = err.message ?: "Approval failed."
+                                                }
+                                            }
+                                            isSubmittingFacultyDecision = false
+                                        }
+                                    }
+                                },
+                                onRejectClick = { reason ->
+                                    val token = accessToken ?: return@ReviewRequestScreen
+                                    val reqId = selectedFacultyRequestId ?: return@ReviewRequestScreen
+                                    if (!isSubmittingFacultyDecision) {
+                                        isSubmittingFacultyDecision = true
+                                        facultyDecisionError = null
+                                        coroutineScope.launch {
+                                            facultyRepository.submitDecision(
+                                                accessToken = token,
+                                                requestId = reqId,
+                                                decision = "rejected",
+                                                remarks = reason
+                                            ).onSuccess {
+                                                Toast.makeText(
+                                                    this@MainActivity,
+                                                    "Request rejected.",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                                loadFacultyDashboard()
+                                                loadFacultySections()
+                                                loadFacultyRequests()
+                                                currentScreen = Screen.FacultyPermissionRequests
+                                            }.onFailure { err ->
+                                                if (!handleSessionExpiredIfNeeded(err)) {
+                                                    facultyDecisionError = err.message ?: "Rejection failed."
+                                                }
+                                            }
+                                            isSubmittingFacultyDecision = false
+                                        }
+                                    }
+                                }
+                            )
                         }
                     }
 
@@ -1303,6 +1639,16 @@ class MainActivity : ComponentActivity() {
                     Screen.FacultyLive -> {
                         FacultyTypography {
                             CurrentlyOutsideScreen(
+                                students = facultyOutsideStudents,
+                                isLoading = isLoadingFacultyOutside,
+                                errorMessage = facultyOutsideError,
+                                onRetryClick = { loadFacultyCurrentlyOutside() },
+                                onViewPassClick = { requestId ->
+                                    selectedFacultyRequestId = requestId
+                                    facultyRequestDetail = null
+                                    loadFacultyRequestDetail(requestId)
+                                    currentScreen = Screen.FacultyReviewRequest
+                                },
                                 onHomeTabClick = {
                                     currentScreen = Screen.FacultyDashboard
                                 },
@@ -1348,12 +1694,31 @@ class MainActivity : ComponentActivity() {
                     // FACULTY PROFILE
                     // -----------------------------------------
                     Screen.FacultyProfile -> {
+                        val facultyFullName = loggedInProfile?.full_name
+                            ?.takeIf { it.isNotBlank() }
+                            ?: "Faculty"
+                        val deptName = facultyProfile?.department_name?.takeIf { it.isNotBlank() }
+                            ?: facultyDashboard?.department_name?.takeIf { it.isNotBlank() }
+                            ?: "Unavailable"
+                        val empId = facultyProfile?.employee_id?.takeIf { it.isNotBlank() }
+                            ?: loggedInProfile?.college_id
+                            ?: "Unavailable"
+                        val sectionsSummary = facultyProfile?.assigned_sections
+                            ?.takeIf { it.isNotEmpty() }
+                            ?.joinToString(", ")
+                            ?: "None assigned"
+
                         FacultyTypography {
                             FacultyProfileScreen(
+                                facultyName = facultyFullName,
+                                employeeId = empId,
+                                department = deptName,
+                                sectionsSummary = sectionsSummary,
                                 onSignOutClick = {
                                     accessToken = null
                                     loggedInProfile = null
                                     authError = null
+                                    resetFacultyWorkflowState()
                                     currentScreen = Screen.Login
                                 },
                                 onHomeTabClick = {

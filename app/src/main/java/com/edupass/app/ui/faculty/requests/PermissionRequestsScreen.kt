@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,7 +20,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,22 +30,45 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.edupass.app.data.remote.dto.FacultyRequestSummaryDto
 import com.edupass.app.ui.faculty.FacultyBadge
 import com.edupass.app.ui.faculty.FacultyBottomNavBar
 import com.edupass.app.ui.faculty.FacultyColors
 import com.edupass.app.ui.faculty.FacultyDimens
+import com.edupass.app.ui.faculty.FacultyFormatters
 import com.edupass.app.ui.faculty.FacultyIconChip
 import com.edupass.app.ui.faculty.FacultyIcons
 import com.edupass.app.ui.faculty.FacultyTopHeader
 import com.edupass.app.ui.theme.EduPassTheme
 
+enum class FacultyRequestFilter(val apiStatus: String?, val label: String) {
+    PENDING("pending", "Pending"),
+    APPROVED("approved", "Approved"),
+    REJECTED("rejected", "Rejected"),
+    EXPIRED("expired", "Expired"),
+    ALL(null, "All")
+}
+
 @Composable
 fun PermissionRequestsScreen(
     modifier: Modifier = Modifier,
+    requests: List<FacultyRequestSummaryDto> = emptyList(),
+    isLoading: Boolean = false,
+    errorMessage: String? = null,
+    sectionLabel: String? = null,
+    sectionStudentCount: Int? = null,
+    searchQuery: String = "",
+    onSearchQueryChange: (String) -> Unit = {},
+    selectedFilter: FacultyRequestFilter = FacultyRequestFilter.PENDING,
+    onFilterSelected: (FacultyRequestFilter) -> Unit = {},
+    onClearSectionFilter: (() -> Unit)? = null,
+    onRetryClick: () -> Unit = {},
     onNotificationClick: () -> Unit = {},
     onRequestClick: (String) -> Unit = {},
     onHomeTabClick: () -> Unit = {},
@@ -50,6 +76,7 @@ fun PermissionRequestsScreen(
     onLiveTabClick: () -> Unit = {},
     onProfileTabClick: () -> Unit = {}
 ) {
+    val actionableCount = requests.count { it.can_faculty_act }
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = FacultyColors.Background,
@@ -117,12 +144,14 @@ fun PermissionRequestsScreen(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (sectionStudentCount != null) {
+                        HeroChip(
+                            text = "$sectionStudentCount students",
+                            icon = FacultyIcons.People(Color.White.copy(alpha = 0.8f))
+                        )
+                    }
                     HeroChip(
-                        text = "62 students",
-                        icon = FacultyIcons.People(Color.White.copy(alpha = 0.8f))
-                    )
-                    HeroChip(
-                        text = "3rd Year · Section B",
+                        text = sectionLabel ?: "All assigned sections",
                         icon = FacultyIcons.Book(Color.White.copy(alpha = 0.8f))
                     )
                 }
@@ -130,7 +159,11 @@ fun PermissionRequestsScreen(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 Text(
-                    text = "Review decisions for 3rd Year · Section B · 62 students",
+                    text = if (sectionLabel != null) {
+                        "Review decisions and permission history for $sectionLabel"
+                    } else {
+                        "Review decisions and permission history across your assigned sections"
+                    },
                     color = Color.White.copy(alpha = 0.78f),
                     fontSize = 14.sp,
                     lineHeight = 20.sp
@@ -154,7 +187,7 @@ fun PermissionRequestsScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "02",
+                            text = actionableCount.toString().padStart(2, '0'),
                             color = Color.White,
                             fontSize = 24.sp,
                             fontWeight = FontWeight.Normal
@@ -162,10 +195,20 @@ fun PermissionRequestsScreen(
                     }
                     Spacer(modifier = Modifier.width(14.dp))
                     Text(
-                        text = "pending approvals",
+                        text = "awaiting your decision",
                         color = Color.White.copy(alpha = 0.78f),
                         fontSize = 14.sp
                     )
+                    if (onClearSectionFilter != null && sectionLabel != null) {
+                        Spacer(modifier = Modifier.weight(1f))
+                        Text(
+                            text = "All sections",
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clickable { onClearSectionFilter() }
+                        )
+                    }
                 }
             }
 
@@ -186,11 +229,33 @@ fun PermissionRequestsScreen(
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = "Search by student or request",
-                    color = FacultyColors.Slate,
-                    fontSize = 15.sp
-                )
+                Box(modifier = Modifier.weight(1f)) {
+                    if (searchQuery.isEmpty()) {
+                        Text(
+                            text = "Search by student, roll no, or type",
+                            color = FacultyColors.Slate,
+                            fontSize = 14.5.sp
+                        )
+                    }
+                    BasicTextField(
+                        value = searchQuery,
+                        onValueChange = onSearchQueryChange,
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        textStyle = TextStyle(color = FacultyColors.Navy, fontSize = 14.5.sp),
+                        cursorBrush = SolidColor(FacultyColors.Blue)
+                    )
+                }
+                if (searchQuery.isNotEmpty()) {
+                    Text(
+                        text = "✕",
+                        color = FacultyColors.Slate,
+                        fontSize = 13.sp,
+                        modifier = Modifier
+                            .clickable { onSearchQueryChange("") }
+                            .padding(start = 6.dp)
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(18.dp))
@@ -204,7 +269,7 @@ fun PermissionRequestsScreen(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Decision queue",
+                    text = "Decision queue & history",
                     color = FacultyColors.Navy,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
@@ -213,34 +278,122 @@ fun PermissionRequestsScreen(
             }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Requests are grouped by approval stage · 62 students",
+                text = "${requests.size} ${if (requests.size == 1) "request" else "requests"} shown",
                 color = FacultyColors.Slate,
                 fontSize = 14.sp
             )
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                FilterChip("Pending", FacultyColors.AmberSoft, FacultyColors.Amber, null)
-                FilterChip("Approved", FacultyColors.TealSoft, FacultyColors.Teal, null)
-                FilterChip("Rejected", FacultyColors.White, FacultyColors.Red, FacultyColors.Border)
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                FacultyRequestFilter.entries.forEach { filter ->
+                    val isSelected = selectedFilter == filter
+                    val (bg, fg, border) = when (filter) {
+                        FacultyRequestFilter.PENDING -> Triple(
+                            if (isSelected) FacultyColors.AmberSoft else FacultyColors.White,
+                            FacultyColors.Amber,
+                            if (isSelected) FacultyColors.Amber else FacultyColors.Border
+                        )
+                        FacultyRequestFilter.APPROVED -> Triple(
+                            if (isSelected) FacultyColors.TealSoft else FacultyColors.White,
+                            FacultyColors.Teal,
+                            if (isSelected) FacultyColors.Teal else FacultyColors.Border
+                        )
+                        FacultyRequestFilter.REJECTED -> Triple(
+                            if (isSelected) FacultyColors.RedSoft else FacultyColors.White,
+                            FacultyColors.Red,
+                            if (isSelected) FacultyColors.Red else FacultyColors.Border
+                        )
+                        FacultyRequestFilter.EXPIRED, FacultyRequestFilter.ALL -> Triple(
+                            if (isSelected) FacultyColors.BlueSoft else FacultyColors.White,
+                            if (isSelected) FacultyColors.Blue else FacultyColors.Slate,
+                            if (isSelected) FacultyColors.Blue else FacultyColors.Border
+                        )
+                    }
+                    FilterChip(
+                        text = filter.label,
+                        background = bg,
+                        foreground = fg,
+                        borderColor = border,
+                        onClick = { onFilterSelected(filter) }
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            RequestQueueCard(
-                name = "Maya Patel",
-                type = "Late arrival",
-                time = "Today · 8:42 AM",
-                onClick = { onRequestClick("maya") }
-            )
-            Spacer(modifier = Modifier.height(14.dp))
-            RequestQueueCard(
-                name = "Jordan Lee",
-                type = "Early dismissal",
-                time = "Yesterday · 2:15 PM",
-                onClick = { onRequestClick("jordan") }
-            )
+            when {
+                isLoading && requests.isEmpty() -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 40.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(28.dp),
+                            strokeWidth = 2.5.dp,
+                            color = FacultyColors.Blue
+                        )
+                    }
+                }
+                errorMessage != null && requests.isEmpty() -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(FacultyColors.White, RoundedCornerShape(16.dp))
+                            .border(1.dp, FacultyColors.Border, RoundedCornerShape(16.dp))
+                            .padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(text = errorMessage, color = FacultyColors.Slate, fontSize = 14.sp)
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = "Retry",
+                            color = FacultyColors.Blue,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clickable { onRetryClick() }
+                        )
+                    }
+                }
+                requests.isEmpty() -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(FacultyColors.White, RoundedCornerShape(16.dp))
+                            .border(1.dp, FacultyColors.Border, RoundedCornerShape(16.dp))
+                            .padding(20.dp)
+                    ) {
+                        Text(
+                            text = "No requests found",
+                            color = FacultyColors.Navy,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Try adjusting the status filter or search query.",
+                            color = FacultyColors.Slate,
+                            fontSize = 13.5.sp
+                        )
+                    }
+                }
+                else -> {
+                    requests.forEachIndexed { index, req ->
+                        RequestQueueCard(
+                            request = req,
+                            onClick = { onRequestClick(req.id) }
+                        )
+                        if (index != requests.lastIndex) {
+                            Spacer(modifier = Modifier.height(14.dp))
+                        }
+                    }
+                }
+            }
 
             Spacer(modifier = Modifier.height(24.dp))
         }
@@ -273,16 +426,19 @@ private fun FilterChip(
     text: String,
     background: Color,
     foreground: Color,
-    borderColor: Color?
+    borderColor: Color?,
+    onClick: () -> Unit
 ) {
     Box(
         modifier = Modifier
             .height(31.dp)
+            .clip(CircleShape)
             .background(background, CircleShape)
             .then(
                 if (borderColor != null) Modifier.border(1.dp, borderColor, CircleShape)
                 else Modifier
             )
+            .clickable { onClick() }
             .padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -297,11 +453,23 @@ private fun FilterChip(
 
 @Composable
 private fun RequestQueueCard(
-    name: String,
-    type: String,
-    time: String,
+    request: FacultyRequestSummaryDto,
     onClick: () -> Unit
 ) {
+    val (badgeText, badgeBg, badgeFg) = when {
+        request.can_faculty_act -> Triple("Needs your approval", FacultyColors.AmberSoft, FacultyColors.Amber)
+        request.status == "pending" && request.current_approver_role == "hod" ->
+            Triple("Pending HOD", FacultyColors.BlueSoft, FacultyColors.Blue)
+        request.status == "pending" && request.current_approver_role == "principal" ->
+            Triple("Pending Principal", FacultyColors.BlueSoft, FacultyColors.Blue)
+        request.status == "approved" -> Triple("Approved", FacultyColors.TealSoft, FacultyColors.Teal)
+        request.status == "rejected" -> Triple("Rejected", FacultyColors.RedSoft, FacultyColors.Red)
+        else -> Triple(request.status.replaceFirstChar { it.uppercase() }, FacultyColors.NeutralSoft, FacultyColors.Slate)
+    }
+
+    val yearLabel = FacultyFormatters.yearLabelFromSemester(request.semester)
+    val dateRange = FacultyFormatters.formatCompactDateTime(request.start_at, request.end_at)
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -312,25 +480,35 @@ private fun RequestQueueCard(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Image(
-                imageVector = FacultyIcons.Clock(FacultyColors.Amber),
+                imageVector = if (request.status == "approved") {
+                    FacultyIcons.CheckCircle(FacultyColors.Teal)
+                } else {
+                    FacultyIcons.Clock(badgeFg)
+                },
                 contentDescription = null,
                 modifier = Modifier.size(26.dp)
             )
             Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = name,
+                    text = request.student_name,
                     color = FacultyColors.Navy,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.height(2.dp))
-                Text(text = type, color = FacultyColors.Navy, fontSize = 14.sp)
+                Text(
+                    text = "${request.roll_number} · $yearLabel · Sec ${request.section_name}",
+                    color = FacultyColors.Slate,
+                    fontSize = 12.5.sp
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(text = request.permission_type_name, color = FacultyColors.Navy, fontSize = 14.sp)
             }
             FacultyBadge(
-                text = "Needs your approval",
-                background = FacultyColors.AmberSoft,
-                foreground = FacultyColors.Amber,
+                text = badgeText,
+                background = badgeBg,
+                foreground = badgeFg,
                 fontSize = 11.5f,
                 horizontalPadding = 12,
                 verticalPadding = 6
@@ -339,13 +517,16 @@ private fun RequestQueueCard(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
             InfoPill(
-                text = time,
+                text = dateRange,
                 icon = FacultyIcons.Clock(FacultyColors.Slate)
             )
             InfoPill(
-                text = "Faculty review",
+                text = if (request.requires_principal) "Faculty → HOD → Principal" else "Faculty → HOD",
                 icon = FacultyIcons.CheckCircle(FacultyColors.Slate)
             )
         }
