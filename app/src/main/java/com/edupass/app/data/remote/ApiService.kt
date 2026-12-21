@@ -5,6 +5,7 @@ import com.edupass.app.data.remote.dto.LoginResponse
 import com.edupass.app.data.remote.dto.UserProfile
 import com.edupass.app.data.remote.dto.ChangePasswordRequest
 import com.edupass.app.data.remote.dto.ChangePasswordResponse
+import com.edupass.app.data.remote.dto.StudentProfile
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.Header
@@ -27,4 +28,9 @@ interface ApiService {
         @Header("Authorization") authorization: String,
         @Body request: ChangePasswordRequest
     ): ChangePasswordResponse
+    
+    @GET("api/v1/student/profile")
+    suspend fun getStudentProfile(
+        @Header("Authorization") authorization: String
+    ): StudentProfile
 }

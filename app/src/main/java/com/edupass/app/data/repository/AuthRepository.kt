@@ -20,9 +20,17 @@ class AuthRepository {
                 )
             )
 
-            val profile = api.getMyProfile(
+            val authorization =
                 "${loginResponse.token_type} ${loginResponse.access_token}"
-            )
+
+            val profile = api.getMyProfile(authorization)
+
+            val studentProfile =
+                if (profile.role.equals("student", ignoreCase = true)) {
+                    api.getStudentProfile(authorization)
+                } else {
+                    null
+                }
 
             Result.success(
                 AuthResult(
@@ -30,7 +38,8 @@ class AuthRepository {
                     refreshToken = loginResponse.refresh_token,
                     tokenType = loginResponse.token_type,
                     mustChangePassword = loginResponse.must_change_password,
-                    profile = profile
+                    profile = profile,
+                    studentProfile = studentProfile
                 )
             )
         } catch (e: Exception) {

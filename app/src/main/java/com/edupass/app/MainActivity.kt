@@ -16,6 +16,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import com.edupass.app.data.repository.AuthRepository
 import com.edupass.app.data.repository.AuthResult
+import com.edupass.app.data.remote.dto.StudentProfile
 import com.edupass.app.ui.cr.CrPanelScreen
 import com.edupass.app.ui.faculty.FacultyTypography
 import com.edupass.app.ui.faculty.dashboard.FacultyDashboardScreen
@@ -132,6 +133,10 @@ class MainActivity : ComponentActivity() {
                 var loggedInProfile by remember {
                     mutableStateOf<com.edupass.app.data.remote.dto.UserProfile?>(null)
                 }
+                
+                var loggedInStudentProfile by remember {
+                    mutableStateOf<com.edupass.app.data.remote.dto.StudentProfile?>(null)
+                }
 
                 // Password change
                 var isPasswordChanging by remember {
@@ -146,14 +151,16 @@ class MainActivity : ComponentActivity() {
                 val assignedCrSection =
                     CrAssignmentStore.getAssignedSectionForStudent(loggedInStudentRoll)
 
-                val studentRecord =
-                    CrAssignmentStore.findStudentByRoll(loggedInStudentRoll)
-
-                val studentDisplayName =
-                    studentRecord?.second?.name?.substringBefore(" ") ?: "Arjun"
-
+                val studentRecord = CrAssignmentStore.findStudentByRoll(loggedInStudentRoll)
+                    
                 val studentFullName =
-                    studentRecord?.second?.name ?: "Arjun Kumar"
+                    loggedInProfile?.full_name
+                        ?.takeIf { it.isNotBlank() }
+                        ?: studentRecord?.second?.name
+                        ?: "Student"
+                        
+                val studentDisplayName =
+                    studentFullName.substringBefore(" ")                    
 
                 val studentInitials = studentFullName
                     .split(" ")
@@ -165,8 +172,21 @@ class MainActivity : ComponentActivity() {
                 val studentSectionLetter =
                     studentRecord?.first ?: CrAssignmentStore.DEFAULT_SECTION
 
-                val studentDetailsLine =
-                    "3rd Year \u00B7 ${CrAssignmentStore.DEFAULT_DEPARTMENT} \u00B7 Section $studentSectionLetter"
+                val academicProfile = loggedInStudentProfile
+                
+                val studentYear = academicProfile?.semester?.let {
+                    when (it) {
+                        1, 2 -> "1st Year"
+                        3, 4 -> "2nd Year"
+                        5, 6 -> "3rd Year"
+                        7, 8 -> "4th Year"
+                        else -> "Unknown Year"
+                    }
+                } ?: "Year Unavailable"
+                
+                val studentDetailsLine = academicProfile?.let {
+                    "$studentYear · ${it.department} · Section ${it.section}"
+                } ?: "Academic details unavailable"
 
                 val onPrincipalSectionsUnavailable: () -> Unit = {
                     Toast.makeText(
@@ -272,6 +292,7 @@ class MainActivity : ComponentActivity() {
 
                                         accessToken = auth.accessToken
                                         loggedInProfile = auth.profile
+                                        loggedInStudentProfile = auth.studentProfile
 
                                         val role = auth.profile.role
                                             .trim()
@@ -563,8 +584,13 @@ class MainActivity : ComponentActivity() {
                             profileData = StudentProfileData(
                                 name = studentFullName,
                                 initials = studentInitials,
-                                rollNumber = loggedInStudentRoll,
-                                section = studentSectionLetter
+                                course = loggedInStudentProfile?.let {
+                                    "B.Tech · ${it.department}"
+                                } ?: "Course Unavailable",
+                                rollNumber = loggedInStudentProfile?.roll_number ?: loggedInStudentRoll,
+                                year = studentYear,
+                                section = loggedInStudentProfile?.section ?: "Unavailable",
+                                semester = loggedInStudentProfile?.semester?.let { "Semester $it" } ?: "Unavailable"
                             ),
 
                             onHomeTabClick = {
@@ -586,6 +612,7 @@ class MainActivity : ComponentActivity() {
                             onSignOutClick = {
                                 accessToken = null
                                 loggedInProfile = null
+                                loggedInStudentProfile = null
                                 authError = null
                                 passwordChangeError = null
                                 currentScreen = Screen.Login
