@@ -29,7 +29,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -78,7 +80,9 @@ enum class UserRole(val displayName: String) {
 @Composable
 fun LoginScreen(
     modifier: Modifier = Modifier,
-    onSignInClick: (collegeId: String, role: UserRole) -> Unit = { _, _ -> },
+    isLoading: Boolean = false,
+    errorMessage: String? = null,
+    onSignInClick: (collegeId: String, password: String) -> Unit = { _, _ -> },
     onCollegeAccountClick: () -> Unit = {},
     onForgotPasswordClick: () -> Unit = {}
 ) {
@@ -192,6 +196,14 @@ fun LoginScreen(
                     selectedRole = selectedRole,
                     onRoleSelected = { selectedRole = it }
                 )
+                
+                if (errorMessage != null) {
+                    Text(
+                        text = errorMessage,
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = 13.sp
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(12.dp))
 
@@ -230,9 +242,10 @@ fun LoginScreen(
 
                 // Primary Button
                 Button(
+                    enabled = !isLoading,
                     onClick = {
                         focusManager.clearFocus()
-                        onSignInClick(collegeId, selectedRole)
+                        onSignInClick(collegeId, password)
                     },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -248,9 +261,17 @@ fun LoginScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
-                        Text("Sign in", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("→", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        if (isLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp,
+                                color = EduPassWhite
+                            )
+                        } else {
+                            Text("Sign in", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("→", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                          }
                     }
                 }
 
