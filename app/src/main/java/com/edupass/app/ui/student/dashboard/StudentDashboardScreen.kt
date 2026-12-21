@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -99,8 +100,12 @@ enum class StudentNavTab(val label: String) {
 @Composable
 fun StudentDashboardScreen(
     modifier: Modifier = Modifier,
-    studentName: String = "Arjun",
-    studentDetails: String = "3rd Year · CSE · Section B",
+    studentName: String = "Student",
+    studentDetails: String = "",
+    recentRequests: List<RecentRequest> = emptyList(),
+    isLoadingRequests: Boolean = false,
+    requestsErrorMessage: String? = null,
+    onRetryRequestsClick: () -> Unit = {},
     onNotificationClick: () -> Unit = {},
     onApplyPermissionClick: () -> Unit = {},
     onMyActivePassClick: () -> Unit = {},
@@ -116,25 +121,6 @@ fun StudentDashboardScreen(
     onOpenCrPanelClick: () -> Unit = {}
 ) {
     var selectedTab by remember { mutableIntStateOf(StudentNavTab.HOME.ordinal) }
-
-    val recentRequests = remember {
-        listOf(
-            RecentRequest(
-                id = "1",
-                title = "Cloud Foundations Workshop",
-                timeSlot = "12 Jun 2025 · 11:00–13:00",
-                status = RequestStatus.APPROVED,
-                iconType = RequestIconType.WORKSHOP
-            ),
-            RecentRequest(
-                id = "2",
-                title = "Internship at Nexora Labs",
-                timeSlot = "18 Jun 2025 · 10:00–14:00",
-                status = RequestStatus.PENDING,
-                iconType = RequestIconType.INTERNSHIP
-            )
-        )
-    }
 
     val collegeEvents = remember {
         listOf(
@@ -267,12 +253,78 @@ fun StudentDashboardScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                recentRequests.forEach { request ->
-                    RecentRequestItemView(
-                        item = request,
-                        onClick = { onRequestItemClick(request) }
-                    )
+            when {
+                isLoadingRequests && recentRequests.isEmpty() -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 20.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(24.dp),
+                            strokeWidth = 2.5.dp,
+                            color = EduPassBlue
+                        )
+                    }
+                }
+                requestsErrorMessage != null && recentRequests.isEmpty() -> {
+                    Card(
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = EduPassWhite),
+                        border = BorderStroke(1.dp, EduPassCardBorder),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = requestsErrorMessage,
+                                color = EduPassTextSecondary,
+                                fontSize = 13.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Retry",
+                                color = EduPassBlue,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.clickable { onRetryRequestsClick() }
+                            )
+                        }
+                    }
+                }
+                recentRequests.isEmpty() -> {
+                    Card(
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = EduPassWhite),
+                        border = BorderStroke(1.dp, EduPassCardBorder),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "No permission requests yet. Tap Apply Permission to submit your first request.",
+                            color = EduPassTextSecondary,
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
+                }
+                else -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        recentRequests.forEach { request ->
+                            RecentRequestItemView(
+                                item = request,
+                                onClick = { onRequestItemClick(request) }
+                            )
+                        }
+                    }
                 }
             }
 

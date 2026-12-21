@@ -80,10 +80,12 @@ data class SelectedDocument(
     val fileName: String,
     val formattedSize: String,
     val sizeBytes: Long,
+    val mimeType: String = "application/pdf",
     val statusText: String = "Ready to upload"
 )
 
 private const val MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024 // 10 MB
+private val SUPPORTED_MIME_TYPES = setOf("application/pdf", "image/jpeg", "image/png")
 
 // ---------------------------------------------------------------------------
 // Main Document Upload Screen
@@ -93,14 +95,15 @@ private const val MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024 // 10 MB
 fun DocumentUploadScreen(
     modifier: Modifier = Modifier,
     initialDocument: SelectedDocument? = null,
+    requiresDocument: Boolean = false,
+    onDocumentChanged: (SelectedDocument?) -> Unit = {},
     onBackClick: () -> Unit = {},
     onContinueClick: (SelectedDocument?) -> Unit = {},
     onNotificationClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    var selectedDoc by remember { mutableStateOf(initialDocument) }
+    var selectedDoc by remember(initialDocument) { mutableStateOf(initialDocument) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
-    var selectedNavTab by remember { mutableIntStateOf(1) } // 1 = Requests selected
 
     // Activity Result Launcher for Document Picking
     val documentPickerLauncher = rememberLauncherForActivityResult(
@@ -108,13 +111,24 @@ fun DocumentUploadScreen(
     ) { uri: Uri? ->
         if (uri != null) {
             val resolvedDoc = resolveDocumentDetails(context, uri)
-            if (resolvedDoc == null) {
-                errorMessage = "Unable to read the chosen file. Please try again."
-            } else if (resolvedDoc.sizeBytes > MAX_FILE_SIZE_BYTES) {
-                errorMessage = "File exceeds 10 MB limit (${resolvedDoc.formattedSize}). Please choose a smaller file."
-            } else {
-                errorMessage = null
-                selectedDoc = resolvedDoc
+            when {
+                resolvedDoc == null -> {
+                    errorMessage = "Unable to read the chosen file. Please try again."
+                }
+                resolvedDoc.mimeType !in SUPPORTED_MIME_TYPES -> {
+                    errorMessage = "Unsupported file type. Please choose a PDF, JPG, or PNG file."
+                }
+                resolvedDoc.sizeBytes <= 0L -> {
+                    errorMessage = "Selected file appears to be empty."
+                }
+                resolvedDoc.sizeBytes > MAX_FILE_SIZE_BYTES -> {
+                    errorMessage = "File exceeds 10 MB limit (${resolvedDoc.formattedSize}). Please choose a smaller file."
+                }
+                else -> {
+                    errorMessage = null
+                    selectedDoc = resolvedDoc
+                    onDocumentChanged(resolvedDoc)
+                }
             }
         }
     }
@@ -204,6 +218,7 @@ fun DocumentUploadScreen(
                     onDeleteClick = {
                         selectedDoc = null
                         errorMessage = null
+                        onDocumentChanged(null)
                     }
                 )
             }
@@ -271,7 +286,13 @@ fun DocumentUploadScreen(
                 }
 
                 Button(
-                    onClick = { onContinueClick(selectedDoc) },
+                    onClick = {
+                        if (requiresDocument && selectedDoc == null) {
+                            errorMessage = "A supporting document is required for this permission type."
+                        } else {
+                            onContinueClick(selectedDoc)
+                        }
+                    },
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp),
@@ -565,21 +586,39 @@ private fun PermissionBottomNavBar(
 
 private fun resolveDocumentDetails(context: Context, uri: Uri): SelectedDocument? {
     return try {
+        val detectedMime = context.contentResolver.getType(uri)
         context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
             val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
             val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
             if (cursor.moveToFirst()) {
                 val fileName = if (nameIdx != -1) cursor.getString(nameIdx) ?: "document" else "document"
                 val sizeBytes = if (sizeIdx != -1) cursor.getLong(sizeIdx) else 0L
+                val mimeType = detectedMime ?: when {
+                    fileName.endsWith(".pdf", ignoreCase = true) -> "application/pdf"
+                    fileName.endsWith(".jpg", ignoreCase = true) ||
+                        fileName.endsWith(".jpeg", ignoreCase = true) -> "image/jpeg"
+                    fileName.endsWith(".png", ignoreCase = true) -> "image/png"
+                    else -> "application/octet-stream"
+                }
                 val formattedSize = formatFileSize(sizeBytes)
                 SelectedDocument(
                     uri = uri,
                     fileName = fileName,
                     formattedSize = formattedSize,
-                    sizeBytes = sizeBytes
+                    sizeBytes = sizeBytes,
+                    mimeType = mimeType
                 )
             } else null
         }
+    } catch (_: Exception) {
+        null
+    }
+}
+
+fun readDocumentAsBase64(context: Context, uri: Uri): String? {
+    return try {
+        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
+        android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
     } catch (_: Exception) {
         null
     }

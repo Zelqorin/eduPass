@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -63,15 +64,15 @@ import kotlin.math.abs
 // ---------------------------------------------------------------------------
 
 data class PermissionPassDetails(
-    val studentName: String = "Arjun Kumar",
-    val studentId: String = "22CSE1047",
-    val permissionType: String = "Workshop",
-    val date: String = "12 Jun 2025",
-    val validTime: String = "11:00 AM–01:00 PM",
-    val destination: String = "TechHub Auditorium",
-    val verifierNotice: String = "Verified by Prof. N. Raman · HOD",
-    // Explicit demo token payload for client-side rendering during UI phase
-    val demoQrPayload: String = "https://edupass.viit.ac.in/verify?pass=CP-2025-00482&demo=true"
+    val requestId: String = "",
+    val passCode: String = "",
+    val studentName: String = "",
+    val studentId: String = "",
+    val permissionType: String = "",
+    val date: String = "",
+    val validTime: String = "",
+    val destination: String = "",
+    val verifierNotice: String = ""
 )
 
 // ---------------------------------------------------------------------------
@@ -81,7 +82,11 @@ data class PermissionPassDetails(
 @Composable
 fun PermissionDetailsScreen(
     modifier: Modifier = Modifier,
-    passDetails: PermissionPassDetails = remember { PermissionPassDetails() },
+    passDetails: PermissionPassDetails? = null,
+    qrToken: String? = null,
+    isLoadingQr: Boolean = false,
+    qrErrorMessage: String? = null,
+    onRetryQrClick: () -> Unit = {},
     onNotificationClick: () -> Unit = {},
     onBackClick: () -> Unit = {}
 ) {
@@ -105,7 +110,30 @@ fun PermissionDetailsScreen(
         Spacer(modifier = Modifier.height(18.dp))
 
         // 2. Active Authorization Card
-        ActiveAuthorizationCard(passDetails = passDetails)
+        if (passDetails != null) {
+            ActiveAuthorizationCard(
+                passDetails = passDetails,
+                qrToken = qrToken,
+                isLoadingQr = isLoadingQr,
+                qrErrorMessage = qrErrorMessage,
+                onRetryQrClick = onRetryQrClick
+            )
+        } else {
+            Card(
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = EduPassWhite),
+                border = BorderStroke(1.dp, EduPassCardBorder),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "Pass details are unavailable.",
+                    color = EduPassTextSecondary,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(24.dp)
+                )
+            }
+        }
 
         Spacer(modifier = Modifier.height(20.dp))
     }
@@ -168,7 +196,13 @@ private fun PassDetailHeader(onNotificationClick: () -> Unit) {
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun ActiveAuthorizationCard(passDetails: PermissionPassDetails) {
+private fun ActiveAuthorizationCard(
+    passDetails: PermissionPassDetails,
+    qrToken: String?,
+    isLoadingQr: Boolean,
+    qrErrorMessage: String?,
+    onRetryQrClick: () -> Unit
+) {
     Card(
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = EduPassWhite),
@@ -354,10 +388,46 @@ private fun ActiveAuthorizationCard(passDetails: PermissionPassDetails) {
                         .padding(18.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    QrCodeRenderer(
-                        payload = passDetails.demoQrPayload,
-                        modifier = Modifier.fillMaxSize()
-                    )
+                    when {
+                        isLoadingQr -> {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(32.dp),
+                                strokeWidth = 2.5.dp,
+                                color = EduPassBlue
+                            )
+                        }
+                        qrErrorMessage != null -> {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = qrErrorMessage,
+                                    color = EduPassTextSecondary,
+                                    fontSize = 12.5.sp,
+                                    textAlign = TextAlign.Center
+                                )
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Text(
+                                    text = "Retry",
+                                    color = EduPassBlue,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.clickable { onRetryQrClick() }
+                                )
+                            }
+                        }
+                        !qrToken.isNullOrBlank() -> {
+                            QrCodeRenderer(
+                                payload = qrToken,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        else -> {
+                            Text(
+                                text = "QR token unavailable",
+                                color = EduPassTextSecondary,
+                                fontSize = 12.5.sp
+                            )
+                        }
+                    }
                 }
             }
 
@@ -429,58 +499,25 @@ private fun QrCodeRenderer(
     payload: String,
     modifier: Modifier = Modifier
 ) {
+    val matrix = remember(payload) {
+        QrCodeGenerator.encode(payload)
+    }
+
     Canvas(modifier = modifier.aspectRatio(1f)) {
-        val moduleCount = 25
-        val moduleSize = size.width / moduleCount
+        val moduleCount = matrix.size
+        val quietZone = 2
+        val totalModules = moduleCount + quietZone * 2
+        val moduleSize = size.width / totalModules
 
-        // 25x25 Boolean Matrix
-        val matrix = Array(moduleCount) { BooleanArray(moduleCount) }
+        drawRect(color = Color.White, size = size)
 
-        // 1. Draw Corner Finder Patterns (7x7)
-        fun setFinder(row: Int, col: Int) {
-            for (r in 0 until 7) {
-                for (c in 0 until 7) {
-                    val isBorder = r == 0 || r == 6 || c == 0 || c == 6
-                    val isCenter = r in 2..4 && c in 2..4
-                    matrix[row + r][col + c] = isBorder || isCenter
-                }
-            }
-        }
-        setFinder(0, 0)
-        setFinder(0, moduleCount - 7)
-        setFinder(moduleCount - 7, 0)
-
-        // 2. Timing Patterns
-        for (i in 8 until (moduleCount - 8)) {
-            matrix[6][i] = i % 2 == 0
-            matrix[i][6] = i % 2 == 0
-        }
-
-        // 3. Deterministic Data Modules derived from the verified token/payload
-        val hash = abs(payload.hashCode())
-        for (r in 0 until moduleCount) {
-            for (c in 0 until moduleCount) {
-                // Skip finders & separators
-                val inTopLeft = r < 8 && c < 8
-                val inTopRight = r < 8 && c >= moduleCount - 8
-                val inBottomLeft = r >= moduleCount - 8 && c < 8
-                val isTiming = r == 6 || c == 6
-
-                if (!inTopLeft && !inTopRight && !inBottomLeft && !isTiming) {
-                    val seed = (r * 31 + c * 17 + hash)
-                    matrix[r][c] = (seed % 3 == 0) || (seed % 7 == 2)
-                }
-            }
-        }
-
-        // Draw Matrix Modules
         for (r in 0 until moduleCount) {
             for (c in 0 until moduleCount) {
                 if (matrix[r][c]) {
                     drawRect(
                         color = Color.Black,
-                        topLeft = Offset(c * moduleSize, r * moduleSize),
-                        size = Size(moduleSize, moduleSize)
+                        topLeft = Offset((c + quietZone) * moduleSize, (r + quietZone) * moduleSize),
+                        size = Size(moduleSize + 0.5f, moduleSize + 0.5f)
                     )
                 }
             }

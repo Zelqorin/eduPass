@@ -26,6 +26,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -47,6 +48,7 @@ import com.edupass.app.R
 import com.edupass.app.ui.theme.EduPassBlue
 import com.edupass.app.ui.theme.EduPassCardBorder
 import com.edupass.app.ui.theme.EduPassNavy
+import com.edupass.app.ui.theme.EduPassRed
 import com.edupass.app.ui.theme.EduPassScreenBg
 import com.edupass.app.ui.theme.EduPassTextSecondary
 import com.edupass.app.ui.theme.EduPassTheme
@@ -57,11 +59,13 @@ import com.edupass.app.ui.theme.EduPassWhite
 // ---------------------------------------------------------------------------
 
 data class RequestReviewData(
-    val studentNameWithId: String = "Arjun Kumar 22CSE1047",
-    val permissionType: String = "Internship",
-    val schedule: String = "18 Jun 2025·10:00 AM–02:00 PM",
-    val destination: String = "Nexora Labs, Koramangala",
-    val reason: String = "Summer internship orientation at Nexora Labs"
+    val studentNameWithId: String = "",
+    val permissionType: String = "",
+    val schedule: String = "",
+    val destination: String = "",
+    val reason: String = "",
+    val documentName: String? = null,
+    val requiresPrincipalApproval: Boolean = false
 )
 
 // ---------------------------------------------------------------------------
@@ -72,6 +76,9 @@ data class RequestReviewData(
 fun RequestReviewScreen(
     modifier: Modifier = Modifier,
     reviewData: RequestReviewData = RequestReviewData(),
+    isSubmitting: Boolean = false,
+    errorMessage: String? = null,
+    isDocumentRetry: Boolean = false,
     onNotificationClick: () -> Unit = {},
     onEditDetailsClick: () -> Unit = {},
     onSubmitRequestClick: () -> Unit = {}
@@ -122,13 +129,31 @@ fun RequestReviewScreen(
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        // 4. Five-Stage Approval Workflow Card (Preserved workflow)
-        CurrentStageCard()
+        // 4. Approval Workflow Card
+        CurrentStageCard(requiresPrincipalApproval = reviewData.requiresPrincipalApproval)
 
         Spacer(modifier = Modifier.height(16.dp))
 
         // 5. Request Summary Details Card
         RequestDetailsSummaryCard(data = reviewData)
+
+        if (errorMessage != null) {
+            Spacer(modifier = Modifier.height(14.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFFFEF2F2), RoundedCornerShape(12.dp))
+                    .border(1.dp, Color(0xFFFECACA), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+            ) {
+                Text(
+                    text = errorMessage,
+                    color = EduPassRed,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        }
 
         Spacer(modifier = Modifier.height(20.dp))
 
@@ -147,6 +172,7 @@ fun RequestReviewScreen(
         // 7. Action Buttons
         OutlinedButton(
             onClick = onEditDetailsClick,
+            enabled = !isSubmitting && !isDocumentRetry,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp),
@@ -159,7 +185,7 @@ fun RequestReviewScreen(
         ) {
             Text(
                 text = "Edit details",
-                color = EduPassBlue,
+                color = if (!isSubmitting && !isDocumentRetry) EduPassBlue else EduPassTextSecondary,
                 fontSize = 14.5.sp,
                 fontWeight = FontWeight.SemiBold
             )
@@ -168,7 +194,8 @@ fun RequestReviewScreen(
         Spacer(modifier = Modifier.height(12.dp))
 
         Button(
-            onClick = onSubmitRequestClick,
+            onClick = { if (!isSubmitting) onSubmitRequestClick() },
+            enabled = !isSubmitting,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp),
@@ -179,12 +206,27 @@ fun RequestReviewScreen(
             ),
             elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
         ) {
-            Text(
-                text = "Submit request",
-                color = EduPassWhite,
-                fontSize = 14.5.sp,
-                fontWeight = FontWeight.SemiBold
-            )
+            if (isSubmitting) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(20.dp),
+                    strokeWidth = 2.dp,
+                    color = EduPassWhite
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = if (isDocumentRetry) "Uploading document..." else "Submitting...",
+                    color = EduPassWhite,
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            } else {
+                Text(
+                    text = if (isDocumentRetry) "Retry document upload" else "Submit request",
+                    color = EduPassWhite,
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -272,7 +314,24 @@ private fun ThreeStepProgressIndicator(completedSteps: Int) {
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun CurrentStageCard() {
+private fun CurrentStageCard(requiresPrincipalApproval: Boolean) {
+    val stages = if (requiresPrincipalApproval) {
+        listOf(
+            "Request\nsubmitted",
+            "Faculty\napproved",
+            "HOD\napproved",
+            "Principal\nreview",
+            "Digital\npass issued"
+        )
+    } else {
+        listOf(
+            "Request\nsubmitted",
+            "Faculty\napproved",
+            "HOD\napproved",
+            "Digital\npass issued"
+        )
+    }
+
     Card(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = EduPassWhite),
@@ -285,7 +344,7 @@ private fun CurrentStageCard() {
                 .fillMaxWidth()
                 .padding(20.dp)
         ) {
-            // Stage title and 1/5 counter badge
+            // Stage title and counter badge
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -301,7 +360,7 @@ private fun CurrentStageCard() {
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Request submitted",
+                        text = "Ready to submit",
                         color = EduPassNavy,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold
@@ -315,7 +374,7 @@ private fun CurrentStageCard() {
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "1 / 5",
+                        text = "1 / ${stages.size}",
                         color = Color(0xFF0D9488),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
@@ -325,21 +384,13 @@ private fun CurrentStageCard() {
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // 5-Stage Step Timeline
-            FiveStageTimeline()
+            ApprovalStageTimeline(stages = stages)
         }
     }
 }
 
 @Composable
-private fun FiveStageTimeline() {
-    val stages = listOf(
-        "Request\nsubmitted",
-        "Faculty\napproved",
-        "HOD\napproved",
-        "Principal\nreview",
-        "Digital\npass issued"
-    )
+private fun ApprovalStageTimeline(stages: List<String>) {
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Box(
@@ -444,6 +495,10 @@ private fun RequestDetailsSummaryCard(data: RequestReviewData) {
             HorizontalDivider(color = Color(0xFFF1F5F9), thickness = 1.dp)
 
             SummaryItemRow(label = "Reason", value = data.reason)
+            if (data.documentName != null) {
+                HorizontalDivider(color = Color(0xFFF1F5F9), thickness = 1.dp)
+                SummaryItemRow(label = "Document", value = data.documentName)
+            }
         }
     }
 }

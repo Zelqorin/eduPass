@@ -14,9 +14,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import com.edupass.app.data.remote.dto.ActivePassDto
+import com.edupass.app.data.remote.dto.PermissionCreateRequest
+import com.edupass.app.data.remote.dto.PermissionRequestDto
+import com.edupass.app.data.remote.dto.PermissionTypeDto
+import com.edupass.app.data.remote.dto.StudentProfile
 import com.edupass.app.data.repository.AuthRepository
 import com.edupass.app.data.repository.AuthResult
-import com.edupass.app.data.remote.dto.StudentProfile
+import com.edupass.app.data.repository.SessionExpiredException
+import com.edupass.app.data.repository.StudentPermissionRepository
 import com.edupass.app.ui.cr.CrPanelScreen
 import com.edupass.app.ui.faculty.FacultyTypography
 import com.edupass.app.ui.faculty.dashboard.FacultyDashboardScreen
@@ -39,16 +45,29 @@ import com.edupass.app.ui.principal.profile.PrincipalProfileScreen
 import com.edupass.app.ui.principal.reports.PrincipalDepartmentActivityScreen
 import com.edupass.app.ui.shared.CrAssignmentStore
 import com.edupass.app.ui.splash.SplashScreen
+import com.edupass.app.ui.student.dashboard.RecentRequest
+import com.edupass.app.ui.student.dashboard.RequestIconType
+import com.edupass.app.ui.student.dashboard.RequestStatus
 import com.edupass.app.ui.student.dashboard.StudentDashboardScreen
 import com.edupass.app.ui.student.notifications.NotificationsScreen
+import com.edupass.app.ui.student.passes.DigitalPassData
 import com.edupass.app.ui.student.passes.DigitalPermissionPassScreen
+import com.edupass.app.ui.student.passes.PassTimelineStage
 import com.edupass.app.ui.student.passes.PermissionDetailsScreen
+import com.edupass.app.ui.student.passes.PermissionPassDetails
+import com.edupass.app.ui.student.permission.ApplicantIdentity
 import com.edupass.app.ui.student.permission.ApplyPermissionScreen
 import com.edupass.app.ui.student.permission.DocumentUploadScreen
+import com.edupass.app.ui.student.permission.PermissionDateTimeFormatter
+import com.edupass.app.ui.student.permission.RequestReviewData
 import com.edupass.app.ui.student.permission.RequestReviewScreen
+import com.edupass.app.ui.student.permission.StudentPermissionDraft
+import com.edupass.app.ui.student.permission.readDocumentAsBase64
 import com.edupass.app.ui.student.profile.StudentProfileData
 import com.edupass.app.ui.student.profile.StudentProfileScreen
 import com.edupass.app.ui.student.requests.MyRequestsScreen
+import com.edupass.app.ui.student.requests.PermissionRequestItem
+import com.edupass.app.ui.student.requests.RequestFilterStatus
 import com.edupass.app.ui.theme.EduPassTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -145,6 +164,247 @@ class MainActivity : ComponentActivity() {
 
                 var passwordChangeError by remember {
                     mutableStateOf<String?>(null)
+                }
+
+                // Student permission workflow state
+                val studentPermissionRepository = remember { StudentPermissionRepository() }
+
+                var permissionTypes by remember { mutableStateOf<List<PermissionTypeDto>>(emptyList()) }
+                var isLoadingPermissionTypes by remember { mutableStateOf(false) }
+                var permissionTypesError by remember { mutableStateOf<String?>(null) }
+
+                var permissionDraft by remember { mutableStateOf(StudentPermissionDraft()) }
+                var isSubmittingPermission by remember { mutableStateOf(false) }
+                var submitPermissionError by remember { mutableStateOf<String?>(null) }
+
+                var recentRequests by remember { mutableStateOf<List<RecentRequest>>(emptyList()) }
+                var isLoadingRecentRequests by remember { mutableStateOf(false) }
+                var recentRequestsError by remember { mutableStateOf<String?>(null) }
+
+                var myRequests by remember { mutableStateOf<List<PermissionRequestItem>>(emptyList()) }
+                var isLoadingMyRequests by remember { mutableStateOf(false) }
+                var myRequestsError by remember { mutableStateOf<String?>(null) }
+                var myRequestsSearchQuery by remember { mutableStateOf("") }
+                var myRequestsFilter by remember { mutableStateOf<RequestFilterStatus?>(null) }
+
+                var activePasses by remember { mutableStateOf<List<ActivePassDto>>(emptyList()) }
+                var isLoadingPasses by remember { mutableStateOf(false) }
+                var passesError by remember { mutableStateOf<String?>(null) }
+                var selectedPassRequestId by remember { mutableStateOf<String?>(null) }
+
+                var qrToken by remember { mutableStateOf<String?>(null) }
+                var isLoadingQr by remember { mutableStateOf(false) }
+                var qrError by remember { mutableStateOf<String?>(null) }
+
+                fun resetStudentWorkflowState() {
+                    permissionTypes = emptyList()
+                    permissionTypesError = null
+                    permissionDraft = StudentPermissionDraft()
+                    isSubmittingPermission = false
+                    submitPermissionError = null
+                    recentRequests = emptyList()
+                    recentRequestsError = null
+                    myRequests = emptyList()
+                    myRequestsError = null
+                    myRequestsSearchQuery = ""
+                    myRequestsFilter = null
+                    activePasses = emptyList()
+                    passesError = null
+                    selectedPassRequestId = null
+                    qrToken = null
+                    qrError = null
+                }
+
+                fun handleSessionExpiredIfNeeded(error: Throwable): Boolean {
+                    if (error is SessionExpiredException) {
+                        accessToken = null
+                        loggedInProfile = null
+                        loggedInStudentProfile = null
+                        resetStudentWorkflowState()
+                        Toast.makeText(
+                            this@MainActivity,
+                            error.message ?: "Session expired. Please sign in again.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                        currentScreen = Screen.Login
+                        return true
+                    }
+                    return false
+                }
+
+                fun mapToRecentRequest(dto: PermissionRequestDto): RecentRequest {
+                    val typeName = dto.permission_types?.name ?: "Permission"
+                    val title = dto.organization_name?.takeIf { it.isNotBlank() }
+                        ?.let { "$typeName · $it" }
+                        ?: dto.reason.take(48)
+                    val iconType = if (dto.permission_types?.code.equals("INTERNSHIP", ignoreCase = true)) {
+                        RequestIconType.INTERNSHIP
+                    } else {
+                        RequestIconType.WORKSHOP
+                    }
+                    val status = when (dto.status.lowercase()) {
+                        "approved", "completed" -> RequestStatus.APPROVED
+                        "rejected", "cancelled" -> RequestStatus.REJECTED
+                        else -> RequestStatus.PENDING
+                    }
+                    return RecentRequest(
+                        id = dto.id,
+                        title = title,
+                        timeSlot = PermissionDateTimeFormatter.formatIsoRangeCompact(dto.start_at, dto.end_at),
+                        status = status,
+                        iconType = iconType
+                    )
+                }
+
+                fun mapToRequestItem(dto: PermissionRequestDto): PermissionRequestItem {
+                    val typeName = dto.permission_types?.name ?: "Permission"
+                    val category = (dto.permission_types?.code ?: typeName).replace("_", " ").uppercase()
+                    val title = dto.organization_name?.takeIf { it.isNotBlank() }
+                        ?.let { "$typeName · $it" }
+                        ?: dto.reason.take(60)
+                    val destination = dto.destination?.takeIf { it.isNotBlank() }
+                        ?: dto.organization_name?.takeIf { it.isNotBlank() }
+                        ?: "Campus / Off-Campus"
+                    return PermissionRequestItem(
+                        id = dto.id,
+                        category = category,
+                        title = title,
+                        destination = destination,
+                        dateTime = PermissionDateTimeFormatter.formatIsoRangeCompact(dto.start_at, dto.end_at),
+                        status = RequestFilterStatus.fromApi(dto.status)
+                    )
+                }
+
+                fun loadPermissionTypes() {
+                    val token = accessToken ?: return
+                    isLoadingPermissionTypes = true
+                    permissionTypesError = null
+                    coroutineScope.launch {
+                        val result = studentPermissionRepository.getPermissionTypes(token)
+                        result.onSuccess { types ->
+                            permissionTypes = types
+                            if (permissionDraft.permissionTypeId.isBlank() && types.isNotEmpty()) {
+                                permissionDraft = permissionDraft.withPermissionType(types.first())
+                            }
+                        }.onFailure { err ->
+                            if (!handleSessionExpiredIfNeeded(err)) {
+                                permissionTypesError = err.message ?: "Unable to load permission types."
+                            }
+                        }
+                        isLoadingPermissionTypes = false
+                    }
+                }
+
+                fun loadRecentRequests() {
+                    val token = accessToken ?: return
+                    isLoadingRecentRequests = true
+                    recentRequestsError = null
+                    coroutineScope.launch {
+                        val result = studentPermissionRepository.getMyPermissions(token, limit = 3)
+                        result.onSuccess { list ->
+                            recentRequests = list.map(::mapToRecentRequest)
+                        }.onFailure { err ->
+                            if (!handleSessionExpiredIfNeeded(err)) {
+                                recentRequestsError = err.message ?: "Unable to load recent requests."
+                            }
+                        }
+                        isLoadingRecentRequests = false
+                    }
+                }
+
+                fun loadMyRequests(
+                    statusFilter: RequestFilterStatus? = myRequestsFilter,
+                    query: String = myRequestsSearchQuery
+                ) {
+                    val token = accessToken ?: return
+                    isLoadingMyRequests = true
+                    myRequestsError = null
+                    coroutineScope.launch {
+                        val result = studentPermissionRepository.getMyPermissions(
+                            accessToken = token,
+                            status = statusFilter?.apiValue,
+                            search = query.trim().ifBlank { null }
+                        )
+                        result.onSuccess { list ->
+                            myRequests = list.map(::mapToRequestItem)
+                        }.onFailure { err ->
+                            if (!handleSessionExpiredIfNeeded(err)) {
+                                myRequestsError = err.message ?: "Unable to load permission history."
+                            }
+                        }
+                        isLoadingMyRequests = false
+                    }
+                }
+
+                fun loadActivePasses() {
+                    val token = accessToken ?: return
+                    isLoadingPasses = true
+                    passesError = null
+                    coroutineScope.launch {
+                        val result = studentPermissionRepository.getActivePasses(token)
+                        result.onSuccess { passes ->
+                            activePasses = passes
+                            if (selectedPassRequestId == null && passes.isNotEmpty()) {
+                                selectedPassRequestId = passes.first().request_id
+                            }
+                        }.onFailure { err ->
+                            if (!handleSessionExpiredIfNeeded(err)) {
+                                passesError = err.message ?: "Unable to load active passes."
+                            }
+                        }
+                        isLoadingPasses = false
+                    }
+                }
+
+                fun loadQrToken(requestId: String) {
+                    val token = accessToken ?: return
+                    isLoadingQr = true
+                    qrError = null
+                    qrToken = null
+                    coroutineScope.launch {
+                        val result = studentPermissionRepository.getQrToken(token, requestId)
+                        result.onSuccess { response ->
+                            qrToken = response.qr_token
+                        }.onFailure { err ->
+                            if (!handleSessionExpiredIfNeeded(err)) {
+                                qrError = err.message ?: "Unable to generate QR token."
+                            }
+                        }
+                        isLoadingQr = false
+                    }
+                }
+
+                val isStudentSession = accessToken != null &&
+                    loggedInProfile?.role?.equals("student", ignoreCase = true) == true &&
+                    loggedInProfile?.must_change_password != true
+
+                LaunchedEffect(isStudentSession) {
+                    if (isStudentSession) {
+                        loadPermissionTypes()
+                        loadRecentRequests()
+                        loadActivePasses()
+                    }
+                }
+
+                LaunchedEffect(currentScreen, isStudentSession) {
+                    if (isStudentSession) {
+                        when (currentScreen) {
+                            Screen.StudentDashBoard -> loadRecentRequests()
+                            Screen.MyRequests -> loadMyRequests()
+                            Screen.Passes -> loadActivePasses()
+                            Screen.ApplyPermission -> {
+                                if (permissionTypes.isEmpty()) loadPermissionTypes()
+                            }
+                            else -> {}
+                        }
+                    }
+                }
+
+                LaunchedEffect(myRequestsSearchQuery, myRequestsFilter, currentScreen) {
+                    if (isStudentSession && currentScreen == Screen.MyRequests) {
+                        if (myRequestsSearchQuery.isNotEmpty()) delay(250)
+                        loadMyRequests(myRequestsFilter, myRequestsSearchQuery)
+                    }
                 }
 
                 // Reactive CR lookup bound to the logged-in student roll number.
@@ -440,6 +700,10 @@ class MainActivity : ComponentActivity() {
                             studentName = studentDisplayName,
                             studentDetails = studentDetailsLine,
                             assignedCrSection = assignedCrSection,
+                            recentRequests = recentRequests,
+                            isLoadingRequests = isLoadingRecentRequests,
+                            requestsErrorMessage = recentRequestsError,
+                            onRetryRequestsClick = { loadRecentRequests() },
 
                             onOpenCrPanelClick = {
                                 if (assignedCrSection != null) {
@@ -452,6 +716,7 @@ class MainActivity : ComponentActivity() {
                             },
 
                             onApplyPermissionClick = {
+                                submitPermissionError = null
                                 currentScreen = Screen.ApplyPermission
                             },
 
@@ -461,6 +726,18 @@ class MainActivity : ComponentActivity() {
 
                             onPermissionHistoryClick = {
                                 currentScreen = Screen.MyRequests
+                            },
+
+                            onViewAllRequestsClick = {
+                                currentScreen = Screen.MyRequests
+                            },
+
+                            onRequestItemClick = { req ->
+                                if (req.status == RequestStatus.APPROVED) {
+                                    currentScreen = Screen.Passes
+                                } else {
+                                    currentScreen = Screen.MyRequests
+                                }
                             },
 
                             onRequestsTabClick = {
@@ -496,7 +773,21 @@ class MainActivity : ComponentActivity() {
                     // STUDENT APPLY PERMISSION
                     // -----------------------------------------
                     Screen.ApplyPermission -> {
+                        val applicantIdentity = ApplicantIdentity(
+                            studentName = studentFullName,
+                            studentId = loggedInStudentProfile?.roll_number ?: loggedInStudentRoll,
+                            department = loggedInStudentProfile?.department ?: "Unavailable",
+                            year = studentYear,
+                            section = loggedInStudentProfile?.section ?: "Unavailable"
+                        )
                         ApplyPermissionScreen(
+                            applicant = applicantIdentity,
+                            draft = permissionDraft,
+                            onDraftChange = { permissionDraft = it },
+                            permissionTypes = permissionTypes,
+                            isLoadingTypes = isLoadingPermissionTypes,
+                            typesErrorMessage = permissionTypesError,
+                            onRetryLoadTypes = { loadPermissionTypes() },
                             onBackClick = {
                                 currentScreen = Screen.StudentDashBoard
                             },
@@ -514,10 +805,23 @@ class MainActivity : ComponentActivity() {
                     // -----------------------------------------
                     Screen.DocumentUpload -> {
                         DocumentUploadScreen(
+                            initialDocument = permissionDraft.selectedDocument,
+                            requiresDocument = permissionDraft.requiresDocument,
+                            onDocumentChanged = { doc ->
+                                permissionDraft = permissionDraft.copy(
+                                    selectedDocument = doc,
+                                    documentUploaded = false
+                                )
+                            },
                             onBackClick = {
                                 currentScreen = Screen.ApplyPermission
                             },
-                            onContinueClick = {
+                            onNotificationClick = {
+                                currentScreen = Screen.Notifications
+                            },
+                            onContinueClick = { doc ->
+                                permissionDraft = permissionDraft.copy(selectedDocument = doc)
+                                submitPermissionError = null
                                 currentScreen = Screen.RequestReview
                             }
                         )
@@ -527,9 +831,129 @@ class MainActivity : ComponentActivity() {
                     // STUDENT REQUEST REVIEW
                     // -----------------------------------------
                     Screen.RequestReview -> {
+                        val studentIdDisplay = loggedInStudentProfile?.roll_number ?: loggedInStudentRoll
+                        val requiresPrincipal = permissionDraft.workflowSteps.any {
+                            it.approver_role.equals("principal", ignoreCase = true)
+                        } || permissionDraft.permissionTypeCode.equals("INTERNSHIP", ignoreCase = true)
+
                         RequestReviewScreen(
+                            reviewData = RequestReviewData(
+                                studentNameWithId = "$studentFullName · $studentIdDisplay",
+                                permissionType = permissionDraft.permissionTypeName,
+                                schedule = PermissionDateTimeFormatter.formatScheduleSummary(
+                                    permissionDraft.startDate,
+                                    permissionDraft.endDate,
+                                    permissionDraft.startTime,
+                                    permissionDraft.endTime
+                                ),
+                                destination = permissionDraft.organization,
+                                reason = permissionDraft.reason,
+                                documentName = permissionDraft.selectedDocument?.fileName,
+                                requiresPrincipalApproval = requiresPrincipal
+                            ),
+                            isSubmitting = isSubmittingPermission,
+                            errorMessage = submitPermissionError,
+                            isDocumentRetry = permissionDraft.createdRequestId != null &&
+                                permissionDraft.selectedDocument != null &&
+                                !permissionDraft.documentUploaded,
+                            onNotificationClick = {
+                                currentScreen = Screen.Notifications
+                            },
                             onEditDetailsClick = {
                                 currentScreen = Screen.ApplyPermission
+                            },
+                            onSubmitRequestClick = {
+                                val token = accessToken
+                                if (token == null) {
+                                    Toast.makeText(
+                                        this@MainActivity,
+                                        "Session expired. Please sign in again.",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                    currentScreen = Screen.Login
+                                } else if (!isSubmittingPermission) {
+                                    isSubmittingPermission = true
+                                    submitPermissionError = null
+
+                                    coroutineScope.launch {
+                                        var requestId = permissionDraft.createdRequestId
+                                        if (requestId == null) {
+                                            val createRequest = PermissionCreateRequest(
+                                                permission_type_id = permissionDraft.permissionTypeId,
+                                                reason = permissionDraft.reason.trim(),
+                                                destination = permissionDraft.organization.trim().ifBlank { null },
+                                                organization_name = permissionDraft.organization.trim().ifBlank { null },
+                                                contact_number = permissionDraft.contactDetails.trim().ifBlank { null },
+                                                start_at = PermissionDateTimeFormatter.toIsoOffsetString(
+                                                    permissionDraft.startDate,
+                                                    permissionDraft.startTime
+                                                ),
+                                                end_at = PermissionDateTimeFormatter.toIsoOffsetString(
+                                                    permissionDraft.endDate,
+                                                    permissionDraft.endTime
+                                                )
+                                            )
+                                            val createResult = studentPermissionRepository.submitPermission(
+                                                accessToken = token,
+                                                request = createRequest
+                                            )
+                                            val created = createResult.getOrElse { err ->
+                                                if (!handleSessionExpiredIfNeeded(err)) {
+                                                    submitPermissionError = err.message ?: "Failed to submit permission request."
+                                                }
+                                                isSubmittingPermission = false
+                                                return@launch
+                                            }
+                                            requestId = created.request_id
+                                            permissionDraft = permissionDraft.copy(createdRequestId = requestId)
+                                        }
+
+                                        val doc = permissionDraft.selectedDocument
+                                        if (doc != null && !permissionDraft.documentUploaded) {
+                                            val base64 = readDocumentAsBase64(this@MainActivity, doc.uri)
+                                            if (base64 == null) {
+                                                submitPermissionError =
+                                                    "Request created, but failed to read the selected document. Please retry."
+                                                isSubmittingPermission = false
+                                                return@launch
+                                            }
+                                            val uploadResult = studentPermissionRepository.uploadDocument(
+                                                accessToken = token,
+                                                requestId = requestId,
+                                                fileName = doc.fileName,
+                                                contentType = doc.mimeType,
+                                                contentBase64 = base64
+                                            )
+                                            if (uploadResult.isFailure) {
+                                                val err = uploadResult.exceptionOrNull()!!
+                                                if (!handleSessionExpiredIfNeeded(err)) {
+                                                    submitPermissionError =
+                                                        "Request saved, but document upload failed: ${err.message}. Tap Retry to upload."
+                                                }
+                                                isSubmittingPermission = false
+                                                return@launch
+                                            }
+                                            permissionDraft = permissionDraft.copy(documentUploaded = true)
+                                        }
+
+                                        isSubmittingPermission = false
+                                        submitPermissionError = null
+                                        val firstType = permissionTypes.firstOrNull()
+                                        permissionDraft = if (firstType != null) {
+                                            StudentPermissionDraft().withPermissionType(firstType)
+                                        } else {
+                                            StudentPermissionDraft()
+                                        }
+                                        Toast.makeText(
+                                            this@MainActivity,
+                                            "Permission request submitted successfully.",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                        loadRecentRequests()
+                                        loadMyRequests()
+                                        currentScreen = Screen.MyRequests
+                                    }
+                                }
                             }
                         )
                     }
@@ -539,8 +963,22 @@ class MainActivity : ComponentActivity() {
                     // -----------------------------------------
                     Screen.MyRequests -> {
                         MyRequestsScreen(
+                            requests = myRequests,
+                            isLoading = isLoadingMyRequests,
+                            errorMessage = myRequestsError,
+                            searchQuery = myRequestsSearchQuery,
+                            onSearchQueryChange = { myRequestsSearchQuery = it },
+                            selectedFilter = myRequestsFilter,
+                            onSelectedFilterChange = { myRequestsFilter = it },
+                            onRetryClick = { loadMyRequests() },
                             onNotificationClick = {
                                 currentScreen = Screen.Notifications
+                            },
+                            onRequestClick = { item ->
+                                if (item.status == RequestFilterStatus.APPROVED) {
+                                    selectedPassRequestId = item.id
+                                    currentScreen = Screen.Passes
+                                }
                             },
                             onBottomNavTabSelected = { index ->
                                 when (index) {
@@ -556,15 +994,71 @@ class MainActivity : ComponentActivity() {
                     // STUDENT PASSES
                     // -----------------------------------------
                     Screen.Passes -> {
+                        val selectedActivePass = activePasses.firstOrNull {
+                            it.request_id == selectedPassRequestId
+                        } ?: activePasses.firstOrNull()
+
+                        val passData = selectedActivePass?.let { pass ->
+                            val title = pass.organization_name?.takeIf { it.isNotBlank() }
+                                ?: pass.destination?.takeIf { it.isNotBlank() }
+                                ?: pass.permission_type
+                            DigitalPassData(
+                                requestId = pass.request_id,
+                                permissionTitle = title,
+                                statusText = "Approved",
+                                authorizationId = pass.pass_code,
+                                studentName = studentFullName,
+                                studentId = loggedInStudentProfile?.roll_number ?: loggedInStudentRoll,
+                                permissionType = pass.permission_type,
+                                destination = pass.destination?.takeIf { it.isNotBlank() }
+                                    ?: pass.organization_name?.takeIf { it.isNotBlank() }
+                                    ?: "Approved Destination",
+                                date = PermissionDateTimeFormatter.formatIsoDate(pass.valid_from),
+                                validTime = PermissionDateTimeFormatter.formatIsoTimeRange12h(
+                                    pass.valid_from,
+                                    pass.valid_until
+                                )
+                            )
+                        }
+
+                        val timelineStages = selectedActivePass?.let { pass ->
+                            buildList {
+                                add(PassTimelineStage("Student submitted", "Request received"))
+                                pass.approvals.sortedBy { it.step_order }.forEach { approval ->
+                                    val roleLabel = when (approval.approver_role?.lowercase()) {
+                                        "faculty" -> "Faculty"
+                                        "hod" -> "HOD"
+                                        "principal" -> "Principal"
+                                        else -> "Approver"
+                                    }
+                                    val approverName = approval.approver_name?.takeIf { it.isNotBlank() }
+                                    val subtitle = if (approverName != null) {
+                                        "Approved by $approverName"
+                                    } else {
+                                        "Reviewed and Approved"
+                                    }
+                                    add(PassTimelineStage("$roleLabel Approved", subtitle))
+                                }
+                                add(PassTimelineStage("Digital pass issued", "Ready for campus verification"))
+                            }
+                        } ?: emptyList()
+
                         DigitalPermissionPassScreen(
+                            passData = passData,
+                            timelineStages = timelineStages,
+                            isLoading = isLoadingPasses,
+                            errorMessage = passesError,
+                            onRetryClick = { loadActivePasses() },
                             onBackClick = {
                                 currentScreen = Screen.StudentDashBoard
                             },
                             onNotificationClick = {
                                 currentScreen = Screen.Notifications
                             },
-                            onViewDigitalPassClick = {
+                            onViewDigitalPassClick = { reqId ->
+                                selectedPassRequestId = reqId
                                 currentScreen = Screen.PermissionDetails
+                                loadQrToken(reqId)
                             },
                             onBottomNavTabSelected = { index ->
                                 when (index) {
@@ -615,6 +1109,7 @@ class MainActivity : ComponentActivity() {
                                 loggedInStudentProfile = null
                                 authError = null
                                 passwordChangeError = null
+                                resetStudentWorkflowState()
                                 currentScreen = Screen.Login
                             },
 
@@ -659,7 +1154,44 @@ class MainActivity : ComponentActivity() {
                     // STUDENT PERMISSION DETAILS
                     // -----------------------------------------
                     Screen.PermissionDetails -> {
+                        val activePass = activePasses.firstOrNull {
+                            it.request_id == selectedPassRequestId
+                        } ?: activePasses.firstOrNull()
+
+                        val passDetails = activePass?.let { pass ->
+                            val lastApproval = pass.approvals.maxByOrNull { it.step_order }
+                            val verifierNotice = if (lastApproval?.approver_name != null) {
+                                val roleText = lastApproval.approver_role?.uppercase() ?: "APPROVER"
+                                "Verified by ${lastApproval.approver_name} · $roleText"
+                            } else {
+                                "Approved digital authorization"
+                            }
+                            PermissionPassDetails(
+                                requestId = pass.request_id,
+                                passCode = pass.pass_code,
+                                studentName = studentFullName,
+                                studentId = loggedInStudentProfile?.roll_number ?: loggedInStudentRoll,
+                                permissionType = pass.permission_type,
+                                date = PermissionDateTimeFormatter.formatIsoDate(pass.valid_from),
+                                validTime = PermissionDateTimeFormatter.formatIsoTimeRange12h(
+                                    pass.valid_from,
+                                    pass.valid_until
+                                ),
+                                destination = pass.destination?.takeIf { it.isNotBlank() }
+                                    ?: pass.organization_name?.takeIf { it.isNotBlank() }
+                                    ?: "Approved Destination",
+                                verifierNotice = verifierNotice
+                            )
+                        }
+
                         PermissionDetailsScreen(
+                            passDetails = passDetails,
+                            qrToken = qrToken,
+                            isLoadingQr = isLoadingQr,
+                            qrErrorMessage = qrError,
+                            onRetryQrClick = {
+                                activePass?.request_id?.let { loadQrToken(it) }
+                            },
                             onBackClick = {
                                 currentScreen = Screen.Passes
                             },
