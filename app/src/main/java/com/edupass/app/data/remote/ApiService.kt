@@ -20,6 +20,12 @@ import com.edupass.app.data.remote.dto.PermissionDocumentDto
 import com.edupass.app.data.remote.dto.PermissionDocumentUploadRequest
 import com.edupass.app.data.remote.dto.PermissionRequestDto
 import com.edupass.app.data.remote.dto.PermissionTypeDto
+import com.edupass.app.data.remote.dto.PrincipalDashboardDto
+import com.edupass.app.data.remote.dto.PrincipalDepartmentActivityDto
+import com.edupass.app.data.remote.dto.PrincipalOutsideStudentDto
+import com.edupass.app.data.remote.dto.PrincipalProfileDto
+import com.edupass.app.data.remote.dto.PrincipalRequestDetailDto
+import com.edupass.app.data.remote.dto.PrincipalRequestSummaryDto
 import com.edupass.app.data.remote.dto.QrTokenResponse
 import com.edupass.app.data.remote.dto.StudentProfile
 import com.edupass.app.data.remote.dto.UserProfile
@@ -144,4 +150,52 @@ interface ApiService {
     suspend fun getFacultyCurrentlyOutside(
         @Header("Authorization") authorization: String
     ): List<FacultyOutsideStudentDto>
+
+    // Principal endpoints
+    @GET("api/v1/principal/profile")
+    suspend fun getPrincipalProfile(
+        @Header("Authorization") authorization: String
+    ): PrincipalProfileDto
+
+    @GET("api/v1/principal/dashboard")
+    suspend fun getPrincipalDashboard(
+        @Header("Authorization") authorization: String
+    ): PrincipalDashboardDto
+
+    @GET("api/v1/principal/requests")
+    suspend fun getPrincipalRequests(
+        @Header("Authorization") authorization: String,
+        @Query("awaiting_my_action") awaitingMyAction: Boolean = false,
+        @Query("status") status: String? = null,
+        @Query("department_id") departmentId: String? = null,
+        @Query("permission_type_code") permissionTypeCode: String? = null,
+        @Query("search") search: String? = null
+    ): List<PrincipalRequestSummaryDto>
+
+    @GET("api/v1/principal/requests/{requestId}")
+    suspend fun getPrincipalRequestDetail(
+        @Header("Authorization") authorization: String,
+        @Path("requestId") requestId: String
+    ): PrincipalRequestDetailDto
+
+    @POST("api/v1/principal/requests/{requestId}/decision")
+    suspend fun submitPrincipalDecision(
+        @Header("Authorization") authorization: String,
+        @Path("requestId") requestId: String,
+        @Body request: FacultyDecisionRequest
+    ): FacultyDecisionResponse
+
+    @GET("api/v1/principal/currently-outside")
+    suspend fun getPrincipalCurrentlyOutside(
+        @Header("Authorization") authorization: String,
+        @Query("department_id") departmentId: String? = null,
+        @Query("year") year: Int? = null
+    ): List<PrincipalOutsideStudentDto>
+
+    @GET("api/v1/principal/reports/department-activity")
+    suspend fun getPrincipalDepartmentActivity(
+        @Header("Authorization") authorization: String,
+        @Query("department_id") departmentId: String? = null,
+        @Query("month") month: String? = null
+    ): PrincipalDepartmentActivityDto
 }

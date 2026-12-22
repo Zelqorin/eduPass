@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -33,7 +34,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,9 +50,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.edupass.app.R
+import com.edupass.app.data.remote.dto.DepartmentDto
+import com.edupass.app.data.remote.dto.PrincipalDepartmentActivityDto
 import com.edupass.app.ui.theme.EduPassBlue
 import com.edupass.app.ui.theme.EduPassCardBorder
 import com.edupass.app.ui.theme.EduPassNavy
+import com.edupass.app.ui.theme.EduPassRed
 import com.edupass.app.ui.theme.EduPassScreenBg
 import com.edupass.app.ui.theme.EduPassTextSecondary
 import com.edupass.app.ui.theme.EduPassTheme
@@ -65,13 +68,25 @@ import com.edupass.app.ui.theme.EduPassWhite
 @Composable
 fun PrincipalDepartmentActivityScreen(
     modifier: Modifier = Modifier,
-    onMonthSelected: (String) -> Unit = {},
-    onDepartmentSelected: (String) -> Unit = {},
-    onLiveSnapshotClick: () -> Unit = {}
+    activity: PrincipalDepartmentActivityDto? = null,
+    selectedDepartmentId: String? = null,
+    selectedMonth: String? = null,
+    isLoading: Boolean = false,
+    errorMessage: String? = null,
+    onRetryClick: () -> Unit = {},
+    onBackClick: () -> Unit = {},
+    onMonthSelected: (String?) -> Unit = {},
+    onDepartmentSelected: (String?) -> Unit = {},
+    onLiveSnapshotClick: () -> Unit = {},
+    onPermissionHistoryClick: () -> Unit = {}
 ) {
-    // Filter states
-    var selectedMonth by rememberSaveable { mutableStateOf("June 2025") }
-    var selectedDepartment by rememberSaveable { mutableStateOf("Computer Science & Engineering") }
+    val departments = activity?.departments.orEmpty()
+    val selectedDeptLabel = departments.firstOrNull { it.id == selectedDepartmentId }?.name
+        ?: "All Departments"
+    val selectedMonthLabel = when (selectedMonth) {
+        null -> "All time"
+        else -> selectedMonth
+    }
 
     Column(
         modifier = modifier
@@ -86,16 +101,29 @@ fun PrincipalDepartmentActivityScreen(
         // 1. Top Header: Logo, App Name, Principal Role
         PrincipalHeader()
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(20.dp))
 
         // 2. Eyebrow, Title & Subtitle
-        Text(
-            text = "REPORTS",
-            color = EduPassTextSecondary,
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.8.sp
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "REPORTS",
+                color = EduPassTextSecondary,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.8.sp
+            )
+            Text(
+                text = "← Dashboard",
+                color = EduPassBlue,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clickable { onBackClick() }
+            )
+        }
         Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = "Department activity",
@@ -106,7 +134,7 @@ fun PrincipalDepartmentActivityScreen(
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "Approval flow and permission volume this month",
+            text = "Approval flow and permission volume across departments",
             color = EduPassTextSecondary,
             fontSize = 14.sp,
             fontWeight = FontWeight.Normal
@@ -132,103 +160,143 @@ fun PrincipalDepartmentActivityScreen(
         ) {
             // Month Dropdown
             MonthFilterDropdown(
-                selectedMonth = selectedMonth,
-                onMonthChange = {
-                    selectedMonth = it
-                    onMonthSelected(it)
-                }
+                selectedMonthLabel = selectedMonthLabel,
+                onMonthChange = onMonthSelected
             )
 
             // Department Dropdown
             DepartmentFilterDropdown(
-                selectedDepartment = selectedDepartment,
-                onDepartmentChange = {
-                    selectedDepartment = it
-                    onDepartmentSelected(it)
-                }
+                selectedDepartmentLabel = selectedDeptLabel,
+                departments = departments,
+                onDepartmentChange = onDepartmentSelected
             )
+        }
+
+        if (errorMessage != null) {
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFFFEF2F2), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = errorMessage,
+                    color = EduPassRed,
+                    fontSize = 13.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Retry",
+                    color = EduPassBlue,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clickable { onRetryClick() }
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        // 4. Pass Issuance Rate Card (Blue Card)
-        PassIssuanceRateCard(
-            totalSubmitted = 87,
-            totalIssued = 62,
-            percentage = 71
-        )
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        // 5. Workflow Overview Section
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Workflow overview",
-                color = EduPassNavy,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold
-            )
-
-            // Badge: "June · overlapping stages"
+        if (isLoading && activity == null) {
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(Color(0xFFEBF3FE))
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                    .fillMaxWidth()
+                    .padding(vertical = 48.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = "June · overlapping stages",
-                    color = EduPassBlue,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
+                CircularProgressIndicator(
+                    modifier = Modifier.size(28.dp),
+                    strokeWidth = 2.5.dp,
+                    color = EduPassBlue
                 )
             }
-        }
+        } else {
+            val totalSubmitted = activity?.total_submitted ?: 0
+            val passesIssued = activity?.passes_issued ?: 0
+            val percentage = activity?.issuance_rate_percent ?: 0
 
-        Spacer(modifier = Modifier.height(14.dp))
-
-        WorkflowOverviewCard(totalSubmitted = 87)
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        // 6. Live Snapshot Section
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Live snapshot",
-                color = EduPassNavy,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold
+            // 4. Pass Issuance Rate Card (Blue Card)
+            PassIssuanceRateCard(
+                periodLabel = selectedMonthLabel,
+                totalSubmitted = totalSubmitted,
+                totalIssued = passesIssued,
+                percentage = percentage
             )
 
-            // Badge: "• Live · now"
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(Color(0xFFEBF3FE))
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                contentAlignment = Alignment.Center
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // 5. Workflow Overview Section
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "• Live · now",
+                    text = "Workflow overview",
+                    color = EduPassNavy,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+
+                Text(
+                    text = "View history ›",
                     color = EduPassBlue,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clickable { onPermissionHistoryClick() }
                 )
             }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            WorkflowOverviewCard(
+                totalSubmitted = totalSubmitted,
+                facultyReview = activity?.faculty_review_count ?: 0,
+                hodReview = activity?.hod_review_count ?: 0,
+                principalReview = activity?.principal_review_count ?: 0,
+                passesIssued = passesIssued,
+                issuancePercent = percentage
+            )
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // 6. Live Snapshot Section
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Live snapshot",
+                    color = EduPassNavy,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0xFFEBF3FE))
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "• Live · ${activity?.currently_outside_count ?: 0} outside",
+                        color = EduPassBlue,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            LiveSnapshotCard(onClick = onLiveSnapshotClick)
         }
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        LiveSnapshotCard(onClick = onLiveSnapshotClick)
 
         Spacer(modifier = Modifier.height(24.dp))
     }
@@ -275,11 +343,19 @@ private fun PrincipalHeader() {
 
 @Composable
 private fun MonthFilterDropdown(
-    selectedMonth: String,
-    onMonthChange: (String) -> Unit
+    selectedMonthLabel: String,
+    onMonthChange: (String?) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val months = listOf("June 2025", "May 2025", "April 2025")
+    val nowYm = remember { java.time.YearMonth.now() }
+    val months = remember(nowYm) {
+        listOf<Pair<String, String?>>(
+            "All time" to null,
+            nowYm.toString() to nowYm.toString(),
+            nowYm.minusMonths(1).toString() to nowYm.minusMonths(1).toString(),
+            nowYm.minusMonths(2).toString() to nowYm.minusMonths(2).toString()
+        )
+    }
 
     Box {
         Box(
@@ -293,7 +369,7 @@ private fun MonthFilterDropdown(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = selectedMonth,
+                    text = selectedMonthLabel,
                     color = EduPassNavy,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold
@@ -313,11 +389,11 @@ private fun MonthFilterDropdown(
             onDismissRequest = { expanded = false },
             modifier = Modifier.background(EduPassWhite)
         ) {
-            months.forEach { month ->
+            months.forEach { (label, value) ->
                 DropdownMenuItem(
-                    text = { Text(text = month, color = EduPassNavy, fontSize = 14.sp) },
+                    text = { Text(text = label, color = EduPassNavy, fontSize = 14.sp) },
                     onClick = {
-                        onMonthChange(month)
+                        onMonthChange(value)
                         expanded = false
                     }
                 )
@@ -328,16 +404,11 @@ private fun MonthFilterDropdown(
 
 @Composable
 private fun DepartmentFilterDropdown(
-    selectedDepartment: String,
-    onDepartmentChange: (String) -> Unit
+    selectedDepartmentLabel: String,
+    departments: List<DepartmentDto>,
+    onDepartmentChange: (String?) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val departments = listOf(
-        "Computer Science & Engineering",
-        "Electronics & Communication Engineering",
-        "Information Technology",
-        "Mechanical Engineering"
-    )
 
     Box {
         Box(
@@ -357,7 +428,7 @@ private fun DepartmentFilterDropdown(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = selectedDepartment,
+                    text = selectedDepartmentLabel,
                     color = EduPassNavy,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -372,11 +443,18 @@ private fun DepartmentFilterDropdown(
             onDismissRequest = { expanded = false },
             modifier = Modifier.background(EduPassWhite)
         ) {
+            DropdownMenuItem(
+                text = { Text(text = "All Departments", color = EduPassNavy, fontSize = 14.sp) },
+                onClick = {
+                    onDepartmentChange(null)
+                    expanded = false
+                }
+            )
             departments.forEach { dept ->
                 DropdownMenuItem(
-                    text = { Text(text = dept, color = EduPassNavy, fontSize = 14.sp) },
+                    text = { Text(text = dept.name, color = EduPassNavy, fontSize = 14.sp) },
                     onClick = {
-                        onDepartmentChange(dept)
+                        onDepartmentChange(dept.id)
                         expanded = false
                     }
                 )
@@ -391,6 +469,7 @@ private fun DepartmentFilterDropdown(
 
 @Composable
 private fun PassIssuanceRateCard(
+    periodLabel: String,
     totalSubmitted: Int,
     totalIssued: Int,
     percentage: Int
@@ -422,7 +501,7 @@ private fun PassIssuanceRateCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Pass issuance rate · June 2025",
+                        text = "Pass issuance rate · $periodLabel",
                         color = Color.White.copy(alpha = 0.9f),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold
@@ -535,7 +614,9 @@ private fun PassIssuanceRateCard(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .fillMaxWidth(totalIssued.toFloat() / totalSubmitted)
+                                    .fillMaxWidth(
+                                        if (totalSubmitted > 0) (totalIssued.toFloat() / totalSubmitted).coerceIn(0f, 1f) else 0f
+                                    )
                                     .height(5.dp)
                                     .background(Color(0xFF22C55E))
                             )
@@ -552,7 +633,15 @@ private fun PassIssuanceRateCard(
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun WorkflowOverviewCard(totalSubmitted: Int) {
+private fun WorkflowOverviewCard(
+    totalSubmitted: Int,
+    facultyReview: Int,
+    hodReview: Int,
+    principalReview: Int,
+    passesIssued: Int,
+    issuancePercent: Int
+) {
+    val denom = totalSubmitted.coerceAtLeast(1)
     Card(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = EduPassWhite),
@@ -565,65 +654,60 @@ private fun WorkflowOverviewCard(totalSubmitted: Int) {
                 .fillMaxWidth()
                 .padding(18.dp)
         ) {
-            // Stage 1: Submitted (87 of 87)
             StageProgressRow(
                 icon = ReportsIcons.Document,
                 iconTint = EduPassTextSecondary,
                 title = "Submitted",
-                currentCount = 87,
-                totalCount = totalSubmitted,
+                currentCount = totalSubmitted,
+                totalCount = denom,
                 barColor = EduPassBlue,
                 countColor = EduPassBlue
             )
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Stage 2: Faculty review (19 of 87)
             StageProgressRow(
                 icon = ReportsIcons.FacultyGroup,
                 iconTint = Color(0xFFD97706),
                 title = "Faculty review",
-                currentCount = 19,
-                totalCount = totalSubmitted,
+                currentCount = facultyReview,
+                totalCount = denom,
                 barColor = Color(0xFFD97706),
                 countColor = Color(0xFFD97706)
             )
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Stage 3: HOD review (6 of 87)
             StageProgressRow(
                 icon = ReportsIcons.Shield,
                 iconTint = EduPassBlue,
                 title = "HOD review",
-                currentCount = 6,
-                totalCount = totalSubmitted,
+                currentCount = hodReview,
+                totalCount = denom,
                 barColor = EduPassBlue,
                 countColor = EduPassBlue
             )
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Stage 4: Principal review (2 of 87)
             StageProgressRow(
                 icon = ReportsIcons.MedalRibbon,
                 iconTint = Color(0xFFD97706),
                 title = "Principal review",
-                currentCount = 2,
-                totalCount = totalSubmitted,
+                currentCount = principalReview,
+                totalCount = denom,
                 barColor = Color(0xFFD97706),
                 countColor = Color(0xFFD97706)
             )
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Stage 5: Passes issued (62 of 87)
             StageProgressRow(
                 icon = ReportsIcons.CheckmarkCircle,
                 iconTint = Color(0xFF16A34A),
                 title = "Passes issued",
-                currentCount = 62,
-                totalCount = totalSubmitted,
+                currentCount = passesIssued,
+                totalCount = denom,
                 barColor = Color(0xFF16A34A),
                 countColor = Color(0xFF16A34A)
             )
@@ -632,14 +716,13 @@ private fun WorkflowOverviewCard(totalSubmitted: Int) {
             HorizontalDivider(thickness = 1.dp, color = Color(0xFFF1F5F9))
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Footer note + 71% badge
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Bars scaled to $totalSubmitted submitted. Stages overlap — not additive.",
+                    text = "Bars scaled to $totalSubmitted submitted requests.",
                     color = EduPassTextSecondary,
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Normal,
@@ -656,7 +739,7 @@ private fun WorkflowOverviewCard(totalSubmitted: Int) {
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "71%",
+                        text = "$issuancePercent%",
                         color = Color(0xFF15803D),
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold

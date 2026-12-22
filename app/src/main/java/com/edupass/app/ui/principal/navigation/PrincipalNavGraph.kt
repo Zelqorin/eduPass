@@ -118,29 +118,10 @@ fun PrincipalNavGraph(
             }
 
             is PrincipalDestination.ReviewRequest -> {
-                // Preserves selected request identity while matching reference data
-                val reviewData = remember(dest.requestId) {
-                    when (dest.requestId) {
-                        "REQ-001" -> PrincipalReviewRequestData(
-                            studentName = "Riya Shah",
-                            rollNumber = "22CSE1012",
-                            type = "Workshop",
-                            date = "19 Jun 2025"
-                        )
-                        "REQ-003" -> PrincipalReviewRequestData(
-                            studentName = "Meera Iyer",
-                            rollNumber = "22CSE1088",
-                            type = "Medical",
-                            date = "18 Jun 2025"
-                        )
-                        else -> PrincipalReviewRequestData() // Default Arjun Kumar (REQ-002)
-                    }
-                }
-
                 PrincipalReviewRequestScreen(
-                    data = reviewData,
-                    onDocumentClick = { fileName ->
-                        Toast.makeText(context, "Opening $fileName", Toast.LENGTH_SHORT).show()
+                    onBackClick = { popBack() },
+                    onDocumentClick = { doc ->
+                        Toast.makeText(context, "Opening ${doc.file_name}", Toast.LENGTH_SHORT).show()
                     }
                 )
             }

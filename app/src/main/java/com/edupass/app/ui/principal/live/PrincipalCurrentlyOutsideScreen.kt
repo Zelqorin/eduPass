@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,7 +47,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.edupass.app.R
+import com.edupass.app.data.remote.dto.DepartmentDto
+import com.edupass.app.data.remote.dto.PrincipalOutsideStudentDto
 import com.edupass.app.ui.components.PrincipalBottomNavBar
+import com.edupass.app.ui.faculty.FacultyFormatters
 import com.edupass.app.ui.theme.EduPassBlue
 import com.edupass.app.ui.theme.EduPassCardBorder
 import com.edupass.app.ui.theme.EduPassNavy
@@ -55,85 +59,53 @@ import com.edupass.app.ui.theme.EduPassTextSecondary
 import com.edupass.app.ui.theme.EduPassTheme
 import com.edupass.app.ui.theme.EduPassWhite
 
-enum class DepartmentFilter(val label: String) {
-    ALL_DEPARTMENTS("All departments"),
-    CSE("CSE"),
-    ECE("ECE")
+enum class YearFilter(val yearNumber: Int?, val label: String) {
+    ALL(null, "All"),
+    FIRST(1, "1st"),
+    SECOND(2, "2nd"),
+    THIRD(3, "3rd"),
+    FOURTH(4, "4th")
 }
-
-enum class YearFilter(val label: String) {
-    ALL("All"),
-    FIRST("1st"),
-    SECOND("2nd"),
-    THIRD("3rd"),
-    FOURTH("4th")
-}
-
-data class OutsideStudentCardData(
-    val id: String,
-    val name: String,
-    val year: String,
-    val section: String,
-    val permissionType: String,
-    val timeSlot: String,
-    val department: DepartmentFilter = DepartmentFilter.CSE
-)
 
 @Composable
 fun PrincipalCurrentlyOutsideScreen(
     modifier: Modifier = Modifier,
+    students: List<PrincipalOutsideStudentDto> = emptyList(),
+    departments: List<DepartmentDto> = emptyList(),
+    isLoading: Boolean = false,
+    errorMessage: String? = null,
+    onRetryClick: () -> Unit = {},
     onViewPassClick: (String) -> Unit = {},
     onHomeTabClick: () -> Unit = {},
     onSectionsTabClick: () -> Unit = {},
     onLiveTabClick: () -> Unit = {},
     onProfileTabClick: () -> Unit = {}
 ) {
-    var selectedDepartment by rememberSaveable { mutableStateOf(DepartmentFilter.ALL_DEPARTMENTS) }
+    var selectedDepartmentId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedYear by rememberSaveable { mutableStateOf(YearFilter.ALL) }
 
-    val totalOutsideCount = 18
-
-    val sampleStudents = remember {
-        listOf(
-            OutsideStudentCardData(
-                id = "PASS-RAVI-001",
-                name = "Ravi Kumar",
-                year = "3rd",
-                section = "Section B",
-                permissionType = "Internship",
-                timeSlot = "10:00–14:00"
-            ),
-            OutsideStudentCardData(
-                id = "PASS-KIRAN-002",
-                name = "Kiran Nair",
-                year = "3rd",
-                section = "Section C",
-                permissionType = "Workshop",
-                timeSlot = "11:00–13:00"
-            ),
-            OutsideStudentCardData(
-                id = "PASS-ARUN-003",
-                name = "Arun Das",
-                year = "4th",
-                section = "Section A",
-                permissionType = "Company visit",
-                timeSlot = "09:30–16:00"
-            )
-        )
-    }
-
-    val visibleStudents = remember(selectedDepartment, selectedYear) {
-        sampleStudents.filter { student ->
-            val matchesDept = selectedDepartment == DepartmentFilter.ALL_DEPARTMENTS || student.department == selectedDepartment
-            val matchesYear = when (selectedYear) {
-                YearFilter.ALL -> true
-                YearFilter.FIRST -> student.year.startsWith("1")
-                YearFilter.SECOND -> student.year.startsWith("2")
-                YearFilter.THIRD -> student.year.startsWith("3")
-                YearFilter.FOURTH -> student.year.startsWith("4")
-            }
+    val visibleStudents = remember(students, selectedDepartmentId, selectedYear) {
+        students.filter { student ->
+            val matchesDept = selectedDepartmentId == null || student.department_id == selectedDepartmentId
+            val matchesYear = selectedYear.yearNumber == null ||
+                FacultyFormatters.yearNumberFromSemester(student.semester) == selectedYear.yearNumber
             matchesDept && matchesYear
         }
+    }
+
+    val sectionSlices = remember(visibleStudents) {
+        val palette = listOf(Color(0xFF2F76F6), Color(0xFF00A6B2), Color(0xFFE9A000), Color(0xFF8B5CF6))
+        visibleStudents
+            .groupBy { it.section_name.ifBlank { "?" } }
+            .entries
+            .sortedBy { it.key }
+            .mapIndexed { idx, entry ->
+                SectionSlice(
+                    label = "Section ${entry.key}",
+                    count = entry.value.size,
+                    color = palette[idx % palette.size]
+                )
+            }
     }
 
     Scaffold(
@@ -181,7 +153,7 @@ fun PrincipalCurrentlyOutsideScreen(
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "$totalOutsideCount students currently outside · showing ${visibleStudents.size}",
+                text = "${students.size} students currently outside · showing ${visibleStudents.size}",
                 color = EduPassTextSecondary,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Normal
@@ -196,11 +168,16 @@ fun PrincipalCurrentlyOutsideScreen(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                DepartmentFilter.entries.forEach { dept ->
+                FilterChip(
+                    label = "All departments",
+                    isSelected = selectedDepartmentId == null,
+                    onClick = { selectedDepartmentId = null }
+                )
+                departments.forEach { dept ->
                     FilterChip(
-                        label = dept.label,
-                        isSelected = selectedDepartment == dept,
-                        onClick = { selectedDepartment = dept }
+                        label = dept.code.ifBlank { dept.name },
+                        isSelected = selectedDepartmentId == dept.id,
+                        onClick = { selectedDepartmentId = dept.id }
                     )
                 }
             }
@@ -227,30 +204,74 @@ fun PrincipalCurrentlyOutsideScreen(
 
             // Statistics Card
             StatisticsOverviewCard(
-                totalOutsideCount = totalOutsideCount,
+                totalOutsideCount = students.size,
                 visibleListCount = visibleStudents.size
             )
 
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Section Distribution Card
-            SectionDistributionCard(
-                totalStudents = totalOutsideCount,
-                shownStudents = visibleStudents.size
-            )
+            if (sectionSlices.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(14.dp))
+                SectionDistributionCard(
+                    slices = sectionSlices,
+                    totalStudents = students.size,
+                    shownStudents = visibleStudents.size
+                )
+            }
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Student Cards List / Empty state
-            if (visibleStudents.isEmpty()) {
-                EmptyStateCard()
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    visibleStudents.forEach { student ->
-                        StudentOutsideCard(
-                            data = student,
-                            onViewPassClick = { onViewPassClick(student.id) }
+            // Student Cards List / Loading / Error / Empty state
+            when {
+                isLoading && students.isEmpty() -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 40.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(28.dp),
+                            strokeWidth = 2.5.dp,
+                            color = EduPassBlue
                         )
+                    }
+                }
+                errorMessage != null && students.isEmpty() -> {
+                    Card(
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = EduPassWhite),
+                        border = BorderStroke(1.dp, EduPassCardBorder),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(text = errorMessage, color = EduPassTextSecondary, fontSize = 14.sp)
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = "Retry",
+                                color = EduPassBlue,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.clickable { onRetryClick() }
+                            )
+                        }
+                    }
+                }
+                visibleStudents.isEmpty() -> {
+                    EmptyStateCard()
+                }
+                else -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        visibleStudents.forEach { student ->
+                            StudentOutsideCard(
+                                student = student,
+                                onViewPassClick = { onViewPassClick(student.request_id) }
+                            )
+                        }
                     }
                 }
             }
@@ -410,16 +431,10 @@ private data class SectionSlice(
 
 @Composable
 private fun SectionDistributionCard(
+    slices: List<SectionSlice>,
     totalStudents: Int,
     shownStudents: Int
 ) {
-    // Counts are derived from the same visible-list source used elsewhere.
-    // Once you wire this to real data, feed the per-section counts directly.
-    val slices = listOf(
-        SectionSlice("Section A", 1, Color(0xFF2F76F6)),
-        SectionSlice("Section B", 1, Color(0xFF00A6B2)),
-        SectionSlice("Section C", 1, Color(0xFFE9A000))
-    )
     val sliceTotal = slices.sumOf { it.count }.coerceAtLeast(1)
 
     Card(
@@ -552,9 +567,12 @@ private fun EmptyStateCard() {
 
 @Composable
 private fun StudentOutsideCard(
-    data: OutsideStudentCardData,
+    student: PrincipalOutsideStudentDto,
     onViewPassClick: () -> Unit
 ) {
+    val yearLabel = FacultyFormatters.yearLabelFromSemester(student.semester, short = true)
+    val deptCode = student.department_code.ifBlank { student.department_name }
+    val timeSlot = FacultyFormatters.formatTimeRange24h(student.start_at, student.end_at)
     Card(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = EduPassWhite),
@@ -570,7 +588,7 @@ private fun StudentOutsideCard(
                 .padding(16.dp)
         ) {
             Text(
-                text = "${data.year} · ${data.section}",
+                text = "${student.roll_number} · $deptCode · $yearLabel · Section ${student.section_name}",
                 color = EduPassTextSecondary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Normal
@@ -584,7 +602,7 @@ private fun StudentOutsideCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = data.name,
+                    text = student.student_name,
                     color = EduPassNavy,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
@@ -614,7 +632,7 @@ private fun StudentOutsideCard(
             Spacer(modifier = Modifier.height(3.dp))
 
             Text(
-                text = "${data.permissionType} · ${data.timeSlot}",
+                text = "${student.permission_type} · $timeSlot",
                 color = EduPassTextSecondary,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Normal
