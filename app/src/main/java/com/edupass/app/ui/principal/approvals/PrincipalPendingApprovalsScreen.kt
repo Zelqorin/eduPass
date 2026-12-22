@@ -22,16 +22,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,38 +37,34 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.edupass.app.R
+import com.edupass.app.data.remote.dto.PrincipalRequestSummaryDto
+import com.edupass.app.ui.faculty.FacultyFormatters
 import com.edupass.app.ui.theme.EduPassBlue
 import com.edupass.app.ui.theme.EduPassCardBorder
 import com.edupass.app.ui.theme.EduPassNavy
 import com.edupass.app.ui.theme.EduPassScreenBg
+import com.edupass.app.ui.theme.EduPassTextMuted
 import com.edupass.app.ui.theme.EduPassTextSecondary
 import com.edupass.app.ui.theme.EduPassTheme
 import com.edupass.app.ui.theme.EduPassWhite
 
 // ---------------------------------------------------------------------------
-// Data Models
+// Filter Model
 // ---------------------------------------------------------------------------
 
-enum class ApprovalCategoryFilter(val label: String) {
-    ALL("All"),
-    NORMAL("Normal"),
-    INTERNSHIP("Internship"),
-    MEDICAL("Medical")
+enum class PrincipalQueueFilter(val label: String) {
+    AWAITING_PRINCIPAL("Awaiting Principal"),
+    APPROVED("Approved"),
+    REJECTED("Rejected"),
+    ALL("All history")
 }
-
-data class PendingApprovalItem(
-    val id: String,
-    val studentName: String,
-    val initials: String,
-    val subtitle: String,
-    val category: ApprovalCategoryFilter,
-    val note: String
-)
 
 // ---------------------------------------------------------------------------
 // Main Screen Composable
@@ -80,49 +73,17 @@ data class PendingApprovalItem(
 @Composable
 fun PrincipalPendingApprovalsScreen(
     modifier: Modifier = Modifier,
+    requests: List<PrincipalRequestSummaryDto> = emptyList(),
+    isLoading: Boolean = false,
+    errorMessage: String? = null,
+    selectedFilter: PrincipalQueueFilter = PrincipalQueueFilter.AWAITING_PRINCIPAL,
+    onFilterSelected: (PrincipalQueueFilter) -> Unit = {},
+    searchQuery: String = "",
+    onSearchQueryChange: (String) -> Unit = {},
+    onRetryClick: () -> Unit = {},
+    onBackClick: () -> Unit = {},
     onRequestClick: (String) -> Unit = {}
 ) {
-    var selectedFilter by rememberSaveable { mutableStateOf(ApprovalCategoryFilter.ALL) }
-
-    // Sample request cards matching the reference design
-    val sampleRequests = remember {
-        listOf(
-            PendingApprovalItem(
-                id = "REQ-001",
-                studentName = "Riya Shah",
-                initials = "RS",
-                subtitle = "Workshop · 19 Jun",
-                category = ApprovalCategoryFilter.NORMAL,
-                note = "Normal permission goes to digital pass after HOD approval."
-            ),
-            PendingApprovalItem(
-                id = "REQ-002",
-                studentName = "Arjun Kumar",
-                initials = "AK",
-                subtitle = "Internship · 18 Jun",
-                category = ApprovalCategoryFilter.INTERNSHIP,
-                note = "Internship continues to Principal after HOD approval."
-            ),
-            PendingApprovalItem(
-                id = "REQ-003",
-                studentName = "Meera Iyer",
-                initials = "MI",
-                subtitle = "Medical · 18 Jun",
-                category = ApprovalCategoryFilter.MEDICAL,
-                note = "Normal permission goes to digital pass after HOD approval."
-            )
-        )
-    }
-
-    // Filter requests according to user selection
-    val displayedRequests = remember(selectedFilter) {
-        if (selectedFilter == ApprovalCategoryFilter.ALL) {
-            sampleRequests
-        } else {
-            sampleRequests.filter { it.category == selectedFilter }
-        }
-    }
-
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -136,19 +97,36 @@ fun PrincipalPendingApprovalsScreen(
         // 1. Top Header: Logo, App Name, Principal Role
         PrincipalHeader()
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(20.dp))
 
         // 2. Eyebrow, Title & Subtitle
-        Text(
-            text = "PRINCIPAL WORKSPACE",
-            color = EduPassTextSecondary,
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.8.sp
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "PRINCIPAL WORKSPACE",
+                color = EduPassTextSecondary,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.8.sp
+            )
+            Text(
+                text = "← Dashboard",
+                color = EduPassBlue,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clickable { onBackClick() }
+            )
+        }
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "Pending approvals",
+            text = if (selectedFilter == PrincipalQueueFilter.AWAITING_PRINCIPAL) {
+                "Pending approvals"
+            } else {
+                "Permission history"
+            },
             color = EduPassNavy,
             fontSize = 28.sp,
             fontWeight = FontWeight.Bold,
@@ -156,31 +134,83 @@ fun PrincipalPendingApprovalsScreen(
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "Requests waiting for HOD decision",
+            text = if (selectedFilter == PrincipalQueueFilter.AWAITING_PRINCIPAL) {
+                "Requests approved by Faculty & HOD awaiting Principal decision"
+            } else {
+                "Institution-wide permission requests and approval history"
+            },
             color = EduPassTextSecondary,
             fontSize = 14.sp,
             fontWeight = FontWeight.Normal
         )
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(16.dp))
 
-        // 3. Category Filter Chips (All, Normal, Internship, Medical)
+        // Search input
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(46.dp)
+                .background(EduPassWhite, RoundedCornerShape(12.dp))
+                .border(1.dp, EduPassCardBorder, RoundedCornerShape(12.dp))
+                .padding(horizontal = 14.dp),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Box(modifier = Modifier.weight(1f)) {
+                    if (searchQuery.isEmpty()) {
+                        Text(
+                            text = "Search student, roll no, department, or org",
+                            color = EduPassTextMuted,
+                            fontSize = 14.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    BasicTextField(
+                        value = searchQuery,
+                        onValueChange = onSearchQueryChange,
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        textStyle = TextStyle(color = EduPassNavy, fontSize = 14.sp),
+                        cursorBrush = SolidColor(EduPassBlue)
+                    )
+                }
+                if (searchQuery.isNotEmpty()) {
+                    Text(
+                        text = "✕",
+                        color = EduPassTextSecondary,
+                        fontSize = 13.sp,
+                        modifier = Modifier
+                            .clickable { onSearchQueryChange("") }
+                            .padding(start = 8.dp)
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // 3. Filter Chips
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            ApprovalCategoryFilter.entries.forEach { filter ->
+            PrincipalQueueFilter.entries.forEach { filter ->
                 FilterChip(
                     filter = filter,
                     isSelected = selectedFilter == filter,
-                    onClick = { selectedFilter = filter }
+                    onClick = { onFilterSelected(filter) }
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(22.dp))
 
         // 4. Approval Queue Header Row
         Row(
@@ -196,14 +226,17 @@ fun PrincipalPendingApprovalsScreen(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Approval queue",
+                    text = if (selectedFilter == PrincipalQueueFilter.AWAITING_PRINCIPAL) {
+                        "Approval queue"
+                    } else {
+                        "Requests"
+                    },
                     color = EduPassNavy,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold
                 )
             }
 
-            // Count Badge: "6 requests"
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
@@ -212,7 +245,7 @@ fun PrincipalPendingApprovalsScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "6 requests",
+                    text = "${requests.size} ${if (requests.size == 1) "request" else "requests"}",
                     color = EduPassBlue,
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.SemiBold
@@ -222,13 +255,83 @@ fun PrincipalPendingApprovalsScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // 5. Request Cards List
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            displayedRequests.forEach { request ->
-                PendingApprovalCard(
-                    request = request,
-                    onClick = { onRequestClick(request.id) }
-                )
+        // 5. Request Cards List / Loading / Error / Empty
+        when {
+            isLoading && requests.isEmpty() -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 48.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(28.dp),
+                        strokeWidth = 2.5.dp,
+                        color = EduPassBlue
+                    )
+                }
+            }
+            errorMessage != null && requests.isEmpty() -> {
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = EduPassWhite),
+                    border = BorderStroke(1.dp, EduPassCardBorder),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(text = errorMessage, color = EduPassTextSecondary, fontSize = 14.sp)
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = "Retry",
+                            color = EduPassBlue,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clickable { onRetryClick() }
+                        )
+                    }
+                }
+            }
+            requests.isEmpty() -> {
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = EduPassWhite),
+                    border = BorderStroke(1.dp, EduPassCardBorder),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = if (selectedFilter == PrincipalQueueFilter.AWAITING_PRINCIPAL) {
+                                "No requests awaiting Principal approval."
+                            } else {
+                                "No requests match the selected filter."
+                            },
+                            color = EduPassTextSecondary,
+                            fontSize = 14.sp
+                        )
+                    }
+                }
+            }
+            else -> {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    requests.forEach { request ->
+                        PendingApprovalCard(
+                            request = request,
+                            onClick = { onRequestClick(request.id) }
+                        )
+                    }
+                }
             }
         }
 
@@ -277,7 +380,7 @@ private fun PrincipalHeader() {
 
 @Composable
 private fun FilterChip(
-    filter: ApprovalCategoryFilter,
+    filter: PrincipalQueueFilter,
     isSelected: Boolean,
     onClick: () -> Unit
 ) {
@@ -312,9 +415,28 @@ private fun FilterChip(
 
 @Composable
 private fun PendingApprovalCard(
-    request: PendingApprovalItem,
+    request: PrincipalRequestSummaryDto,
     onClick: () -> Unit
 ) {
+    val initials = FacultyFormatters.initials(request.student_name)
+    val yearLabel = FacultyFormatters.yearLabelFromSemester(request.semester, short = true)
+    val deptDisplay = request.department_code.ifBlank { request.department_name }
+    val durationText = FacultyFormatters.formatCompactDateTime(request.start_at, request.end_at)
+    val orgDisplay = request.organization_name?.takeIf { it.isNotBlank() }
+        ?: request.destination?.takeIf { it.isNotBlank() }
+        ?: "Off-campus"
+
+    val (bannerText, bannerBg, bannerFg) = when {
+        request.can_principal_act -> Triple("Needs your approval", Color(0xFFFEF3C7), Color(0xFFB45309))
+        request.status == "approved" -> Triple("Approved", Color(0xFFDCFCE7), Color(0xFF15803D))
+        request.status == "rejected" -> Triple("Rejected", Color(0xFFFEE2E2), Color(0xFFB91C1C))
+        else -> Triple(
+            "Pending ${request.current_approver_role?.uppercase() ?: "review"}",
+            Color(0xFFEBF3FE),
+            EduPassBlue
+        )
+    }
+
     Card(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = EduPassWhite),
@@ -339,7 +461,7 @@ private fun PendingApprovalCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = request.initials,
+                        text = initials,
                         color = EduPassBlue,
                         fontSize = 14.5.sp,
                         fontWeight = FontWeight.Bold
@@ -348,31 +470,40 @@ private fun PendingApprovalCard(
 
                 Spacer(modifier = Modifier.width(14.dp))
 
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = request.studentName,
+                        text = request.student_name,
                         color = EduPassNavy,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = request.subtitle,
+                        text = "${request.roll_number} · $deptDisplay · $yearLabel · Sec ${request.section_name}",
                         color = EduPassTextSecondary,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Normal
+                        fontSize = 12.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "${request.permission_type_name} · $orgDisplay · $durationText",
+                        color = EduPassTextSecondary,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Yellow Status Banner: "Needs your approval" with Chevron
+            // Status Banner with Chevron
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFFFEF3C7))
+                    .background(bannerBg)
                     .padding(horizontal = 12.dp, vertical = 10.dp)
             ) {
                 Row(
@@ -388,8 +519,8 @@ private fun PendingApprovalCard(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Needs your approval",
-                            color = Color(0xFFB45309),
+                            text = bannerText,
+                            color = bannerFg,
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -421,7 +552,13 @@ private fun PendingApprovalCard(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = "Faculty approved",
+                        text = if (request.can_principal_act) {
+                            "Faculty & HOD approved"
+                        } else if (request.requires_principal) {
+                            "Faculty → HOD → Principal"
+                        } else {
+                            "Faculty → HOD"
+                        },
                         color = Color(0xFF0F766E),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
@@ -431,13 +568,15 @@ private fun PendingApprovalCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Explanatory Note
+            // Reason / Workflow Note
             Text(
-                text = request.note,
+                text = request.reason,
                 color = EduPassTextSecondary,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Normal,
-                lineHeight = 18.sp
+                lineHeight = 18.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

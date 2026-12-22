@@ -26,6 +26,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -44,10 +45,14 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.edupass.app.R
+import com.edupass.app.data.remote.dto.PrincipalDashboardDto
+import com.edupass.app.data.remote.dto.PrincipalRequestSummaryDto
 import com.edupass.app.ui.components.PrincipalBottomNavBar
+import com.edupass.app.ui.faculty.FacultyFormatters
 import com.edupass.app.ui.theme.EduPassBlue
 import com.edupass.app.ui.theme.EduPassCardBorder
 import com.edupass.app.ui.theme.EduPassNavy
+import com.edupass.app.ui.theme.EduPassRed
 import com.edupass.app.ui.theme.EduPassScreenBg
 import com.edupass.app.ui.theme.EduPassTextSecondary
 import com.edupass.app.ui.theme.EduPassTheme
@@ -56,6 +61,12 @@ import com.edupass.app.ui.theme.EduPassWhite
 @Composable
 fun PrincipalDashboardScreen(
     modifier: Modifier = Modifier,
+    principalName: String = "Principal",
+    dashboard: PrincipalDashboardDto? = null,
+    isLoading: Boolean = false,
+    errorMessage: String? = null,
+    onRetryClick: () -> Unit = {},
+    onAttentionRequestClick: (String) -> Unit = {},
     onReviewApprovalsClick: () -> Unit = {},
     onViewLiveClick: () -> Unit = {},
     onDepartmentReportsClick: () -> Unit = {},
@@ -65,6 +76,12 @@ fun PrincipalDashboardScreen(
     onLiveTabClick: () -> Unit = {},
     onProfileTabClick: () -> Unit = {}
 ) {
+    val pendingCount = dashboard?.pending_principal_approvals ?: 0
+    val approvedCount = dashboard?.total_approved ?: 0
+    val rejectedCount = dashboard?.total_rejected ?: 0
+    val outsideCount = dashboard?.currently_outside ?: 0
+    val submittedCount = dashboard?.total_submitted ?: 0
+    val passesIssued = dashboard?.passes_issued ?: 0
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = EduPassScreenBg,
@@ -110,82 +127,119 @@ fun PrincipalDashboardScreen(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Prof. N. Raman · HOD CSE",
+                text = "$principalName · Institution-wide",
                 color = EduPassTextSecondary,
                 fontSize = 14.5.sp,
                 fontWeight = FontWeight.Normal
             )
 
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Sub-context Row: CSE · June 2025 / Department-wide
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "CSE · June 2025",
-                    color = EduPassNavy,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "Department-wide",
-                    color = EduPassTextSecondary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Normal
-                )
+            if (errorMessage != null) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFFFEF2F2), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = errorMessage,
+                        color = EduPassRed,
+                        fontSize = 13.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Retry",
+                        color = EduPassBlue,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickable { onRetryClick() }
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Statistics Cards: Equal width and equal height
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(IntrinsicSize.Max),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                StatOverviewCard(
-                    icon = DashboardIcons.DocumentOutline,
-                    label = "Submitted requests",
-                    count = "87",
+            if (isLoading && dashboard == null) {
+                Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
+                        .fillMaxWidth()
+                        .padding(vertical = 28.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(28.dp),
+                        strokeWidth = 2.5.dp,
+                        color = EduPassBlue
+                    )
+                }
+            } else {
+                // Statistics Cards: Approved & Rejected + Submitted / Passes issued
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Max),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    StatOverviewCard(
+                        icon = DashboardIcons.CheckCircleOutline,
+                        label = "Approved requests",
+                        count = approvedCount.toString(),
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    )
+
+                    StatOverviewCard(
+                        icon = DashboardIcons.DocumentOutline,
+                        label = "Rejected requests",
+                        count = rejectedCount.toString(),
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // 1. Pending Approvals Card (most urgent)
+                PendingApprovalsQueueCard(
+                    pendingCount = pendingCount,
+                    onReviewClick = onReviewApprovalsClick
                 )
 
-                StatOverviewCard(
-                    icon = DashboardIcons.CheckCircleOutline,
-                    label = "Passes issued",
-                    count = "62",
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
+                val attention = dashboard?.attention_requests.orEmpty()
+                if (attention.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    PrincipalAttentionCard(
+                        requests = attention,
+                        onRequestClick = onAttentionRequestClick
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // 2. Live Monitoring Card
+                LiveMonitoringSummaryCard(
+                    outsideCount = outsideCount,
+                    sectionCounts = dashboard?.outside_by_section.orEmpty(),
+                    onViewAllClick = onViewLiveClick
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // 3. Request Analytics Card
+                RequestAnalyticsCard(
+                    totalSubmitted = submittedCount,
+                    passesIssued = passesIssued,
+                    issuancePercent = dashboard?.issuance_rate_percent ?: 0,
+                    facultyCount = dashboard?.faculty_stage_count ?: 0,
+                    hodCount = dashboard?.hod_stage_count ?: 0,
+                    principalCount = dashboard?.principal_stage_count ?: 0
                 )
             }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // 1. Pending Approvals Card (moved up — most urgent)
-            PendingApprovalsQueueCard(
-                pendingCount = 6,
-                onReviewClick = onReviewApprovalsClick
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // 2. Live Monitoring Card (moved up — second-most urgent)
-            LiveMonitoringSummaryCard(
-                outsideCount = 18,
-                onViewAllClick = onViewLiveClick
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // 3. Request Analytics Card (read-only, below actionables)
-            RequestAnalyticsCard()
 
             Spacer(modifier = Modifier.height(20.dp))
 
@@ -373,7 +427,15 @@ private fun StatOverviewCard(
 }
 
 @Composable
-private fun RequestAnalyticsCard() {
+private fun RequestAnalyticsCard(
+    totalSubmitted: Int,
+    passesIssued: Int,
+    issuancePercent: Int,
+    facultyCount: Int,
+    hodCount: Int,
+    principalCount: Int
+) {
+    val maxStage = maxOf(facultyCount, hodCount, principalCount, 1).toFloat()
     Card(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = EduPassWhite),
@@ -421,7 +483,7 @@ private fun RequestAnalyticsCard() {
                 Spacer(modifier = Modifier.width(8.dp))
 
                 Text(
-                    text = "June 2025",
+                    text = "Live status",
                     color = EduPassTextSecondary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Normal
@@ -436,7 +498,7 @@ private fun RequestAnalyticsCard() {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Pass issuance · 62 of 87 requests",
+                    text = "Pass issuance · $passesIssued of $totalSubmitted requests",
                     color = EduPassTextSecondary,
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.Normal,
@@ -446,7 +508,7 @@ private fun RequestAnalyticsCard() {
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "71%",
+                    text = "$issuancePercent%",
                     color = EduPassBlue,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold
@@ -464,7 +526,7 @@ private fun RequestAnalyticsCard() {
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(0.71f)
+                        .fillMaxWidth((issuancePercent / 100f).coerceIn(0f, 1f))
                         .height(6.dp)
                         .clip(RoundedCornerShape(50))
                         .background(EduPassBlue)
@@ -474,7 +536,7 @@ private fun RequestAnalyticsCard() {
             Spacer(modifier = Modifier.height(16.dp))
 
             Text(
-                text = "Review activity by role",
+                text = "Pending requests by stage",
                 color = EduPassNavy,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold
@@ -486,29 +548,29 @@ private fun RequestAnalyticsCard() {
                 RoleProgressRow(
                     icon = DashboardIcons.FacultyGroup,
                     role = "Faculty",
-                    count = "19",
-                    fraction = 1.0f
+                    count = facultyCount.toString(),
+                    fraction = facultyCount / maxStage
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 RoleProgressRow(
                     icon = DashboardIcons.ShieldCheck,
                     role = "HOD",
-                    count = "6",
-                    fraction = 6f / 19f
+                    count = hodCount.toString(),
+                    fraction = hodCount / maxStage
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 RoleProgressRow(
                     icon = DashboardIcons.MedalRibbon,
                     role = "Principal",
-                    count = "2",
-                    fraction = 2f / 19f
+                    count = principalCount.toString(),
+                    fraction = principalCount / maxStage
                 )
             }
 
             Spacer(modifier = Modifier.height(10.dp))
 
             Text(
-                text = "Role counts may overlap; not a breakdown of 87.",
+                text = "Counts reflect pending requests currently awaiting each role.",
                 color = EduPassTextSecondary,
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.Normal
@@ -627,7 +689,7 @@ private fun PendingApprovalsQueueCard(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "Your HOD queue · live",
+                        text = "Your Principal queue · live",
                         color = EduPassTextSecondary,
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Normal,
@@ -672,8 +734,74 @@ private fun PendingApprovalsQueueCard(
 }
 
 @Composable
+private fun PrincipalAttentionCard(
+    requests: List<PrincipalRequestSummaryDto>,
+    onRequestClick: (String) -> Unit
+) {
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = EduPassWhite),
+        border = BorderStroke(1.dp, EduPassCardBorder),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "Recent requests requiring Principal attention",
+                color = EduPassNavy,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold
+            )
+            requests.take(3).forEach { req ->
+                val orgOrType = req.organization_name?.takeIf { it.isNotBlank() }
+                    ?: req.permission_type_name
+                val dateText = FacultyFormatters.formatCompactDateTime(req.start_at, req.end_at)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onRequestClick(req.id) },
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "${req.student_name} · ${req.roll_number}",
+                            color = EduPassNavy,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "$orgOrType · $dateText",
+                            color = EduPassTextSecondary,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Review ›",
+                        color = EduPassBlue,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun LiveMonitoringSummaryCard(
     outsideCount: Int,
+    sectionCounts: List<com.edupass.app.data.remote.dto.PrincipalSectionCountDto>,
     onViewAllClick: () -> Unit
 ) {
     Card(
@@ -732,16 +860,21 @@ private fun LiveMonitoringSummaryCard(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                SectionStatBar(section = "Section A", count = 1, modifier = Modifier.weight(1f))
-                SectionStatBar(section = "Section B", count = 1, modifier = Modifier.weight(1f))
-                SectionStatBar(section = "Section C", count = 1, modifier = Modifier.weight(1f))
+            if (sectionCounts.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    sectionCounts.take(3).forEach { item ->
+                        SectionStatBar(
+                            section = "Section ${item.section}",
+                            count = item.count,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
             }
-
-            Spacer(modifier = Modifier.height(12.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -750,16 +883,7 @@ private fun LiveMonitoringSummaryCard(
             ) {
                 Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                     Text(
-                        text = "All departments · visible list only",
-                        color = EduPassTextSecondary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Normal,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "3 of 18 students shown",
+                        text = "All departments · live active passes",
                         color = EduPassTextSecondary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Normal,

@@ -26,13 +26,21 @@ import com.edupass.app.data.remote.dto.FacultySectionDto
 import com.edupass.app.data.remote.dto.PermissionCreateRequest
 import com.edupass.app.data.remote.dto.PermissionRequestDto
 import com.edupass.app.data.remote.dto.PermissionTypeDto
+import com.edupass.app.data.remote.dto.PrincipalDashboardDto
+import com.edupass.app.data.remote.dto.PrincipalDepartmentActivityDto
+import com.edupass.app.data.remote.dto.PrincipalOutsideStudentDto
+import com.edupass.app.data.remote.dto.PrincipalProfileDto
+import com.edupass.app.data.remote.dto.PrincipalRequestDetailDto
+import com.edupass.app.data.remote.dto.PrincipalRequestSummaryDto
 import com.edupass.app.data.remote.dto.StudentProfile
 import com.edupass.app.data.repository.AuthRepository
 import com.edupass.app.data.repository.AuthResult
 import com.edupass.app.data.repository.FacultyRepository
+import com.edupass.app.data.repository.PrincipalRepository
 import com.edupass.app.data.repository.SessionExpiredException
 import com.edupass.app.data.repository.StudentPermissionRepository
 import com.edupass.app.ui.cr.CrPanelScreen
+import com.edupass.app.ui.faculty.FacultyFormatters
 import com.edupass.app.ui.faculty.FacultyTypography
 import com.edupass.app.ui.faculty.dashboard.FacultyDashboardScreen
 import com.edupass.app.ui.faculty.live.CurrentlyOutsideScreen
@@ -46,11 +54,12 @@ import com.edupass.app.ui.faculty.sections.SectionOverviewScreen
 import com.edupass.app.ui.login.ChangePasswordScreen
 import com.edupass.app.ui.login.LoginScreen
 import com.edupass.app.ui.principal.approvals.PrincipalPendingApprovalsScreen
-import com.edupass.app.ui.principal.approvals.PrincipalReviewRequestData
+import com.edupass.app.ui.principal.approvals.PrincipalQueueFilter
 import com.edupass.app.ui.principal.approvals.PrincipalReviewRequestScreen
 import com.edupass.app.ui.principal.dashboard.PrincipalDashboardScreen
 import com.edupass.app.ui.principal.live.PrincipalCurrentlyOutsideScreen
 import com.edupass.app.ui.principal.notifications.PrincipalNotificationsScreen
+import com.edupass.app.ui.principal.profile.PrincipalProfileData
 import com.edupass.app.ui.principal.profile.PrincipalProfileScreen
 import com.edupass.app.ui.principal.reports.PrincipalDepartmentActivityScreen
 import com.edupass.app.ui.shared.CrAssignmentStore
@@ -275,6 +284,56 @@ class MainActivity : ComponentActivity() {
                     facultyOutsideError = null
                 }
 
+                // Principal workflow state
+                val principalRepository = remember { PrincipalRepository() }
+
+                var principalProfile by remember { mutableStateOf<PrincipalProfileDto?>(null) }
+                var principalDashboard by remember { mutableStateOf<PrincipalDashboardDto?>(null) }
+                var isLoadingPrincipalDashboard by remember { mutableStateOf(false) }
+                var principalDashboardError by remember { mutableStateOf<String?>(null) }
+
+                var principalRequests by remember { mutableStateOf<List<PrincipalRequestSummaryDto>>(emptyList()) }
+                var isLoadingPrincipalRequests by remember { mutableStateOf(false) }
+                var principalRequestsError by remember { mutableStateOf<String?>(null) }
+                var principalQueueFilter by remember { mutableStateOf(PrincipalQueueFilter.AWAITING_PRINCIPAL) }
+                var principalSearchQuery by remember { mutableStateOf("") }
+
+                var principalRequestDetail by remember { mutableStateOf<PrincipalRequestDetailDto?>(null) }
+                var isLoadingPrincipalDetail by remember { mutableStateOf(false) }
+                var principalDetailError by remember { mutableStateOf<String?>(null) }
+                var isSubmittingPrincipalDecision by remember { mutableStateOf(false) }
+                var principalDecisionError by remember { mutableStateOf<String?>(null) }
+
+                var principalOutsideStudents by remember { mutableStateOf<List<PrincipalOutsideStudentDto>>(emptyList()) }
+                var isLoadingPrincipalOutside by remember { mutableStateOf(false) }
+                var principalOutsideError by remember { mutableStateOf<String?>(null) }
+
+                var principalDeptActivity by remember { mutableStateOf<PrincipalDepartmentActivityDto?>(null) }
+                var isLoadingPrincipalActivity by remember { mutableStateOf(false) }
+                var principalActivityError by remember { mutableStateOf<String?>(null) }
+                var principalActivityDeptId by remember { mutableStateOf<String?>(null) }
+                var principalActivityMonth by remember { mutableStateOf<String?>(null) }
+
+                fun resetPrincipalWorkflowState() {
+                    principalProfile = null
+                    principalDashboard = null
+                    principalDashboardError = null
+                    principalRequests = emptyList()
+                    principalRequestsError = null
+                    principalQueueFilter = PrincipalQueueFilter.AWAITING_PRINCIPAL
+                    principalSearchQuery = ""
+                    principalRequestDetail = null
+                    principalDetailError = null
+                    isSubmittingPrincipalDecision = false
+                    principalDecisionError = null
+                    principalOutsideStudents = emptyList()
+                    principalOutsideError = null
+                    principalDeptActivity = null
+                    principalActivityError = null
+                    principalActivityDeptId = null
+                    principalActivityMonth = null
+                }
+
                 fun handleSessionExpiredIfNeeded(error: Throwable): Boolean {
                     if (error is SessionExpiredException) {
                         accessToken = null
@@ -282,6 +341,7 @@ class MainActivity : ComponentActivity() {
                         loggedInStudentProfile = null
                         resetStudentWorkflowState()
                         resetFacultyWorkflowState()
+                        resetPrincipalWorkflowState()
                         Toast.makeText(
                             this@MainActivity,
                             error.message ?: "Session expired. Please sign in again.",
@@ -599,6 +659,155 @@ class MainActivity : ComponentActivity() {
                     if (isFacultySession && currentScreen == Screen.FacultyPermissionRequests) {
                         if (facultyRequestSearch.isNotEmpty()) delay(250)
                         loadFacultyRequests(selectedFacultySection?.id, facultyRequestFilter, facultyRequestSearch)
+                    }
+                }
+
+                fun loadPrincipalProfile() {
+                    val token = accessToken ?: return
+                    coroutineScope.launch {
+                        principalRepository.getProfile(token).onSuccess {
+                            principalProfile = it
+                        }.onFailure { err ->
+                            handleSessionExpiredIfNeeded(err)
+                        }
+                    }
+                }
+
+                fun loadPrincipalDashboard() {
+                    val token = accessToken ?: return
+                    isLoadingPrincipalDashboard = true
+                    principalDashboardError = null
+                    coroutineScope.launch {
+                        principalRepository.getDashboard(token).onSuccess {
+                            principalDashboard = it
+                        }.onFailure { err ->
+                            if (!handleSessionExpiredIfNeeded(err)) {
+                                principalDashboardError = err.message ?: "Unable to load Principal dashboard."
+                            }
+                        }
+                        isLoadingPrincipalDashboard = false
+                    }
+                }
+
+                fun loadPrincipalRequests(
+                    filter: PrincipalQueueFilter = principalQueueFilter,
+                    query: String = principalSearchQuery
+                ) {
+                    val token = accessToken ?: return
+                    isLoadingPrincipalRequests = true
+                    principalRequestsError = null
+                    val awaitingAction = filter == PrincipalQueueFilter.AWAITING_PRINCIPAL
+                    val statusParam = when (filter) {
+                        PrincipalQueueFilter.AWAITING_PRINCIPAL -> "pending"
+                        PrincipalQueueFilter.APPROVED -> "approved"
+                        PrincipalQueueFilter.REJECTED -> "rejected"
+                        PrincipalQueueFilter.ALL -> null
+                    }
+                    coroutineScope.launch {
+                        principalRepository.getRequests(
+                            accessToken = token,
+                            awaitingMyAction = awaitingAction,
+                            status = statusParam,
+                            search = query.trim().ifBlank { null }
+                        ).onSuccess {
+                            principalRequests = it
+                        }.onFailure { err ->
+                            if (!handleSessionExpiredIfNeeded(err)) {
+                                principalRequestsError = err.message ?: "Unable to load Principal requests."
+                            }
+                        }
+                        isLoadingPrincipalRequests = false
+                    }
+                }
+
+                fun loadPrincipalRequestDetail(requestId: String) {
+                    val token = accessToken ?: return
+                    isLoadingPrincipalDetail = true
+                    principalDetailError = null
+                    principalDecisionError = null
+                    coroutineScope.launch {
+                        principalRepository.getRequestDetail(token, requestId).onSuccess {
+                            principalRequestDetail = it
+                        }.onFailure { err ->
+                            if (!handleSessionExpiredIfNeeded(err)) {
+                                principalDetailError = err.message ?: "Unable to load request details."
+                            }
+                        }
+                        isLoadingPrincipalDetail = false
+                    }
+                }
+
+                fun loadPrincipalOutside() {
+                    val token = accessToken ?: return
+                    isLoadingPrincipalOutside = true
+                    principalOutsideError = null
+                    coroutineScope.launch {
+                        principalRepository.getCurrentlyOutside(token).onSuccess {
+                            principalOutsideStudents = it
+                        }.onFailure { err ->
+                            if (!handleSessionExpiredIfNeeded(err)) {
+                                principalOutsideError = err.message ?: "Unable to load currently outside students."
+                            }
+                        }
+                        isLoadingPrincipalOutside = false
+                    }
+                }
+
+                fun loadPrincipalDepartmentActivity(
+                    deptId: String? = principalActivityDeptId,
+                    month: String? = principalActivityMonth
+                ) {
+                    val token = accessToken ?: return
+                    isLoadingPrincipalActivity = true
+                    principalActivityError = null
+                    coroutineScope.launch {
+                        principalRepository.getDepartmentActivity(
+                            accessToken = token,
+                            departmentId = deptId,
+                            month = month
+                        ).onSuccess {
+                            principalDeptActivity = it
+                        }.onFailure { err ->
+                            if (!handleSessionExpiredIfNeeded(err)) {
+                                principalActivityError = err.message ?: "Unable to load department activity."
+                            }
+                        }
+                        isLoadingPrincipalActivity = false
+                    }
+                }
+
+                val isPrincipalSession = accessToken != null &&
+                    loggedInProfile?.role?.equals("principal", ignoreCase = true) == true &&
+                    loggedInProfile?.must_change_password != true
+
+                LaunchedEffect(isPrincipalSession) {
+                    if (isPrincipalSession) {
+                        loadPrincipalProfile()
+                        loadPrincipalDashboard()
+                        loadPrincipalDepartmentActivity()
+                    }
+                }
+
+                LaunchedEffect(currentScreen, isPrincipalSession) {
+                    if (isPrincipalSession) {
+                        when (currentScreen) {
+                            Screen.PrincipalDashboard -> loadPrincipalDashboard()
+                            Screen.PrincipalPendingApprovals -> loadPrincipalRequests()
+                            Screen.PrincipalCurrentlyOutside -> {
+                                loadPrincipalOutside()
+                                if (principalDeptActivity == null) loadPrincipalDepartmentActivity()
+                            }
+                            Screen.PrincipalDepartmentActivity -> loadPrincipalDepartmentActivity()
+                            Screen.PrincipalProfile -> loadPrincipalProfile()
+                            else -> {}
+                        }
+                    }
+                }
+
+                LaunchedEffect(principalSearchQuery, principalQueueFilter, currentScreen) {
+                    if (isPrincipalSession && currentScreen == Screen.PrincipalPendingApprovals) {
+                        if (principalSearchQuery.isNotEmpty()) delay(250)
+                        loadPrincipalRequests(principalQueueFilter, principalSearchQuery)
                     }
                 }
 
@@ -1738,11 +1947,26 @@ class MainActivity : ComponentActivity() {
                     }
 
                     // -----------------------------------------
-                    // PRINCIPAL / HOD DASHBOARD
+                    // PRINCIPAL DASHBOARD
                     // -----------------------------------------
                     Screen.PrincipalDashboard -> {
+                        val principalDisplayName = loggedInProfile?.full_name
+                            ?.takeIf { it.isNotBlank() }
+                            ?: "Principal"
                         PrincipalDashboardScreen(
+                            principalName = principalDisplayName,
+                            dashboard = principalDashboard,
+                            isLoading = isLoadingPrincipalDashboard,
+                            errorMessage = principalDashboardError,
+                            onRetryClick = { loadPrincipalDashboard() },
+                            onAttentionRequestClick = { requestId ->
+                                selectedPrincipalRequestId = requestId
+                                principalRequestDetail = null
+                                loadPrincipalRequestDetail(requestId)
+                                currentScreen = Screen.PrincipalReviewRequest
+                            },
                             onReviewApprovalsClick = {
+                                principalQueueFilter = PrincipalQueueFilter.AWAITING_PRINCIPAL
                                 currentScreen = Screen.PrincipalPendingApprovals
                             },
                             onViewLiveClick = {
@@ -1752,7 +1976,8 @@ class MainActivity : ComponentActivity() {
                                 currentScreen = Screen.PrincipalDepartmentActivity
                             },
                             onApprovalRulesClick = {
-                                currentScreen = Screen.PrincipalProfile
+                                principalQueueFilter = PrincipalQueueFilter.ALL
+                                currentScreen = Screen.PrincipalPendingApprovals
                             },
                             onHomeTabClick = {
                                 currentScreen = Screen.PrincipalDashboard
@@ -1768,12 +1993,25 @@ class MainActivity : ComponentActivity() {
                     }
 
                     // -----------------------------------------
-                    // PRINCIPAL PENDING APPROVALS
+                    // PRINCIPAL PENDING APPROVALS & HISTORY
                     // -----------------------------------------
                     Screen.PrincipalPendingApprovals -> {
                         PrincipalPendingApprovalsScreen(
+                            requests = principalRequests,
+                            isLoading = isLoadingPrincipalRequests,
+                            errorMessage = principalRequestsError,
+                            selectedFilter = principalQueueFilter,
+                            onFilterSelected = { principalQueueFilter = it },
+                            searchQuery = principalSearchQuery,
+                            onSearchQueryChange = { principalSearchQuery = it },
+                            onRetryClick = { loadPrincipalRequests() },
+                            onBackClick = {
+                                currentScreen = Screen.PrincipalDashboard
+                            },
                             onRequestClick = { requestId ->
                                 selectedPrincipalRequestId = requestId
+                                principalRequestDetail = null
+                                loadPrincipalRequestDetail(requestId)
                                 currentScreen = Screen.PrincipalReviewRequest
                             }
                         )
@@ -1783,35 +2021,91 @@ class MainActivity : ComponentActivity() {
                     // PRINCIPAL REVIEW REQUEST
                     // -----------------------------------------
                     Screen.PrincipalReviewRequest -> {
-                        val reviewData = remember(selectedPrincipalRequestId) {
-                            when (selectedPrincipalRequestId) {
-
-                                "REQ-001" -> PrincipalReviewRequestData(
-                                    studentName = "Riya Shah",
-                                    rollNumber = "22CSE1012",
-                                    type = "Workshop",
-                                    date = "19 Jun 2025"
-                                )
-
-                                "REQ-003" -> PrincipalReviewRequestData(
-                                    studentName = "Meera Iyer",
-                                    rollNumber = "22CSE1088",
-                                    type = "Medical",
-                                    date = "18 Jun 2025"
-                                )
-
-                                else -> PrincipalReviewRequestData()
-                            }
-                        }
-
                         PrincipalReviewRequestScreen(
-                            data = reviewData,
-                            onDocumentClick = { fileName ->
-                                Toast.makeText(
-                                    this@MainActivity,
-                                    "Opening $fileName",
-                                    Toast.LENGTH_SHORT
-                                ).show()
+                            detail = principalRequestDetail,
+                            isLoading = isLoadingPrincipalDetail,
+                            errorMessage = principalDetailError,
+                            isSubmitting = isSubmittingPrincipalDecision,
+                            decisionError = principalDecisionError,
+                            onRetryClick = {
+                                loadPrincipalRequestDetail(selectedPrincipalRequestId)
+                            },
+                            onBackClick = {
+                                currentScreen = Screen.PrincipalPendingApprovals
+                            },
+                            onDocumentClick = { doc ->
+                                val url = doc.signed_url
+                                if (!url.isNullOrBlank()) {
+                                    runCatching {
+                                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                    }.onFailure {
+                                        Toast.makeText(
+                                            this@MainActivity,
+                                            "No application found to open ${doc.file_name}",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
+                            },
+                            onApproveClick = { remarks ->
+                                val token = accessToken ?: return@PrincipalReviewRequestScreen
+                                val reqId = selectedPrincipalRequestId
+                                if (!isSubmittingPrincipalDecision) {
+                                    isSubmittingPrincipalDecision = true
+                                    principalDecisionError = null
+                                    coroutineScope.launch {
+                                        principalRepository.submitDecision(
+                                            accessToken = token,
+                                            requestId = reqId,
+                                            decision = "approved",
+                                            remarks = remarks
+                                        ).onSuccess {
+                                            Toast.makeText(
+                                                this@MainActivity,
+                                                "Permission approved and digital pass issued.",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                            loadPrincipalDashboard()
+                                            loadPrincipalRequests()
+                                            currentScreen = Screen.PrincipalPendingApprovals
+                                        }.onFailure { err ->
+                                            if (!handleSessionExpiredIfNeeded(err)) {
+                                                principalDecisionError = err.message ?: "Approval failed."
+                                            }
+                                        }
+                                        isSubmittingPrincipalDecision = false
+                                    }
+                                }
+                            },
+                            onRejectClick = { reason ->
+                                val token = accessToken ?: return@PrincipalReviewRequestScreen
+                                val reqId = selectedPrincipalRequestId
+                                if (!isSubmittingPrincipalDecision) {
+                                    isSubmittingPrincipalDecision = true
+                                    principalDecisionError = null
+                                    coroutineScope.launch {
+                                        principalRepository.submitDecision(
+                                            accessToken = token,
+                                            requestId = reqId,
+                                            decision = "rejected",
+                                            remarks = reason
+                                        ).onSuccess {
+                                            Toast.makeText(
+                                                this@MainActivity,
+                                                "Request rejected.",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                            loadPrincipalDashboard()
+                                            loadPrincipalRequests()
+                                            currentScreen = Screen.PrincipalPendingApprovals
+                                        }.onFailure { err ->
+                                            if (!handleSessionExpiredIfNeeded(err)) {
+                                                principalDecisionError = err.message ?: "Rejection failed."
+                                            }
+                                        }
+                                        isSubmittingPrincipalDecision = false
+                                    }
+                                }
                             }
                         )
                     }
@@ -1821,12 +2115,16 @@ class MainActivity : ComponentActivity() {
                     // -----------------------------------------
                     Screen.PrincipalCurrentlyOutside -> {
                         PrincipalCurrentlyOutsideScreen(
-                            onViewPassClick = { passId ->
-                                Toast.makeText(
-                                    this@MainActivity,
-                                    "Pass details for $passId",
-                                    Toast.LENGTH_SHORT
-                                ).show()
+                            students = principalOutsideStudents,
+                            departments = principalDeptActivity?.departments.orEmpty(),
+                            isLoading = isLoadingPrincipalOutside,
+                            errorMessage = principalOutsideError,
+                            onRetryClick = { loadPrincipalOutside() },
+                            onViewPassClick = { reqId ->
+                                selectedPrincipalRequestId = reqId
+                                principalRequestDetail = null
+                                loadPrincipalRequestDetail(reqId)
+                                currentScreen = Screen.PrincipalReviewRequest
                             },
                             onHomeTabClick = {
                                 currentScreen = Screen.PrincipalDashboard
@@ -1846,8 +2144,29 @@ class MainActivity : ComponentActivity() {
                     // -----------------------------------------
                     Screen.PrincipalDepartmentActivity -> {
                         PrincipalDepartmentActivityScreen(
+                            activity = principalDeptActivity,
+                            selectedDepartmentId = principalActivityDeptId,
+                            selectedMonth = principalActivityMonth,
+                            isLoading = isLoadingPrincipalActivity,
+                            errorMessage = principalActivityError,
+                            onRetryClick = { loadPrincipalDepartmentActivity() },
+                            onBackClick = {
+                                currentScreen = Screen.PrincipalDashboard
+                            },
+                            onMonthSelected = { month ->
+                                principalActivityMonth = month
+                                loadPrincipalDepartmentActivity(principalActivityDeptId, month)
+                            },
+                            onDepartmentSelected = { deptId ->
+                                principalActivityDeptId = deptId
+                                loadPrincipalDepartmentActivity(deptId, principalActivityMonth)
+                            },
                             onLiveSnapshotClick = {
                                 currentScreen = Screen.PrincipalCurrentlyOutside
+                            },
+                            onPermissionHistoryClick = {
+                                principalQueueFilter = PrincipalQueueFilter.ALL
+                                currentScreen = Screen.PrincipalPendingApprovals
                             }
                         )
                     }
@@ -1874,14 +2193,32 @@ class MainActivity : ComponentActivity() {
                     // PRINCIPAL PROFILE
                     // -----------------------------------------
                     Screen.PrincipalProfile -> {
+                        val principalFullName = loggedInProfile?.full_name
+                            ?.takeIf { it.isNotBlank() }
+                            ?: "Principal"
+                        val principalEmpId = principalProfile?.employee_id?.takeIf { it.isNotBlank() }
+                            ?: loggedInProfile?.college_id
+                            ?: "Unavailable"
+                        val principalDept = principalProfile?.department_name ?: "All Departments"
+                        val principalDesignation = principalProfile?.designation ?: "Principal"
+                        val principalScope = principalProfile?.approval_scope ?: "Institution-wide"
+
                         PrincipalProfileScreen(
+                            profileData = PrincipalProfileData(
+                                name = principalFullName,
+                                initials = FacultyFormatters.initials(principalFullName),
+                                designation = "$principalDesignation · $principalDept",
+                                employeeId = principalEmpId,
+                                department = principalDept,
+                                approvalScope = principalScope
+                            ),
                             onNotificationPreferencesClick = {
                                 currentScreen = Screen.PrincipalNotifications
                             },
                             onApprovalRulesClick = {
                                 Toast.makeText(
                                     this@MainActivity,
-                                    "Approval rules: Department-wide active",
+                                    "Approval rules: $principalScope active",
                                     Toast.LENGTH_SHORT
                                 ).show()
                             },
@@ -1903,6 +2240,7 @@ class MainActivity : ComponentActivity() {
                                 accessToken = null
                                 loggedInProfile = null
                                 authError = null
+                                resetPrincipalWorkflowState()
                                 currentScreen = Screen.Login
                             },
                             onHomeTabClick = {
