@@ -53,7 +53,7 @@ import com.edupass.app.ui.theme.EduPassTheme
 /**
  * Isolated "Assign CR" tab items rendered inside the parent's single LazyColumn
  * so there is never a nested vertical scroll container or duplicate Scaffold.
- * Supports 2–4 CRs per section (hard max 4).
+ * Supports up to 2 CRs per section (matching backend SQL constraint).
  */
 fun LazyListScope.crAssignItems(
     selectedSection: String,
@@ -247,25 +247,22 @@ private fun AssignedCrsSummaryCard(
     val count = assignedCrs.size
     val maxCount = CrAssignmentStore.MAX_CRS_PER_SECTION
     val guidanceText = when {
-        count < CrAssignmentStore.MIN_TARGET_CRS_PER_SECTION -> {
-            val remaining = CrAssignmentStore.MIN_TARGET_CRS_PER_SECTION - count
-            "Target: 2\u20134 CRs (add $remaining more)"
-        }
-        count < maxCount -> "2\u20134 CRs target met"
-        else -> "Maximum 4 CRs reached"
+        count == 0 -> "Assign up to $maxCount CRs for this section"
+        count < maxCount -> "${maxCount - count} CR slot remaining"
+        else -> "Maximum $maxCount CRs reached"
     }
     val guidanceColor = when {
-        count < CrAssignmentStore.MIN_TARGET_CRS_PER_SECTION -> FacultyColors.Amber
+        count == 0 -> FacultyColors.Amber
         count < maxCount -> FacultyColors.TealDeep
         else -> FacultyColors.Slate
     }
     val counterBg = when {
-        count < CrAssignmentStore.MIN_TARGET_CRS_PER_SECTION -> FacultyColors.AmberSoft
+        count == 0 -> FacultyColors.AmberSoft
         count < maxCount -> FacultyColors.TealSoft
         else -> FacultyColors.BlueSoft
     }
     val counterFg = when {
-        count < CrAssignmentStore.MIN_TARGET_CRS_PER_SECTION -> FacultyColors.Amber
+        count == 0 -> FacultyColors.Amber
         count < maxCount -> FacultyColors.TealDeep
         else -> FacultyColors.Blue
     }
@@ -571,7 +568,7 @@ fun CrAssignScreen(
                         feedbackIsWarning = false
                     }
                     CrAssignResult.LIMIT_REACHED -> {
-                        feedbackMessage = "Maximum 4 CRs allowed per section. Remove one first."
+                        feedbackMessage = "Maximum ${CrAssignmentStore.MAX_CRS_PER_SECTION} CRs allowed per section. Remove one first."
                         feedbackIsWarning = true
                     }
                 }
@@ -582,7 +579,7 @@ fun CrAssignScreen(
                 feedbackIsWarning = false
             },
             onLimitHit = {
-                feedbackMessage = "Maximum 4 CRs allowed per section. Remove one first."
+                feedbackMessage = "Maximum ${CrAssignmentStore.MAX_CRS_PER_SECTION} CRs allowed per section. Remove one first."
                 feedbackIsWarning = true
             }
         )
