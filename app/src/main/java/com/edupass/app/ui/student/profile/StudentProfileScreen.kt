@@ -49,13 +49,13 @@ import com.edupass.app.ui.theme.EduPassTheme
 import com.edupass.app.ui.theme.EduPassWhite
 
 data class StudentProfileData(
-    val name: String = "Aarav Sharma",
-    val initials: String = "AS",
-    val course: String = "B.Tech · Computer Science & Engineering",
-    val rollNumber: String = "22CSE1047",
-    val year: String = "3rd Year",
-    val section: String = "A",
-    val semester: String = "Semester 5"
+    val name: String = "",
+    val initials: String = "",
+    val course: String = "",
+    val rollNumber: String = "",
+    val year: String = "",
+    val section: String = "",
+    val semester: String = ""
 )
 
 @Composable

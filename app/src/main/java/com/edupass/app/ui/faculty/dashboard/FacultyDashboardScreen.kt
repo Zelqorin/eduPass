@@ -20,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,10 +33,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.edupass.app.data.remote.dto.FacultyDashboardDto
+import com.edupass.app.data.remote.dto.FacultyRequestSummaryDto
 import com.edupass.app.ui.faculty.FacultyBadge
 import com.edupass.app.ui.faculty.FacultyBottomNavBar
 import com.edupass.app.ui.faculty.FacultyColors
 import com.edupass.app.ui.faculty.FacultyDimens
+import com.edupass.app.ui.faculty.FacultyFormatters
 import com.edupass.app.ui.faculty.FacultyIconChip
 import com.edupass.app.ui.faculty.FacultyIcons
 import com.edupass.app.ui.faculty.FacultySectionHeading
@@ -56,32 +60,45 @@ private data class FacultyStat(
 @Composable
 fun FacultyDashboardScreen(
     modifier: Modifier = Modifier,
+    facultyName: String = "Faculty",
+    dashboard: FacultyDashboardDto? = null,
+    isLoading: Boolean = false,
+    errorMessage: String? = null,
+    onRetryClick: () -> Unit = {},
     onNotificationClick: () -> Unit = {},
     onPendingRequestsClick: () -> Unit = {},
+    onApprovedRequestsClick: () -> Unit = {},
     onOutsideClick: () -> Unit = {},
+    onExpiredClick: () -> Unit = {},
     onReportsClick: () -> Unit = {},
-    onAttentionClick: () -> Unit = {},
+    onAttentionClick: (String) -> Unit = {},
     onQueueClick: () -> Unit = {},
     onHomeTabClick: () -> Unit = {},
     onSectionsTabClick: () -> Unit = {},
     onLiveTabClick: () -> Unit = {},
     onProfileTabClick: () -> Unit = {}
 ) {
+    val pendingCount = dashboard?.pending_requests ?: 0
+    val approvedCount = dashboard?.approved_requests ?: 0
+    val outsideCount = dashboard?.currently_outside ?: 0
+    val expiredCount = dashboard?.expired_requests ?: 0
+    val rejectedCount = dashboard?.rejected_requests ?: 0
+
     val stats = listOf(
         FacultyStat(
-            "Pending requests", "12", "Pending", FacultyColors.Blue,
+            "Pending requests", pendingCount.toString(), "Pending", FacultyColors.Blue,
             FacultyColors.AmberSoft, FacultyColors.AmberSoft, FacultyColors.Amber, 0
         ),
         FacultyStat(
-            "Approved today", "18", "Approved", FacultyColors.Teal,
+            "Approved", approvedCount.toString(), "Approved", FacultyColors.Teal,
             FacultyColors.AquaSoft, FacultyColors.TealSoft, FacultyColors.Teal, 1
         ),
         FacultyStat(
-            "Currently outside", "7", "Outside", FacultyColors.Blue,
+            "Currently outside", outsideCount.toString(), "Outside", FacultyColors.Blue,
             FacultyColors.BluePale, FacultyColors.BluePale, FacultyColors.Blue, 2
         ),
         FacultyStat(
-            "Expired", "24", "Expired", FacultyColors.Blue,
+            "Expired", expiredCount.toString(), "Expired", FacultyColors.Blue,
             FacultyColors.NeutralSoft, FacultyColors.NeutralSoft, FacultyColors.Slate, 3
         )
     )
@@ -117,8 +134,39 @@ fun FacultyDashboardScreen(
             Spacer(modifier = Modifier.height(29.dp))
 
             WorkspaceHero(
+                facultyName = facultyName,
+                departmentName = dashboard?.department_name?.ifBlank { "Assigned Department" } ?: "Assigned Department",
+                pendingCount = pendingCount,
                 onQueueClick = onQueueClick
             )
+
+            if (errorMessage != null) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(FacultyColors.RedSoft, RoundedCornerShape(12.dp))
+                        .border(1.dp, FacultyColors.Red.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = errorMessage,
+                        color = FacultyColors.Red,
+                        fontSize = 13.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Retry",
+                        color = FacultyColors.Blue,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickable { onRetryClick() }
+                    )
+                }
+            }
 
             Spacer(modifier = Modifier.height(14.dp))
 
@@ -130,25 +178,40 @@ fun FacultyDashboardScreen(
 
             Spacer(modifier = Modifier.height(11.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                StatCard(stats[0], Modifier.weight(1f)) { onPendingRequestsClick() }
-                StatCard(stats[1], Modifier.weight(1f))
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                StatCard(stats[2], Modifier.weight(1f)) { onOutsideClick() }
-                StatCard(stats[3], Modifier.weight(1f))
+            if (isLoading && dashboard == null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(26.dp),
+                        strokeWidth = 2.5.dp,
+                        color = FacultyColors.Blue
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    StatCard(stats[0], Modifier.weight(1f)) { onPendingRequestsClick() }
+                    StatCard(stats[1], Modifier.weight(1f)) { onApprovedRequestsClick() }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    StatCard(stats[2], Modifier.weight(1f)) { onOutsideClick() }
+                    StatCard(stats[3], Modifier.weight(1f)) { onExpiredClick() }
+                }
             }
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // 1. Needs your attention (moved up)
+            // 1. Needs your attention
             FacultySectionHeading(
                 title = "Needs your attention",
                 icon = FacultyIcons.Alert(FacultyColors.Amber),
@@ -163,12 +226,21 @@ fun FacultyDashboardScreen(
             )
             Spacer(modifier = Modifier.height(10.dp))
 
-            AttentionCard(onItemClick = onAttentionClick)
+            AttentionCard(
+                requests = dashboard?.attention_requests.orEmpty(),
+                isLoading = isLoading && dashboard == null,
+                onItemClick = onAttentionClick
+            )
 
             Spacer(modifier = Modifier.height(13.dp))
 
-            // 2. Request status (moved down, new stacked-bar viz)
-            RequestStatusCard(onSnapshotClick = onReportsClick)
+            // 2. Request status (stacked-bar viz)
+            RequestStatusCard(
+                approvedCount = approvedCount,
+                pendingCount = pendingCount,
+                rejectedCount = rejectedCount,
+                onSnapshotClick = onReportsClick
+            )
 
             Spacer(modifier = Modifier.height(24.dp))
         }
@@ -177,6 +249,9 @@ fun FacultyDashboardScreen(
 
 @Composable
 private fun WorkspaceHero(
+    facultyName: String,
+    departmentName: String,
+    pendingCount: Int,
     onQueueClick: () -> Unit
 ) {
     Column(
@@ -204,7 +279,7 @@ private fun WorkspaceHero(
         Spacer(modifier = Modifier.height(12.dp))
 
         Text(
-            text = "Good morning, Dr. Meera",
+            text = "Good morning, $facultyName",
             color = Color.White,
             fontSize = 24.sp,
             lineHeight = 30.sp,
@@ -215,18 +290,18 @@ private fun WorkspaceHero(
         Spacer(modifier = Modifier.height(7.dp))
 
         Text(
-            text = "Computer Science & Engineering",
+            text = departmentName,
             color = Color.White.copy(alpha = 0.78f),
             fontSize = 14.sp,
             lineHeight = 19.sp
         )
 
-        Spacer(modifier = Modifier.height(3.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(22.dp)
+                .height(28.dp)
                 .background(Color.White.copy(alpha = 0.07f), CircleShape)
                 .border(1.dp, Color.White.copy(alpha = 0.32f), CircleShape)
                 .clickable { onQueueClick() }
@@ -240,7 +315,7 @@ private fun WorkspaceHero(
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = "12 requests require your decision",
+                text = "$pendingCount ${if (pendingCount == 1) "request requires" else "requests require"} your decision",
                 color = Color.White,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold
@@ -311,11 +386,16 @@ private data class StatusSlice(
 )
 
 @Composable
-private fun RequestStatusCard(onSnapshotClick: () -> Unit) {
+private fun RequestStatusCard(
+    approvedCount: Int,
+    pendingCount: Int,
+    rejectedCount: Int,
+    onSnapshotClick: () -> Unit
+) {
     val slices = listOf(
-        StatusSlice("Approved", 18, FacultyColors.Teal),
-        StatusSlice("Pending", 12, FacultyColors.Amber),
-        StatusSlice("Rejected", 0, FacultyColors.Slate)
+        StatusSlice("Approved", approvedCount, FacultyColors.Teal),
+        StatusSlice("Pending", pendingCount, FacultyColors.Amber),
+        StatusSlice("Rejected", rejectedCount, FacultyColors.Slate)
     )
     val total = slices.sumOf { it.value }.coerceAtLeast(1)
 
@@ -424,36 +504,58 @@ private fun LegendRow(label: String, value: String, color: Color) {
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun AttentionCard(onItemClick: () -> Unit) {
+private fun AttentionCard(
+    requests: List<FacultyRequestSummaryDto>,
+    isLoading: Boolean,
+    onItemClick: (String) -> Unit
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .background(FacultyColors.White, RoundedCornerShape(16.dp))
             .border(1.dp, FacultyColors.Border, RoundedCornerShape(16.dp))
-            .padding(horizontal = 16.dp, vertical = 11.dp)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
-        AttentionItem(
-            name = "Arjun Kumar",
-            type = "Internship",
-            date = "18 Jun",
-            time = "10:00–14:00",
-            onClick = onItemClick
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(FacultyColors.BorderSoft)
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-        AttentionItem(
-            name = "Kiran Nair",
-            type = "Workshop",
-            date = "18 Jun",
-            time = "11:00–13:00",
-            onClick = onItemClick
-        )
+        if (isLoading) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(22.dp),
+                    strokeWidth = 2.dp,
+                    color = FacultyColors.Blue
+                )
+            }
+        } else if (requests.isEmpty()) {
+            Text(
+                text = "No requests are currently awaiting your approval.",
+                color = FacultyColors.Slate,
+                fontSize = 13.5.sp
+            )
+        } else {
+            requests.forEachIndexed { index, item ->
+                AttentionItem(
+                    name = item.student_name,
+                    type = item.permission_type_name,
+                    date = FacultyFormatters.formatShortDate(item.start_at),
+                    time = FacultyFormatters.formatTimeRange24h(item.start_at, item.end_at),
+                    onClick = { onItemClick(item.id) }
+                )
+                if (index != requests.lastIndex) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(FacultyColors.BorderSoft)
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
+            }
+        }
     }
 }
 

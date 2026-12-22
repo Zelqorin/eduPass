@@ -1,14 +1,61 @@
 
+import base64
+import binascii
+import re
 from datetime import datetime, timezone
+from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.core.permissions import require_roles
 from app.core.supabase import admin_supabase
-from app.schemas.permissions import PermissionCreate
+from app.schemas.permissions import PermissionCreate, PermissionDocumentUpload
 
 router = APIRouter(prefix="/student", tags=["Student"])
 
+MAX_DOCUMENT_SIZE_BYTES = 10 * 1024 * 1024
+DOCUMENT_BUCKET = "permission-documents"
+
+
+@router.get("/permission-types")
+def list_student_permission_types(
+    user: dict = Depends(require_roles("student")),
+):
+    types_result = (
+        admin_supabase.table("permission_types")
+        .select("id, code, name, description, requires_document")
+        .eq("is_active", True)
+        .order("name")
+        .execute()
+    )
+    permission_types = types_result.data or []
+    if not permission_types:
+        return []
+
+    type_ids = [pt["id"] for pt in permission_types]
+    steps_result = (
+        admin_supabase.table("permission_workflow_steps")
+        .select("permission_type_id, step_order, approver_role")
+        .in_("permission_type_id", type_ids)
+        .order("step_order")
+        .execute()
+    )
+    steps_by_type: dict[str, list[dict]] = {}
+    for step in steps_result.data or []:
+        steps_by_type.setdefault(step["permission_type_id"], []).append(
+            {
+                "step_order": step["step_order"],
+                "approver_role": step["approver_role"],
+            }
+        )
+
+    return [
+        {
+            **pt,
+            "workflow_steps": steps_by_type.get(pt["id"], []),
+        }
+        for pt in permission_types
+    ]
 
 
 @router.post("/permissions")
@@ -46,14 +93,206 @@ def create_permission(
         raise HTTPException(400, "Permission submission failed")
 
 
-@router.get("/permissions")
-def my_permissions(
+def _ensure_document_bucket() -> None:
+    try:
+        buckets = admin_supabase.storage.list_buckets()
+        if any(getattr(b, "name", None) == DOCUMENT_BUCKET or getattr(b, "id", None) == DOCUMENT_BUCKET for b in buckets):
+            return
+        admin_supabase.storage.create_bucket(
+            DOCUMENT_BUCKET,
+            options={"public": False},
+        )
+    except Exception:
+        # Bucket may already exist or creation may be handled externally.
+        pass
+
+
+@router.post("/permissions/{request_id}/documents")
+def upload_permission_document(
+    request_id: UUID,
+    data: PermissionDocumentUpload,
     user: dict = Depends(require_roles("student")),
 ):
-    return (
+    request_result = (
         admin_supabase.table("permission_requests")
-        .select("*, permission_types(name)")
+        .select("id, student_id")
+        .eq("id", str(request_id))
+        .eq("student_id", user["id"])
+        .maybe_single()
+        .execute()
+    )
+    if not request_result.data:
+        raise HTTPException(404, "Permission request not found")
+
+    try:
+        file_bytes = base64.b64decode(data.content_base64, validate=True)
+    except (binascii.Error, ValueError):
+        raise HTTPException(400, "Invalid base64 file content")
+
+    if not file_bytes or len(file_bytes) > MAX_DOCUMENT_SIZE_BYTES:
+        raise HTTPException(400, "Document must be between 1 byte and 10 MB")
+
+    safe_name = re.sub(r"[^A-Za-z0-9._-]", "_", data.file_name.strip()) or "document"
+    storage_path = f"{user['id']}/{request_id}/{uuid4().hex}_{safe_name}"
+
+    try:
+        _ensure_document_bucket()
+        admin_supabase.storage.from_(DOCUMENT_BUCKET).upload(
+            path=storage_path,
+            file=file_bytes,
+            file_options={"content-type": data.content_type},
+        )
+    except Exception:
+        raise HTTPException(502, "Failed to upload document to storage")
+
+    doc_result = (
+        admin_supabase.table("permission_documents")
+        .insert(
+            {
+                "request_id": str(request_id),
+                "storage_path": storage_path,
+                "file_name": safe_name,
+            }
+        )
+        .execute()
+    )
+
+    if not doc_result.data:
+        raise HTTPException(500, "Failed to save document metadata")
+
+    return doc_result.data[0]
+
+
+@router.get("/permissions")
+def my_permissions(
+    status: str | None = Query(default=None),
+    search: str | None = Query(default=None),
+    limit: int | None = Query(default=None, ge=1, le=100),
+    user: dict = Depends(require_roles("student")),
+):
+    query = (
+        admin_supabase.table("permission_requests")
+        .select("*, permission_types(code, name), permission_documents(id, file_name, uploaded_at)")
         .eq("student_id", user["id"])
         .order("created_at", desc=True)
+    )
+
+    if status:
+        query = query.eq("status", status.strip().lower())
+
+    records = query.execute().data or []
+
+    if search and search.strip():
+        needle = search.strip().lower()
+        records = [
+            r
+            for r in records
+            if needle in (r.get("reason") or "").lower()
+            or needle in (r.get("destination") or "").lower()
+            or needle in (r.get("organization_name") or "").lower()
+            or needle in ((r.get("permission_types") or {}).get("name") or "").lower()
+            or needle in ((r.get("permission_types") or {}).get("code") or "").lower()
+        ]
+
+    if limit is not None:
+        records = records[:limit]
+
+    return records
+
+
+@router.get("/permissions/{request_id}")
+def get_permission_detail(
+    request_id: UUID,
+    user: dict = Depends(require_roles("student")),
+):
+    req_result = (
+        admin_supabase.table("permission_requests")
+        .select(
+            "*, permission_types(code, name, requires_document), "
+            "permission_documents(id, file_name, uploaded_at)"
+        )
+        .eq("id", str(request_id))
+        .eq("student_id", user["id"])
+        .maybe_single()
         .execute()
-    ).data
+    )
+    if not req_result.data:
+        raise HTTPException(404, "Permission request not found")
+
+    request_data = req_result.data
+
+    steps = (
+        admin_supabase.table("permission_workflow_steps")
+        .select("step_order, approver_role")
+        .eq("permission_type_id", request_data["permission_type_id"])
+        .order("step_order")
+        .execute()
+    ).data or []
+
+    approvals = (
+        admin_supabase.table("permission_approvals")
+        .select("step_order, decision, remarks, decided_at, approver:profiles(full_name, role)")
+        .eq("request_id", str(request_id))
+        .order("step_order")
+        .execute()
+    ).data or []
+
+    return {
+        **request_data,
+        "workflow_steps": steps,
+        "approvals": approvals,
+    }
+
+
+
+@router.get("/profile")
+def get_student_profile(
+    user: dict = Depends(require_roles("student")),
+):
+    result = (
+        admin_supabase.table("students")
+        .select(
+            """
+            roll_number,
+            semester,
+            section:sections(
+                id,
+                name,
+                department:departments(name, code),
+                academic_year:academic_years(name)
+            )
+            """
+        )
+        .eq("profile_id", user["id"])
+        .maybe_single()
+        .execute()
+    )
+
+    if not result.data:
+        raise HTTPException(
+            status_code=404,
+            detail="Student academic profile not found",
+        )
+
+    student = result.data
+
+    cr_result = (
+        admin_supabase.table("cr_assignments")
+        .select("id")
+        .eq("student_id", user["id"])
+        .limit(1)
+        .execute()
+    )
+
+    section = student["section"]
+
+    return {
+        "roll_number": student["roll_number"],
+        "semester": student["semester"],
+        "section": section["name"],
+        "section_id": section["id"],
+        "department": section["department"]["name"],
+        "department_code": section["department"]["code"],
+        "academic_year": section["academic_year"]["name"],
+        "is_cr": bool(cr_result.data),
+    }

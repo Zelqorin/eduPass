@@ -1,5 +1,7 @@
 package com.edupass.app.ui.student.permission
 
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -26,6 +28,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -34,7 +37,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -50,18 +53,22 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.edupass.app.R
+import com.edupass.app.data.remote.dto.PermissionTypeDto
+import com.edupass.app.ui.components.EduPassTopHeader
 import com.edupass.app.ui.theme.EduPassBlue
 import com.edupass.app.ui.theme.EduPassCardBorder
 import com.edupass.app.ui.theme.EduPassFieldBg
 import com.edupass.app.ui.theme.EduPassFieldBorder
 import com.edupass.app.ui.theme.EduPassNavy
+import com.edupass.app.ui.theme.EduPassRed
 import com.edupass.app.ui.theme.EduPassScreenBg
 import com.edupass.app.ui.theme.EduPassTextMuted
 import com.edupass.app.ui.theme.EduPassTextPrimary
 import com.edupass.app.ui.theme.EduPassTextSecondary
 import com.edupass.app.ui.theme.EduPassTheme
 import com.edupass.app.ui.theme.EduPassWhite
-import com.edupass.app.ui.components.EduPassTopHeader
+import java.time.LocalDate
+import java.time.LocalTime
 
 // ---------------------------------------------------------------------------
 // Sample Data Model
@@ -83,19 +90,17 @@ data class ApplicantIdentity(
 fun ApplyPermissionScreen(
     modifier: Modifier = Modifier,
     applicant: ApplicantIdentity = remember { ApplicantIdentity() },
+    draft: StudentPermissionDraft = StudentPermissionDraft(),
+    onDraftChange: (StudentPermissionDraft) -> Unit = {},
+    permissionTypes: List<PermissionTypeDto> = emptyList(),
+    isLoadingTypes: Boolean = false,
+    typesErrorMessage: String? = null,
+    onRetryLoadTypes: () -> Unit = {},
     onNotificationClick: () -> Unit = {},
     onBackClick: () -> Unit = {},
     onNextClick: () -> Unit = {}
 ) {
-    // Interactive Form State (Step 1)
-    var permissionType by rememberSaveable { mutableStateOf("Internship") }
-    var startDate by rememberSaveable { mutableStateOf("18 Jun 2025") }
-    var endDate by rememberSaveable { mutableStateOf("18 Jun 2025") }
-    var startTime by rememberSaveable { mutableStateOf("10:00 AM") }
-    var endTime by rememberSaveable { mutableStateOf("02:00 PM") }
-    var reason by rememberSaveable { mutableStateOf("") }
-    var organization by rememberSaveable { mutableStateOf("") }
-    var contactDetails by rememberSaveable { mutableStateOf("") }
+    var validationError by remember { mutableStateOf<String?>(null) }
 
     // Wrap everything in a Box to allow floating the Next button at the bottom
     Box(
@@ -158,23 +163,27 @@ fun ApplyPermissionScreen(
 
             // 6. Purpose and Schedule Form Card
             PermissionDetailsCard(
-                permissionType = permissionType,
-                onPermissionTypeChange = { permissionType = it },
-                startDate = startDate,
-                onStartDateChange = { startDate = it },
-                endDate = endDate,
-                onEndDateChange = { endDate = it },
-                startTime = startTime,
-                onStartTimeChange = { startTime = it },
-                endTime = endTime,
-                onEndTimeChange = { endTime = it },
-                reason = reason,
-                onReasonChange = { reason = it },
-                organization = organization,
-                onOrganizationChange = { organization = it },
-                contactDetails = contactDetails,
-                onContactDetailsChange = { contactDetails = it }
+                draft = draft,
+                permissionTypes = permissionTypes,
+                isLoadingTypes = isLoadingTypes,
+                typesErrorMessage = typesErrorMessage,
+                onRetryLoadTypes = onRetryLoadTypes,
+                onDraftChange = {
+                    validationError = null
+                    onDraftChange(it)
+                }
             )
+
+            if (validationError != null) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = validationError.orEmpty(),
+                    color = EduPassRed,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+            }
 
             Spacer(modifier = Modifier.height(24.dp))
         }
@@ -189,7 +198,15 @@ fun ApplyPermissionScreen(
                 .padding(horizontal = 20.dp, vertical = 16.dp)
         ) {
             Button(
-                onClick = { onNextClick() },
+                onClick = {
+                    val error = validatePermissionDraft(draft)
+                    if (error != null) {
+                        validationError = error
+                    } else {
+                        validationError = null
+                        onNextClick()
+                    }
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp),
@@ -424,31 +441,39 @@ private fun ApplicantIdentityCard(applicant: ApplicantIdentity) {
 
 @Composable
 private fun PermissionDetailsCard(
-    permissionType: String,
-    onPermissionTypeChange: (String) -> Unit,
-    startDate: String,
-    onStartDateChange: (String) -> Unit,
-    endDate: String,
-    onEndDateChange: (String) -> Unit,
-    startTime: String,
-    onStartTimeChange: (String) -> Unit,
-    endTime: String,
-    onEndTimeChange: (String) -> Unit,
-    reason: String,
-    onReasonChange: (String) -> Unit,
-    organization: String,
-    onOrganizationChange: (String) -> Unit,
-    contactDetails: String,
-    onContactDetailsChange: (String) -> Unit
+    draft: StudentPermissionDraft,
+    permissionTypes: List<PermissionTypeDto>,
+    isLoadingTypes: Boolean,
+    typesErrorMessage: String?,
+    onRetryLoadTypes: () -> Unit,
+    onDraftChange: (StudentPermissionDraft) -> Unit
 ) {
+    val context = LocalContext.current
     var dropdownExpanded by remember { mutableStateOf(false) }
-    val permissionTypes = listOf(
-        "Internship",
-        "On-Duty (OD)",
-        "Workshop / Seminar",
-        "Hackathon",
-        "Medical / Emergency"
-    )
+
+    val openDatePicker: (LocalDate, (LocalDate) -> Unit) -> Unit = { initial, onPicked ->
+        DatePickerDialog(
+            context,
+            { _, year, month, dayOfMonth ->
+                onPicked(LocalDate.of(year, month + 1, dayOfMonth))
+            },
+            initial.year,
+            initial.monthValue - 1,
+            initial.dayOfMonth
+        ).show()
+    }
+
+    val openTimePicker: (LocalTime, (LocalTime) -> Unit) -> Unit = { initial, onPicked ->
+        TimePickerDialog(
+            context,
+            { _, hourOfDay, minute ->
+                onPicked(LocalTime.of(hourOfDay, minute))
+            },
+            initial.hour,
+            initial.minute,
+            false
+        ).show()
+    }
 
     Card(
         shape = RoundedCornerShape(20.dp),
@@ -494,7 +519,7 @@ private fun PermissionDetailsCard(
                         .height(50.dp)
                         .background(EduPassFieldBg, RoundedCornerShape(12.dp))
                         .border(1.dp, EduPassFieldBorder, RoundedCornerShape(12.dp))
-                        .clickable { dropdownExpanded = true }
+                        .clickable(enabled = permissionTypes.isNotEmpty()) { dropdownExpanded = true }
                         .padding(horizontal = 16.dp),
                     contentAlignment = Alignment.CenterStart
                 ) {
@@ -503,13 +528,23 @@ private fun PermissionDetailsCard(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = permissionType,
-                                color = EduPassTextPrimary,
-                                fontSize = 14.5.sp
+                        Text(
+                            text = when {
+                                isLoadingTypes && permissionTypes.isEmpty() -> "Loading permission types..."
+                                draft.permissionTypeName.isNotBlank() -> draft.permissionTypeName
+                                permissionTypes.isEmpty() -> "Unavailable"
+                                else -> "Select permission type"
+                            },
+                            color = if (draft.permissionTypeName.isNotBlank()) EduPassTextPrimary else EduPassTextMuted,
+                            fontSize = 14.5.sp
+                        )
+                        if (isLoadingTypes) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = EduPassBlue
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
+                        } else {
                             Text(
                                 text = "v",
                                 color = EduPassTextSecondary,
@@ -527,13 +562,35 @@ private fun PermissionDetailsCard(
                 ) {
                     permissionTypes.forEach { type ->
                         DropdownMenuItem(
-                            text = { Text(text = type, color = EduPassNavy, fontSize = 14.sp) },
+                            text = { Text(text = type.name, color = EduPassNavy, fontSize = 14.sp) },
                             onClick = {
-                                onPermissionTypeChange(type)
+                                onDraftChange(draft.withPermissionType(type))
                                 dropdownExpanded = false
                             }
                         )
                     }
+                }
+            }
+
+            if (typesErrorMessage != null) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = typesErrorMessage,
+                        color = EduPassRed,
+                        fontSize = 12.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "Retry",
+                        color = EduPassBlue,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickable { onRetryLoadTypes() }
+                    )
                 }
             }
 
@@ -559,12 +616,17 @@ private fun PermissionDetailsCard(
                             .height(50.dp)
                             .background(EduPassFieldBg, RoundedCornerShape(12.dp))
                             .border(1.dp, EduPassFieldBorder, RoundedCornerShape(12.dp))
-                            .clickable { /* Hook for DatePickerDialog when hooked to ViewModel */ }
+                            .clickable {
+                                openDatePicker(draft.startDate) { picked ->
+                                    val adjustedEnd = if (draft.endDate.isBefore(picked)) picked else draft.endDate
+                                    onDraftChange(draft.copy(startDate = picked, endDate = adjustedEnd))
+                                }
+                            }
                             .padding(horizontal = 16.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
                         Text(
-                            text = startDate,
+                            text = PermissionDateTimeFormatter.formatDate(draft.startDate),
                             color = EduPassTextPrimary,
                             fontSize = 14.5.sp
                         )
@@ -586,12 +648,16 @@ private fun PermissionDetailsCard(
                             .height(50.dp)
                             .background(EduPassFieldBg, RoundedCornerShape(12.dp))
                             .border(1.dp, EduPassFieldBorder, RoundedCornerShape(12.dp))
-                            .clickable { /* Hook for DatePickerDialog when hooked to ViewModel */ }
+                            .clickable {
+                                openDatePicker(draft.endDate) { picked ->
+                                    onDraftChange(draft.copy(endDate = picked))
+                                }
+                            }
                             .padding(horizontal = 16.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
                         Text(
-                            text = endDate,
+                            text = PermissionDateTimeFormatter.formatDate(draft.endDate),
                             color = EduPassTextPrimary,
                             fontSize = 14.5.sp
                         )
@@ -621,12 +687,16 @@ private fun PermissionDetailsCard(
                             .height(50.dp)
                             .background(EduPassFieldBg, RoundedCornerShape(12.dp))
                             .border(1.dp, EduPassFieldBorder, RoundedCornerShape(12.dp))
-                            .clickable { /* Hook for TimePickerDialog */ }
+                            .clickable {
+                                openTimePicker(draft.startTime) { picked ->
+                                    onDraftChange(draft.copy(startTime = picked))
+                                }
+                            }
                             .padding(horizontal = 16.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
                         Text(
-                            text = startTime,
+                            text = PermissionDateTimeFormatter.formatTime12h(draft.startTime),
                             color = EduPassTextPrimary,
                             fontSize = 14.5.sp
                         )
@@ -648,12 +718,16 @@ private fun PermissionDetailsCard(
                             .height(50.dp)
                             .background(EduPassFieldBg, RoundedCornerShape(12.dp))
                             .border(1.dp, EduPassFieldBorder, RoundedCornerShape(12.dp))
-                            .clickable { /* Hook for TimePickerDialog */ }
+                            .clickable {
+                                openTimePicker(draft.endTime) { picked ->
+                                    onDraftChange(draft.copy(endTime = picked))
+                                }
+                            }
                             .padding(horizontal = 16.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
                         Text(
-                            text = endTime,
+                            text = PermissionDateTimeFormatter.formatTime12h(draft.endTime),
                             color = EduPassTextPrimary,
                             fontSize = 14.5.sp
                         )
@@ -680,7 +754,7 @@ private fun PermissionDetailsCard(
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 contentAlignment = Alignment.TopStart
             ) {
-                if (reason.isEmpty()) {
+                if (draft.reason.isEmpty()) {
                     Text(
                         text = "Briefly explain why you need this permission...",
                         color = EduPassTextMuted,
@@ -688,8 +762,8 @@ private fun PermissionDetailsCard(
                     )
                 }
                 BasicTextField(
-                    value = reason,
-                    onValueChange = onReasonChange,
+                    value = draft.reason,
+                    onValueChange = { onDraftChange(draft.copy(reason = it)) },
                     modifier = Modifier.fillMaxSize(),
                     textStyle = TextStyle(
                         color = EduPassTextPrimary,
@@ -719,7 +793,7 @@ private fun PermissionDetailsCard(
                     .padding(horizontal = 16.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
-                if (organization.isEmpty()) {
+                if (draft.organization.isEmpty()) {
                     Text(
                         text = "Company name or event venue",
                         color = EduPassTextMuted,
@@ -727,8 +801,8 @@ private fun PermissionDetailsCard(
                     )
                 }
                 BasicTextField(
-                    value = organization,
-                    onValueChange = onOrganizationChange,
+                    value = draft.organization,
+                    onValueChange = { onDraftChange(draft.copy(organization = it)) },
                     modifier = Modifier.fillMaxWidth(),
                     textStyle = TextStyle(color = EduPassTextPrimary, fontSize = 14.5.sp),
                     cursorBrush = SolidColor(EduPassBlue),
@@ -755,7 +829,7 @@ private fun PermissionDetailsCard(
                     .padding(horizontal = 16.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
-                if (contactDetails.isEmpty()) {
+                if (draft.contactDetails.isEmpty()) {
                     Text(
                         text = "Contact person and phone number",
                         color = EduPassTextMuted,
@@ -763,8 +837,8 @@ private fun PermissionDetailsCard(
                     )
                 }
                 BasicTextField(
-                    value = contactDetails,
-                    onValueChange = onContactDetailsChange,
+                    value = draft.contactDetails,
+                    onValueChange = { onDraftChange(draft.copy(contactDetails = it)) },
                     modifier = Modifier.fillMaxWidth(),
                     textStyle = TextStyle(color = EduPassTextPrimary, fontSize = 14.5.sp),
                     cursorBrush = SolidColor(EduPassBlue),

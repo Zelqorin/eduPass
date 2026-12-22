@@ -1,7 +1,9 @@
 
-from pydantic import BaseModel, Field
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
+
+from pydantic import BaseModel, Field
 
 
 class PermissionCreate(BaseModel):
@@ -12,3 +14,9 @@ class PermissionCreate(BaseModel):
     contact_number: str | None = None
     start_at: datetime
     end_at: datetime
+
+
+class PermissionDocumentUpload(BaseModel):
+    file_name: str = Field(min_length=1, max_length=255)
+    content_type: Literal["application/pdf", "image/jpeg", "image/png"]
+    content_base64: str = Field(min_length=1)

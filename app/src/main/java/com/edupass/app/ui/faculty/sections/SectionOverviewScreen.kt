@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.edupass.app.data.remote.dto.FacultySectionDto
 import com.edupass.app.ui.faculty.FacultyBottomNavBar
 import com.edupass.app.ui.faculty.FacultyColors
 import com.edupass.app.ui.faculty.FacultyDimens
@@ -45,30 +47,21 @@ import com.edupass.app.ui.shared.CrAssignResult
 import com.edupass.app.ui.shared.CrAssignmentStore
 import com.edupass.app.ui.theme.EduPassTheme
 
-private data class FacultySection(
-    val letter: String,
-    val students: Int,
-    val pending: Int
-)
-
 @Composable
 fun SectionOverviewScreen(
     modifier: Modifier = Modifier,
+    sections: List<FacultySectionDto> = emptyList(),
+    isLoading: Boolean = false,
+    errorMessage: String? = null,
+    onRetryClick: () -> Unit = {},
     onNotificationClick: () -> Unit = {},
-    onSectionClick: (String) -> Unit = {},
+    onSectionClick: (FacultySectionDto) -> Unit = {},
     onHomeTabClick: () -> Unit = {},
     onSectionsTabClick: () -> Unit = {},
     onLiveTabClick: () -> Unit = {},
     onProfileTabClick: () -> Unit = {}
 ) {
-    val sections = listOf(
-        FacultySection("A", 58, 2),
-        FacultySection("B", 62, 4),
-        FacultySection("C", 60, 1),
-        FacultySection("D", 59, 0),
-        FacultySection("E", 61, 3),
-        FacultySection("F", 57, 2)
-    )
+    val totalPending = sections.sumOf { it.pending_count }
 
     // Tab switcher: 0 = My sections (default), 1 = Assign CR
     var assignTab by remember { mutableIntStateOf(0) }
@@ -168,7 +161,7 @@ fun SectionOverviewScreen(
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
                         Text(
-                            text = "6 sections",
+                            text = "${sections.size} ${if (sections.size == 1) "section" else "sections"}",
                             color = FacultyColors.Navy,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
@@ -178,7 +171,7 @@ fun SectionOverviewScreen(
                 }
                 Spacer(modifier = Modifier.height(3.dp))
                 Text(
-                    text = "12 pending across 6 sections",
+                    text = "$totalPending pending across ${sections.size} ${if (sections.size == 1) "section" else "sections"}",
                     color = FacultyColors.Slate,
                     fontSize = 14.sp
                 )
@@ -202,13 +195,78 @@ fun SectionOverviewScreen(
 
             if (assignTab == 0) {
                 item(key = "sections_list") {
-                    sections.forEachIndexed { index, section ->
-                        SectionCard(
-                            section = section,
-                            onClick = { onSectionClick(section.letter) }
-                        )
-                        if (index != sections.lastIndex) {
-                            Spacer(modifier = Modifier.height(12.dp))
+                    when {
+                        isLoading && sections.isEmpty() -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 40.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(28.dp),
+                                    strokeWidth = 2.5.dp,
+                                    color = FacultyColors.Blue
+                                )
+                            }
+                        }
+                        errorMessage != null && sections.isEmpty() -> {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(FacultyColors.White, RoundedCornerShape(16.dp))
+                                    .border(1.dp, FacultyColors.Border, RoundedCornerShape(16.dp))
+                                    .padding(20.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = errorMessage,
+                                    color = FacultyColors.Slate,
+                                    fontSize = 14.sp
+                                )
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Text(
+                                    text = "Retry",
+                                    color = FacultyColors.Blue,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.clickable { onRetryClick() }
+                                )
+                            }
+                        }
+                        sections.isEmpty() -> {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(FacultyColors.White, RoundedCornerShape(16.dp))
+                                    .border(1.dp, FacultyColors.Border, RoundedCornerShape(16.dp))
+                                    .padding(20.dp)
+                            ) {
+                                Text(
+                                    text = "No sections assigned yet.",
+                                    color = FacultyColors.Navy,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "Contact your administrator to assign sections to your faculty profile.",
+                                    color = FacultyColors.Slate,
+                                    fontSize = 13.5.sp
+                                )
+                            }
+                        }
+                        else -> {
+                            sections.forEachIndexed { index, section ->
+                                SectionCard(
+                                    section = section,
+                                    totalPendingAcrossSections = totalPending.coerceAtLeast(1),
+                                    onClick = { onSectionClick(section) }
+                                )
+                                if (index != sections.lastIndex) {
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                }
+                            }
                         }
                     }
                 }
@@ -312,17 +370,17 @@ private fun SectionTabItem(
 
 @Composable
 private fun SectionCard(
-    section: FacultySection,
+    section: FacultySectionDto,
+    totalPendingAcrossSections: Int,
     onClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(95.dp)
             .background(FacultyColors.White, RoundedCornerShape(16.dp))
             .border(1.dp, FacultyColors.Border, RoundedCornerShape(16.dp))
             .clickable { onClick() }
-            .padding(horizontal = 17.dp),
+            .padding(horizontal = 17.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -332,9 +390,9 @@ private fun SectionCard(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = section.letter,
+                text = section.name.take(2),
                 color = FacultyColors.Navy,
-                fontSize = 23.sp,
+                fontSize = 21.sp,
                 fontWeight = FontWeight.Bold
             )
         }
@@ -342,12 +400,24 @@ private fun SectionCard(
         Spacer(modifier = Modifier.width(16.dp))
 
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "Section ${section.letter}",
-                color = FacultyColors.Navy,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "Section ${section.name}",
+                    color = FacultyColors.Navy,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                if (section.academic_year.isNotBlank()) {
+                    Text(
+                        text = section.academic_year,
+                        color = FacultyColors.Slate,
+                        fontSize = 12.sp
+                    )
+                }
+            }
             Spacer(modifier = Modifier.height(2.dp))
 
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -358,14 +428,14 @@ private fun SectionCard(
                 )
                 Spacer(modifier = Modifier.width(7.dp))
                 Text(
-                    text = "${section.students} students",
+                    text = "${section.student_count} students · ${section.approved_count} approved",
                     color = FacultyColors.Slate,
                     fontSize = 13.sp
                 )
             }
             Spacer(modifier = Modifier.height(2.dp))
 
-            if (section.pending > 0) {
+            if (section.pending_count > 0) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Image(
                         imageVector = FacultyIcons.Clock(FacultyColors.Amber),
@@ -374,7 +444,7 @@ private fun SectionCard(
                     )
                     Spacer(modifier = Modifier.width(7.dp))
                     Text(
-                        text = "${section.pending} Pending",
+                        text = "${section.pending_count} Pending",
                         color = FacultyColors.Amber,
                         fontSize = 13.sp
                     )
@@ -395,7 +465,7 @@ private fun SectionCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(3.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Image(
@@ -410,10 +480,12 @@ private fun SectionCard(
                         .height(5.dp)
                         .background(FacultyColors.BlueSoft, RoundedCornerShape(50))
                 ) {
-                    if (section.pending > 0) {
+                    if (section.pending_count > 0) {
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth(section.pending / 12f)
+                                .fillMaxWidth(
+                                    (section.pending_count.toFloat() / totalPendingAcrossSections).coerceIn(0.1f, 1f)
+                                )
                                 .height(5.dp)
                                 .background(FacultyColors.Blue, RoundedCornerShape(50))
                         )
@@ -421,8 +493,8 @@ private fun SectionCard(
                 }
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
-                    text = if (section.pending > 0) "${section.pending} of 12 pending" else "Queue clear",
-                    color = if (section.pending > 0) FacultyColors.Slate else FacultyColors.Teal,
+                    text = if (section.pending_count > 0) "${section.pending_count} awaiting decision" else "Queue clear",
+                    color = if (section.pending_count > 0) FacultyColors.Slate else FacultyColors.Teal,
                     fontSize = 12.sp
                 )
             }

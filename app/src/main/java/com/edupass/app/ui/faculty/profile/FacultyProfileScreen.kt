@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import com.edupass.app.ui.faculty.FacultyBottomNavBar
 import com.edupass.app.ui.faculty.FacultyColors
 import com.edupass.app.ui.faculty.FacultyDimens
+import com.edupass.app.ui.faculty.FacultyFormatters
 import com.edupass.app.ui.faculty.FacultyHeaderTrailing
 import com.edupass.app.ui.faculty.FacultyIconChip
 import com.edupass.app.ui.faculty.FacultyIcons
@@ -43,6 +44,10 @@ import com.edupass.app.ui.theme.EduPassTheme
 @Composable
 fun FacultyProfileScreen(
     modifier: Modifier = Modifier,
+    facultyName: String = "Faculty",
+    employeeId: String = "Unavailable",
+    department: String = "Unavailable",
+    sectionsSummary: String = "None assigned",
     onSignOutClick: () -> Unit = {},
     onHomeTabClick: () -> Unit = {},
     onSectionsTabClick: () -> Unit = {},
@@ -116,7 +121,7 @@ fun FacultyProfileScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "MR",
+                        text = FacultyFormatters.initials(facultyName),
                         color = Color.White,
                         fontSize = 19.sp,
                         fontWeight = FontWeight.Normal
@@ -125,14 +130,14 @@ fun FacultyProfileScreen(
                 Spacer(modifier = Modifier.width(16.dp))
                 Column {
                     Text(
-                        text = "Dr. Meera Rao",
+                        text = facultyName,
                         color = FacultyColors.Navy,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Faculty · Computer Science & Engineering",
+                        text = "Faculty · $department",
                         color = FacultyColors.Slate,
                         fontSize = 14.sp,
                         lineHeight = 19.sp
@@ -161,19 +166,19 @@ fun FacultyProfileScreen(
                 WorkProfileRow(
                     icon = FacultyIcons.IdCard(FacultyColors.Blue),
                     label = "Employee ID",
-                    value = "FAC-CSE-014"
+                    value = employeeId
                 )
                 ProfileDivider()
                 WorkProfileRow(
                     icon = FacultyIcons.Building(FacultyColors.Blue),
                     label = "Department",
-                    value = "Computer Science & Engineering"
+                    value = department
                 )
                 ProfileDivider()
                 WorkProfileRow(
                     icon = FacultyIcons.Layers(FacultyColors.Blue),
                     label = "Sections",
-                    value = "A–F"
+                    value = sectionsSummary
                 )
             }
 

@@ -29,6 +29,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -73,14 +74,24 @@ import com.edupass.app.ui.components.EduPassBottomNavBar
 // ---------------------------------------------------------------------------
 
 enum class RequestFilterStatus(
+    val apiValue: String,
     val label: String,
     val badgeBg: Color,
     val badgeText: Color
 ) {
-    PENDING("Pending", Color(0xFFFEF3C7), Color(0xFFB45309)),
-    APPROVED("Approved", Color(0xFFDCFCE7), Color(0xFF0F766E)),
-    REJECTED("Rejected", Color(0xFFFEE2E2), Color(0xFFDC2626)),
-    EXPIRED("Expired", Color(0xFFF1F5F9), Color(0xFF64748B))
+    PENDING("pending", "Pending", Color(0xFFFEF3C7), Color(0xFFB45309)),
+    APPROVED("approved", "Approved", Color(0xFFDCFCE7), Color(0xFF0F766E)),
+    REJECTED("rejected", "Rejected", Color(0xFFFEE2E2), Color(0xFFDC2626)),
+    EXPIRED("expired", "Expired", Color(0xFFF1F5F9), Color(0xFF64748B));
+
+    companion object {
+        fun fromApi(status: String?): RequestFilterStatus = when (status?.lowercase()) {
+            "approved", "completed" -> APPROVED
+            "rejected", "cancelled" -> REJECTED
+            "expired" -> EXPIRED
+            else -> PENDING
+        }
+    }
 }
 
 data class PermissionRequestItem(
@@ -89,7 +100,8 @@ data class PermissionRequestItem(
     val title: String,
     val destination: String,
     val dateTime: String,
-    val status: RequestFilterStatus
+    val status: RequestFilterStatus,
+    val stageSubtitle: String? = null
 )
 
 // ---------------------------------------------------------------------------
@@ -99,46 +111,21 @@ data class PermissionRequestItem(
 @Composable
 fun MyRequestsScreen(
     modifier: Modifier = Modifier,
+    requests: List<PermissionRequestItem> = emptyList(),
+    isLoading: Boolean = false,
+    errorMessage: String? = null,
+    searchQuery: String = "",
+    onSearchQueryChange: (String) -> Unit = {},
+    selectedFilter: RequestFilterStatus? = null,
+    onSelectedFilterChange: (RequestFilterStatus?) -> Unit = {},
+    onRetryClick: () -> Unit = {},
     onNotificationClick: () -> Unit = {},
     onRequestClick: (PermissionRequestItem) -> Unit = {},
     onBottomNavTabSelected: (Int) -> Unit = {}
 ) {
-    var searchQuery by rememberSaveable { mutableStateOf("") }
-    var selectedFilter by rememberSaveable { mutableStateOf<RequestFilterStatus?>(null) }
-    var selectedNavTab by remember { mutableIntStateOf(1) } // 1 = Requests selected
-
-    val sampleRequests = remember {
-        listOf(
-            PermissionRequestItem(
-                id = "1",
-                category = "INTERNSHIP",
-                title = "Internship at Nexora Labs",
-                destination = "Nexora Labs",
-                dateTime = "18 Jun 2025 · 10:00–14:00",
-                status = RequestFilterStatus.PENDING
-            ),
-            PermissionRequestItem(
-                id = "2",
-                category = "WORKSHOP",
-                title = "Cloud Foundations Workshop",
-                destination = "TechHub Auditorium",
-                dateTime = "12 Jun 2025 · 09:00–16:00",
-                status = RequestFilterStatus.APPROVED
-            ),
-            PermissionRequestItem(
-                id = "3",
-                category = "COMPANY VISIT",
-                title = "Company visit · Orion Systems",
-                destination = "Orion Systems",
-                dateTime = "24 Jun 2025 · 14:00–17:00",
-                status = RequestFilterStatus.REJECTED
-            )
-        )
-    }
-
-    // Dynamic filtering based on search query and selected status filter
-    val filteredRequests = remember(searchQuery, selectedFilter) {
-        sampleRequests.filter { item ->
+    // Also apply local filtering for instant responsiveness while backend query runs
+    val filteredRequests = remember(requests, searchQuery, selectedFilter) {
+        requests.filter { item ->
             val matchesSearch = searchQuery.isBlank() ||
                 item.title.contains(searchQuery, ignoreCase = true) ||
                 item.category.contains(searchQuery, ignoreCase = true) ||
@@ -204,7 +191,7 @@ fun MyRequestsScreen(
             // 3. Search Field
             SearchInputField(
                 query = searchQuery,
-                onQueryChange = { searchQuery = it }
+                onQueryChange = onSearchQueryChange
             )
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -223,7 +210,7 @@ fun MyRequestsScreen(
                         isSelected = isSelected,
                         onClick = {
                             // Toggle filter: clicking active filter returns to "all"
-                            selectedFilter = if (isSelected) null else filter
+                            onSelectedFilterChange(if (isSelected) null else filter)
                         }
                     )
                 }
@@ -232,26 +219,77 @@ fun MyRequestsScreen(
             Spacer(modifier = Modifier.height(20.dp))
 
             // 5. Request Cards List
-            if (filteredRequests.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 40.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "No requests found matching your filter.",
-                        color = EduPassTextSecondary,
-                        fontSize = 14.sp
-                    )
-                }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    filteredRequests.forEach { request ->
-                        RequestCard(
-                            request = request,
-                            onClick = { onRequestClick(request) }
+            when {
+                isLoading && filteredRequests.isEmpty() -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 48.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(28.dp),
+                            strokeWidth = 2.5.dp,
+                            color = EduPassBlue
                         )
+                    }
+                }
+                errorMessage != null && filteredRequests.isEmpty() -> {
+                    Card(
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = EduPassWhite),
+                        border = BorderStroke(1.dp, EduPassCardBorder),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = errorMessage,
+                                color = EduPassTextSecondary,
+                                fontSize = 14.sp
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = "Retry",
+                                color = EduPassBlue,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.clickable { onRetryClick() }
+                            )
+                        }
+                    }
+                }
+                filteredRequests.isEmpty() -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 40.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (searchQuery.isNotBlank() || selectedFilter != null) {
+                                "No requests found matching your filter."
+                            } else {
+                                "You haven't submitted any permission requests yet."
+                            },
+                            color = EduPassTextSecondary,
+                            fontSize = 14.sp
+                        )
+                    }
+                }
+                else -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        filteredRequests.forEach { request ->
+                            RequestCard(
+                                request = request,
+                                onClick = { onRequestClick(request) }
+                            )
+                        }
                     }
                 }
             }
