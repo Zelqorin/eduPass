@@ -44,8 +44,8 @@ data class CrPermissionRecord(
 
 /**
  * Single shared in-memory source of truth for CR (Class Representative) section
- * assignments (2–4 CRs target, hard max 4 per section) and view-only section
- * permission records.
+ * assignments (up to 2 CRs per section, matching the SQL `enforce_max_two_crs` trigger)
+ * and view-only section permission records.
  *
  * No persistence layer (Room/DataStore/SharedPreferences) exists in the app, so
  * assignments live in memory for the current process and reset on app restart.
@@ -56,8 +56,8 @@ object CrAssignmentStore {
     const val DEFAULT_SECTION = "B"
     const val DEFAULT_DEPARTMENT = "CSE"
     const val DEFAULT_DEMO_STUDENT_ROLL = "22CSE1047"
-    const val MIN_TARGET_CRS_PER_SECTION = 2
-    const val MAX_CRS_PER_SECTION = 4
+    const val MIN_TARGET_CRS_PER_SECTION = 1
+    const val MAX_CRS_PER_SECTION = 2
 
     // section letter -> deduplicated set of assigned CR roll numbers (reactive Compose state map)
     private val _crAssignments = mutableStateMapOf<String, Set<String>>()
@@ -78,7 +78,7 @@ object CrAssignmentStore {
         seedStudents()
         seedPermissions()
         // Pre-seed Section B with Arjun Kumar (22CSE1047) so demo flows work out of the box
-        // while keeping room to test stepping 1 -> 2 -> 3 -> 4 CRs in Faculty.
+        // while keeping one slot open to test assigning a second CR (max 2 per section).
         _crAssignments[DEFAULT_SECTION] = linkedSetOf(DEFAULT_DEMO_STUDENT_ROLL)
     }
 
@@ -331,7 +331,7 @@ object CrAssignmentStore {
     }
 
     /**
-     * Assigns a student as CR of a section (up to [MAX_CRS_PER_SECTION] = 4).
+     * Assigns a student as CR of a section (up to [MAX_CRS_PER_SECTION] = 2).
      * Deduplicates safely and never throws on duplicate or max-limit attempts.
      * Also removes the student from any other section first so each student CRs one section.
      */

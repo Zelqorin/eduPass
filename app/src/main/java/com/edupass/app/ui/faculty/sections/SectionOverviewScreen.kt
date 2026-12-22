@@ -292,7 +292,7 @@ fun SectionOverviewScreen(
                                 crFeedbackIsWarning = false
                             }
                             CrAssignResult.LIMIT_REACHED -> {
-                                crFeedbackMessage = "Maximum 4 CRs allowed per section. Remove one first."
+                                crFeedbackMessage = "Maximum ${CrAssignmentStore.MAX_CRS_PER_SECTION} CRs allowed per section. Remove one first."
                                 crFeedbackIsWarning = true
                             }
                         }
@@ -303,7 +303,7 @@ fun SectionOverviewScreen(
                         crFeedbackIsWarning = false
                     },
                     onLimitHit = {
-                        crFeedbackMessage = "Maximum 4 CRs allowed per section. Remove one first."
+                        crFeedbackMessage = "Maximum ${CrAssignmentStore.MAX_CRS_PER_SECTION} CRs allowed per section. Remove one first."
                         crFeedbackIsWarning = true
                     }
                 )
