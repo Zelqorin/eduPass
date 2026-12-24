@@ -52,7 +52,9 @@ import com.edupass.app.ui.theme.EduPassScreenBg
 import com.edupass.app.ui.theme.EduPassTextSecondary
 import com.edupass.app.ui.theme.EduPassTheme
 import com.edupass.app.ui.theme.EduPassWhite
+import com.edupass.app.data.remote.dto.ActivePassDto
 import com.edupass.app.ui.components.EduPassTopHeader
+import com.edupass.app.ui.student.permission.PermissionDateTimeFormatter
 import com.edupass.app.ui.components.EduPassBottomNavBar
 // ---------------------------------------------------------------------------
 // Data Models
@@ -71,20 +73,12 @@ data class DigitalPassData(
     val validTime: String = ""
 )
 
-data class PassTimelineStage(
-    val title: String,
-    val subtitle: String
-)
-
-// ---------------------------------------------------------------------------
-// Main Screen Composable
-// ---------------------------------------------------------------------------
-
 @Composable
 fun DigitalPermissionPassScreen(
     modifier: Modifier = Modifier,
-    passData: DigitalPassData? = null,
-    timelineStages: List<PassTimelineStage> = emptyList(),
+    passes: List<ActivePassDto> = emptyList(),
+    selectedPassRequestId: String? = null,
+    onPassSelected: (String) -> Unit = {},
     isLoading: Boolean = false,
     errorMessage: String? = null,
     onRetryClick: () -> Unit = {},
@@ -93,9 +87,16 @@ fun DigitalPermissionPassScreen(
     onViewDigitalPassClick: (String) -> Unit = {},
     onBottomNavTabSelected: (Int) -> Unit = {}
 ) {
+    val selectedPass = passes.firstOrNull { it.request_id == selectedPassRequestId } ?: passes.firstOrNull()
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = EduPassScreenBg,
+        topBar = {
+            EduPassTopHeader(
+                title = "Active Passes",
+                onNotificationClick = onNotificationClick
+            )
+        },
         bottomBar = {
             EduPassBottomNavBar(
                 selectedTabIndex = 2,
@@ -115,17 +116,10 @@ fun DigitalPermissionPassScreen(
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.Start
         ) {
-            // 1. Header: Brand Logo + Notification Bell
-            EduPassTopHeader(
-                showBackButton = true,
-                onBackClick = onBackClick,
-                onNotificationClick = onNotificationClick
-            )
-
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             when {
-                isLoading && passData == null -> {
+                isLoading && passes.isEmpty() -> {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -139,7 +133,7 @@ fun DigitalPermissionPassScreen(
                         )
                     }
                 }
-                errorMessage != null && passData == null -> {
+                errorMessage != null && passes.isEmpty() -> {
                     Card(
                         shape = RoundedCornerShape(20.dp),
                         colors = CardDefaults.cardColors(containerColor = EduPassWhite),
@@ -169,7 +163,7 @@ fun DigitalPermissionPassScreen(
                         }
                     }
                 }
-                passData == null -> {
+                passes.isEmpty() -> {
                     Card(
                         shape = RoundedCornerShape(20.dp),
                         colors = CardDefaults.cardColors(containerColor = EduPassWhite),
@@ -199,76 +193,320 @@ fun DigitalPermissionPassScreen(
                     }
                 }
                 else -> {
-                    // 2. Permission Summary Blue Banner
-                    PermissionSummaryBanner(passData = passData)
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // 3. Digital Authorization Card (Two-column detail grid)
-                    DigitalAuthorizationCard(passData = passData)
-
-                    Spacer(modifier = Modifier.height(24.dp))
-
-                    // 4. Approval Timeline Section Header
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Approval timeline",
-                            color = EduPassNavy,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "Complete",
-                            color = EduPassBlue,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
+                    Text(
+                        text = "Active Passes",
+                        color = EduPassNavy,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    // 5. Approval Timeline Card
-                    ApprovalTimelineCard(stages = timelineStages)
-
-                    Spacer(modifier = Modifier.height(24.dp))
-
-                    // 6. Primary Action: "View digital pass" Button
-                    Button(
-                        onClick = { onViewDigitalPassClick(passData.requestId) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = EduPassBlue,
-                            contentColor = EduPassWhite
-                        ),
-                        elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.Start
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Image(
-                                imageVector = PassIcons.DigitalPassBadge,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "View digital pass",
-                                color = EduPassWhite,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                        passes.forEachIndexed { index, pass ->
+                            val isSelected = pass.request_id == selectedPassRequestId
+                            val status = when {
+                                pass.exit_scanned_at == null -> "Active"
+                                pass.entry_scanned_at == null -> "Ongoing"
+                                else -> "Completed"
+                            }
+                            Card(
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = EduPassWhite),
+                                border = BorderStroke(
+                                    if (isSelected) 2.dp else 1.dp,
+                                    if (isSelected) EduPassBlue else EduPassCardBorder
+                                ),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onPassSelected(pass.request_id) }
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(16.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = "PERMISSION PASS",
+                                            color = EduPassTextSecondary,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            letterSpacing = 0.8.sp
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(50))
+                                                .background(EduPassBlue.copy(alpha = 0.12f))
+                                                .border(
+                                                    1.dp,
+                                                    EduPassBlue.copy(alpha = 0.35f),
+                                                    RoundedCornerShape(50)
+                                                )
+                                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = status,
+                                                color = EduPassBlue,
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
+                                    }
+
+                                    Spacer(modifier = Modifier.height(8.dp))
+
+                                    Text(
+                                        text = pass.permission_type,
+                                        color = EduPassNavy,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+
+                                    Spacer(modifier = Modifier.height(4.dp))
+
+                                    Text(
+                                        text = pass.reason?.takeIf { it.isNotBlank() } ?: "No reason provided",
+                                        color = EduPassTextSecondary,
+                                        fontSize = 14.sp,
+                                        lineHeight = 20.sp
+                                    )
+
+                                    Spacer(modifier = Modifier.height(10.dp))
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Destination",
+                                            color = EduPassTextSecondary,
+                                            fontSize = 12.5.sp
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = pass.organization_name?.takeIf { it.isNotBlank() }
+                                                ?: pass.destination ?: "Not specified",
+                                            color = EduPassNavy,
+                                            fontSize = 14.5.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+
+                                    Spacer(modifier = Modifier.height(6.dp))
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Validity",
+                                            color = EduPassTextSecondary,
+                                            fontSize = 12.5.sp
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = "${PermissionDateTimeFormatter.formatIsoDate(pass.valid_from)} · ${PermissionDateTimeFormatter.formatIsoTimeRange12h(pass.valid_from, pass.valid_until)}",
+                                            color = EduPassNavy,
+                                            fontSize = 14.5.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+
+                                    Spacer(modifier = Modifier.height(6.dp))
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Pass code",
+                                            color = EduPassTextSecondary,
+                                            fontSize = 12.5.sp
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = pass.pass_code,
+                                            color = EduPassNavy,
+                                            fontSize = 14.5.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (index < passes.size - 1) {
+                                Spacer(modifier = Modifier.height(12.dp))
+                            }
                         }
                     }
 
                     Spacer(modifier = Modifier.height(20.dp))
+
+                    if (selectedPass != null) {
+                        Card(
+                            shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(containerColor = EduPassWhite),
+                            border = BorderStroke(1.dp, EduPassCardBorder),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(20.dp)
+                            ) {
+                                Text(
+                                    text = "Selected pass details",
+                                    color = EduPassTextSecondary,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    letterSpacing = 0.8.sp
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+
+                                val status = when {
+                                    selectedPass.exit_scanned_at == null -> "Active"
+                                    selectedPass.entry_scanned_at == null -> "Ongoing"
+                                    else -> "Completed"
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(EduPassBlue.copy(alpha = 0.12f))
+                                        .border(
+                                            1.dp,
+                                            EduPassBlue.copy(alpha = 0.35f),
+                                            RoundedCornerShape(50)
+                                        )
+                                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = status,
+                                        color = EduPassBlue,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(12.dp))
+
+                                Text(
+                                    text = "Reason",
+                                    color = EduPassTextSecondary,
+                                    fontSize = 12.5.sp
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = selectedPass.reason?.takeIf { it.isNotBlank() } ?: "No reason provided",
+                                    color = EduPassNavy,
+                                    fontSize = 14.5.sp,
+                                    lineHeight = 20.sp
+                                )
+
+                                Spacer(modifier = Modifier.height(12.dp))
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Destination / Organization",
+                                        color = EduPassTextSecondary,
+                                        fontSize = 12.5.sp
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = selectedPass.organization_name?.takeIf { it.isNotBlank() }
+                                            ?: selectedPass.destination ?: "Not specified",
+                                        color = EduPassNavy,
+                                        fontSize = 14.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        lineHeight = 20.sp
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(12.dp))
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Pass code",
+                                        color = EduPassTextSecondary,
+                                        fontSize = 12.5.sp
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = selectedPass.pass_code,
+                                        color = EduPassNavy,
+                                        fontSize = 14.5.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(12.dp))
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Valid until",
+                                        color = EduPassTextSecondary,
+                                        fontSize = 12.5.sp
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = PermissionDateTimeFormatter.formatIsoDate(selectedPass.valid_until),
+                                        color = EduPassNavy,
+                                        fontSize = 14.5.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(16.dp))
+
+                                Button(
+                                    onClick = { onViewDigitalPassClick(selectedPass.request_id) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(50.dp),
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = EduPassBlue,
+                                        contentColor = EduPassWhite
+                                    ),
+                                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center
+                                    ) {
+                                        Image(
+                                            imageVector = PassIcons.DigitalPassBadge,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = "View digital pass",
+                                            color = EduPassWhite,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -468,98 +706,6 @@ private fun FieldLabelWithIcon(icon: ImageVector, label: String) {
             fontSize = 12.sp,
             fontWeight = FontWeight.Normal
         )
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Approval Timeline Card (Vertical Milestones with Checks)
-// ---------------------------------------------------------------------------
-
-@Composable
-private fun ApprovalTimelineCard(stages: List<PassTimelineStage>) {
-    Card(
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = EduPassWhite),
-        border = BorderStroke(1.dp, EduPassCardBorder),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(20.dp)
-        ) {
-            stages.forEachIndexed { index, stage ->
-                TimelineStageItem(
-                    stage = stage,
-                    isLast = index == stages.lastIndex
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun TimelineStageItem(
-    stage: PassTimelineStage,
-    isLast: Boolean
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.Top
-    ) {
-        // Left Column: Circle checkmark and connecting vertical bar
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.width(32.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFFDCFCE7)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "✓",
-                    color = Color(0xFF15803D),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-
-            if (!isLast) {
-                Box(
-                    modifier = Modifier
-                        .width(1.5.dp)
-                        .height(28.dp)
-                        .background(Color(0xFFE2E8F0))
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.width(14.dp))
-
-        // Right Column: Title and Status Subtitle
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = if (isLast) 0.dp else 16.dp)
-        ) {
-            Text(
-                text = stage.title,
-                color = EduPassNavy,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = stage.subtitle,
-                color = EduPassTextSecondary,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Normal
-            )
-        }
     }
 }
 

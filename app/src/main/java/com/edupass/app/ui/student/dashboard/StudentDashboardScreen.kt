@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -144,6 +143,9 @@ fun StudentDashboardScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = EduPassScreenBg,
+        topBar = {
+            EduPassTopHeader(onNotificationClick = onNotificationClick)
+        },
         bottomBar = {
             EduPassBottomNavBar(
                 selectedTabIndex = selectedTab,
@@ -163,15 +165,9 @@ fun StudentDashboardScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .statusBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 12.dp)
+                .padding(horizontal = 20.dp, vertical = 16.dp)
         ) {
-            // 1. Top Bar: App Identity & Notifications
-            EduPassTopHeader(onNotificationClick = onNotificationClick)
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            // 2. Greeting Section
+            // 1. Greeting Section
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -328,12 +324,7 @@ fun StudentDashboardScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Informational notice
-            InfoNoteBanner(text = "Your approved pass will appear here when issued.")
-
-            Spacer(modifier = Modifier.height(26.dp))
+            Spacer(modifier = Modifier.height(24.dp))
 
             // 5. College Events Section
             SectionHeader(
@@ -527,6 +518,7 @@ private fun PermissionActionGrid(
                 label = "Apply\nPermission",
                 containerColor = EduPassBlue,
                 contentColor = EduPassWhite,
+                borderColor = EduPassNavy.copy(alpha = 0.22f),
                 onClick = onApplyPermissionClick
             )
             PermissionActionTile(
@@ -535,6 +527,7 @@ private fun PermissionActionGrid(
                 label = "My Active Pass",
                 containerColor = Color(0xFFE8F5E9),
                 contentColor = Color(0xFF2E7D32),
+                borderColor = Color(0xFF2E7D32).copy(alpha = 0.35f),
                 onClick = onMyActivePassClick
             )
         }
@@ -548,6 +541,7 @@ private fun PermissionActionGrid(
                 label = "Permission\nHistory",
                 containerColor = Color(0xFFF3E8FF),
                 contentColor = Color(0xFF7B1FA2),
+                borderColor = Color(0xFF7B1FA2).copy(alpha = 0.30f),
                 onClick = onPermissionHistoryClick
             )
             Spacer(modifier = Modifier.weight(1f)) // keeps 2-col alignment
@@ -562,11 +556,13 @@ private fun PermissionActionTile(
     label: String,
     containerColor: Color,
     contentColor: Color,
+    borderColor: Color,
     onClick: () -> Unit
 ) {
     Card(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = containerColor),
+        border = BorderStroke(1.2.dp, borderColor),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = modifier
             .height(108.dp)
@@ -677,40 +673,6 @@ private fun RecentRequestItemView(
                     fontWeight = FontWeight.SemiBold
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun InfoNoteBanner(text: String) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(EduPassInfoBg, RoundedCornerShape(14.dp))
-            .border(1.dp, EduPassInfoBorder, RoundedCornerShape(14.dp))
-            .padding(horizontal = 14.dp, vertical = 12.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(18.dp)
-                    .border(1.2.dp, EduPassBlue, CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "i",
-                    color = EduPassBlue,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-            Spacer(modifier = Modifier.width(10.dp))
-            Text(
-                text = text,
-                color = EduPassTextSecondary,
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.Normal
-            )
         }
     }
 }

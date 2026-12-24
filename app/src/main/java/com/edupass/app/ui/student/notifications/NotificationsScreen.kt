@@ -17,13 +17,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,21 +34,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.edupass.app.R
+import com.edupass.app.ui.theme.EduPassBlue
 import com.edupass.app.ui.theme.EduPassCardBorder
 import com.edupass.app.ui.theme.EduPassNavy
 import com.edupass.app.ui.theme.EduPassScreenBg
+import com.edupass.app.ui.theme.EduPassTextMuted
 import com.edupass.app.ui.theme.EduPassTextSecondary
 import com.edupass.app.ui.theme.EduPassTheme
 import com.edupass.app.ui.theme.EduPassWhite
@@ -129,89 +132,110 @@ fun NotificationsScreen(
     val earlierNotifications = remember(notifications) { notifications.filter { !it.isToday } }
     val allRead = remember(notifications) { notifications.all { it.isRead } }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(EduPassScreenBg)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-        horizontalAlignment = Alignment.Start
-    ) {
-        // 1. Header: Brand Logo + Notification Bell
-        EduPassTopHeader(
-            showBackButton = true,
-            onBackClick = onBackClick,
-            onNotificationClick = onNotificationHeaderClick)
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        // 2. Blue Notifications Banner Card
-        NotificationsBannerCard(
-            allRead = allRead,
-            onMarkAllAsRead = {
-                notifications = notifications.map { it.copy(isRead = true) }
-            }
-        )
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        // 3. "Today" Section Header
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = EduPassScreenBg,
+        topBar = {
+            // Keep shared top header unchanged (no back arrow in header)
+            EduPassTopHeader(onNotificationClick = onNotificationHeaderClick)
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.Start
         ) {
+            // 1. Blue Notifications Banner Card with inline back arrow next to "Notifications"
+            NotificationsBannerCard(onBackClick = onBackClick)
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            // 2. "Today" Section Header + Active "Mark as read" action right above messages
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Today",
+                    color = EduPassNavy,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
+                )
+
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = if (allRead) Color(0xFFF1F5F9) else EduPassBlue.copy(alpha = 0.12f),
+                    border = BorderStroke(
+                        1.dp,
+                        if (allRead) EduPassCardBorder else EduPassBlue.copy(alpha = 0.35f)
+                    ),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .clickable(enabled = !allRead) {
+                            notifications = notifications.map { it.copy(isRead = true) }
+                        }
+                ) {
+                    Text(
+                        text = if (allRead) "All read" else "Mark as read",
+                        color = if (allRead) EduPassTextMuted else EduPassBlue,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // 3. "Today" Notification Cards
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                todayNotifications.forEach { item ->
+                    NotificationCard(
+                        item = item,
+                        onClick = {
+                            notifications = notifications.map {
+                                if (it.id == item.id) it.copy(isRead = true) else it
+                            }
+                            onNotificationItemClick(item)
+                        }
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(26.dp))
+
+            // 4. "Earlier" Section Header
             Text(
-                text = "Today",
+                text = "Earlier",
                 color = EduPassNavy,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold
             )
-            Text(
-                text = "Latest activity",
-                color = EduPassTextSecondary,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Normal
-            )
-        }
 
-        Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-        // 4. "Today" Notification Cards
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            todayNotifications.forEach { item ->
-                NotificationCard(
-                    item = item,
-                    onClick = { onNotificationItemClick(item) }
-                )
+            // 5. "Earlier" Notification Cards
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                earlierNotifications.forEach { item ->
+                    NotificationCard(
+                        item = item,
+                        onClick = {
+                            notifications = notifications.map {
+                                if (it.id == item.id) it.copy(isRead = true) else it
+                            }
+                            onNotificationItemClick(item)
+                        }
+                    )
+                }
             }
+
+            Spacer(modifier = Modifier.height(24.dp))
         }
-
-        Spacer(modifier = Modifier.height(26.dp))
-
-        // 5. "Earlier" Section Header
-        Text(
-            text = "Earlier",
-            color = EduPassNavy,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold
-        )
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        // 6. "Earlier" Notification Cards
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            earlierNotifications.forEach { item ->
-                NotificationCard(
-                    item = item,
-                    onClick = { onNotificationItemClick(item) }
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(24.dp))
     }
 }
 
@@ -222,8 +246,7 @@ fun NotificationsScreen(
 
 @Composable
 private fun NotificationsBannerCard(
-    allRead: Boolean,
-    onMarkAllAsRead: () -> Unit
+    onBackClick: () -> Unit
 ) {
     Box(
         modifier = Modifier
@@ -242,28 +265,34 @@ private fun NotificationsBannerCard(
         Column {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color.White.copy(alpha = 0.18f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.30f)),
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onBackClick() }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Image(
+                            imageVector = NotificationIcons.BackArrowWhite,
+                            contentDescription = "Back",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(12.dp))
+
                 Text(
                     text = "Notifications",
                     color = Color.White,
-                    fontSize = 28.sp,
+                    fontSize = 26.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = (-0.5).sp
-                )
-
-                Text(
-                    text = if (allRead) "All read" else "Mark all as read",
-                    color = Color.White.copy(alpha = if (allRead) 0.6f else 0.85f),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) {
-                        if (!allRead) onMarkAllAsRead()
-                    }
                 )
             }
 
@@ -288,10 +317,16 @@ private fun NotificationCard(
     item: NotificationItem,
     onClick: () -> Unit
 ) {
+    val cardBg = if (item.isRead) Color(0xFFF1F5F9) else EduPassWhite
+    val cardBorder = if (item.isRead) EduPassCardBorder.copy(alpha = 0.7f) else EduPassCardBorder
+    val contentAlpha = if (item.isRead) 0.58f else 1f
+    val titleColor = if (item.isRead) EduPassTextSecondary else EduPassNavy
+    val titleWeight = if (item.isRead) FontWeight.Medium else FontWeight.Bold
+
     Card(
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = EduPassWhite),
-        border = BorderStroke(1.dp, EduPassCardBorder),
+        colors = CardDefaults.cardColors(containerColor = cardBg),
+        border = BorderStroke(1.dp, cardBorder),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier
             .fillMaxWidth()
@@ -300,6 +335,7 @@ private fun NotificationCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .alpha(contentAlpha)
                 .padding(horizontal = 18.dp, vertical = 16.dp),
             verticalAlignment = Alignment.Top
         ) {
@@ -316,12 +352,27 @@ private fun NotificationCard(
             }
 
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = item.title,
-                    color = EduPassNavy,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = item.title,
+                        color = titleColor,
+                        fontSize = 15.sp,
+                        fontWeight = titleWeight,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (!item.isRead) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .background(EduPassBlue, CircleShape)
+                        )
+                    }
+                }
 
                 Spacer(modifier = Modifier.height(4.dp))
 
@@ -337,7 +388,7 @@ private fun NotificationCard(
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = item.timestamp,
-                        color = EduPassTextSecondary,
+                        color = if (item.isRead) EduPassTextMuted else EduPassTextSecondary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Normal
                     )
@@ -352,6 +403,23 @@ private fun NotificationCard(
 // ---------------------------------------------------------------------------
 
 private object NotificationIcons {
+
+    val BackArrowWhite: ImageVector = ImageVector.Builder(
+        name = "BackArrowWhite",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).path(
+        stroke = SolidColor(EduPassWhite),
+        strokeLineWidth = 2f
+    ) {
+        moveTo(19f, 12f)
+        lineTo(5f, 12f)
+        moveTo(12f, 19f)
+        lineTo(5f, 12f)
+        lineTo(12f, 5f)
+    }.build()
 
     val Clock: ImageVector = ImageVector.Builder(
         name = "ClockOutline",

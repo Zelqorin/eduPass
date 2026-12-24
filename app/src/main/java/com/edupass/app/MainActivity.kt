@@ -1,6 +1,7 @@
 
 package com.edupass.app
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -71,7 +72,6 @@ import com.edupass.app.ui.student.dashboard.StudentDashboardScreen
 import com.edupass.app.ui.student.notifications.NotificationsScreen
 import com.edupass.app.ui.student.passes.DigitalPassData
 import com.edupass.app.ui.student.passes.DigitalPermissionPassScreen
-import com.edupass.app.ui.student.passes.PassTimelineStage
 import com.edupass.app.ui.student.passes.PermissionDetailsScreen
 import com.edupass.app.ui.student.passes.PermissionPassDetails
 import com.edupass.app.ui.student.permission.ApplicantIdentity
@@ -155,6 +155,20 @@ class MainActivity : ComponentActivity() {
                 // Authentication
                 val authRepository = remember { AuthRepository() }
                 val coroutineScope = rememberCoroutineScope()
+
+                val openSupportEmail: () -> Unit = {
+                    val supportEmail = "viitsmartpass@gmail.com"
+                    val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$supportEmail"))
+                    try {
+                        startActivity(intent)
+                    } catch (_: ActivityNotFoundException) {
+                        Toast.makeText(
+                            this@MainActivity,
+                            "No email app found. Contact: $supportEmail",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
 
                 var isAuthLoading by remember {
                     mutableStateOf(false)
@@ -947,67 +961,70 @@ class MainActivity : ComponentActivity() {
 
                                 coroutineScope.launch {
 
-                                    val result = authRepository.login(
-                                        collegeId = collegeId,
-                                        password = password
-                                    )
+                                    try {
+                                        val result = authRepository.login(
+                                            collegeId = collegeId,
+                                            password = password
+                                        )
 
-                                    result.onSuccess { auth ->
+                                        result.onSuccess { auth ->
 
-                                        accessToken = auth.accessToken
-                                        loggedInProfile = auth.profile
-                                        loggedInStudentProfile = auth.studentProfile
+                                            accessToken = auth.accessToken
+                                            loggedInProfile = auth.profile
+                                            loggedInStudentProfile = auth.studentProfile
 
-                                        val role = auth.profile.role
-                                            .trim()
-                                            .lowercase()
+                                            val role = auth.profile.role
+                                                .trim()
+                                                .lowercase()
 
-                                        if (role == "student") {
-                                            loggedInStudentRoll =
-                                                auth.profile.college_id
-                                                    .trim()
-                                                    .uppercase()
-                                        }
+                                            if (role == "student") {
+                                                loggedInStudentRoll =
+                                                    auth.profile.college_id
+                                                        .trim()
+                                                        .uppercase()
+                                            }
 
-                                        if (
-                                            auth.mustChangePassword ||
-                                            auth.profile.must_change_password
-                                        ) {
-                                            currentScreen = Screen.ChangePassword
-                                        } else {
-                                            currentScreen = when (role) {
-                                                "student" ->
-                                                    Screen.StudentDashBoard
+                                            if (
+                                                auth.mustChangePassword ||
+                                                auth.profile.must_change_password
+                                            ) {
+                                                currentScreen = Screen.ChangePassword
+                                            } else {
+                                                currentScreen = when (role) {
+                                                    "student" ->
+                                                        Screen.StudentDashBoard
 
-                                                "faculty" ->
-                                                    Screen.FacultyDashboard
+                                                    "faculty" ->
+                                                        Screen.FacultyDashboard
 
-                                                "hod" -> {
-                                                    Toast.makeText(
-                                                        this@MainActivity,
-                                                        "HOD dashboard is not integrated yet.",
-                                                        Toast.LENGTH_LONG
-                                                    ).show()
-                                                    Screen.Login
-                                                }
+                                                    "hod" -> {
+                                                        Toast.makeText(
+                                                            this@MainActivity,
+                                                            "HOD dashboard is not integrated yet.",
+                                                            Toast.LENGTH_LONG
+                                                        ).show()
+                                                        Screen.Login
+                                                    }
 
-                                                "principal" ->
-                                                    Screen.PrincipalDashboard
+                                                    "principal" ->
+                                                        Screen.PrincipalDashboard
 
-                                                else -> {
-                                                    authError =
-                                                        "Your account role is not supported."
-                                                    Screen.Login
+                                                    else -> {
+                                                        authError =
+                                                            "Your account role is not supported."
+                                                        Screen.Login
+                                                    }
                                                 }
                                             }
                                         }
 
-                                    }.onFailure { error ->
-                                        authError = error.message
-                                            ?: "Login failed. Please try again."
+                                        .onFailure { error ->
+                                            authError = error.message
+                                                ?: "Login failed. Please try again."
+                                        }
+                                    } finally {
+                                        isAuthLoading = false
                                     }
-
-                                    isAuthLoading = false
                                 }
                             }
                         )
@@ -1398,58 +1415,10 @@ class MainActivity : ComponentActivity() {
                     // STUDENT PASSES
                     // -----------------------------------------
                     Screen.Passes -> {
-                        val selectedActivePass = activePasses.firstOrNull {
-                            it.request_id == selectedPassRequestId
-                        } ?: activePasses.firstOrNull()
-
-                        val passData = selectedActivePass?.let { pass ->
-                            val title = pass.organization_name?.takeIf { it.isNotBlank() }
-                                ?: pass.destination?.takeIf { it.isNotBlank() }
-                                ?: pass.permission_type
-                            DigitalPassData(
-                                requestId = pass.request_id,
-                                permissionTitle = title,
-                                statusText = "Approved",
-                                authorizationId = pass.pass_code,
-                                studentName = studentFullName,
-                                studentId = loggedInStudentProfile?.roll_number ?: loggedInStudentRoll,
-                                permissionType = pass.permission_type,
-                                destination = pass.destination?.takeIf { it.isNotBlank() }
-                                    ?: pass.organization_name?.takeIf { it.isNotBlank() }
-                                    ?: "Approved Destination",
-                                date = PermissionDateTimeFormatter.formatIsoDate(pass.valid_from),
-                                validTime = PermissionDateTimeFormatter.formatIsoTimeRange12h(
-                                    pass.valid_from,
-                                    pass.valid_until
-                                )
-                            )
-                        }
-
-                        val timelineStages = selectedActivePass?.let { pass ->
-                            buildList {
-                                add(PassTimelineStage("Student submitted", "Request received"))
-                                pass.approvals.sortedBy { it.step_order }.forEach { approval ->
-                                    val roleLabel = when (approval.approver_role?.lowercase()) {
-                                        "faculty" -> "Faculty"
-                                        "hod" -> "HOD"
-                                        "principal" -> "Principal"
-                                        else -> "Approver"
-                                    }
-                                    val approverName = approval.approver_name?.takeIf { it.isNotBlank() }
-                                    val subtitle = if (approverName != null) {
-                                        "Approved by $approverName"
-                                    } else {
-                                        "Reviewed and Approved"
-                                    }
-                                    add(PassTimelineStage("$roleLabel Approved", subtitle))
-                                }
-                                add(PassTimelineStage("Digital pass issued", "Ready for campus verification"))
-                            }
-                        } ?: emptyList()
-
                         DigitalPermissionPassScreen(
-                            passData = passData,
-                            timelineStages = timelineStages,
+                            passes = activePasses,
+                            selectedPassRequestId = selectedPassRequestId,
+                            onPassSelected = { selectedPassRequestId = it },
                             isLoading = isLoadingPasses,
                             errorMessage = passesError,
                             onRetryClick = { loadActivePasses() },
@@ -1533,13 +1502,7 @@ class MainActivity : ComponentActivity() {
                                 ).show()
                             },
 
-                            onHelpSupportClick = {
-                                Toast.makeText(
-                                    this@MainActivity,
-                                    "Support contact: support@viit.ac.in",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
+                            onHelpSupportClick = openSupportEmail
                         )
                     }
 
@@ -2229,13 +2192,7 @@ class MainActivity : ComponentActivity() {
                                     Toast.LENGTH_SHORT
                                 ).show()
                             },
-                            onHelpSupportClick = {
-                                Toast.makeText(
-                                    this@MainActivity,
-                                    "Support contact: support@viit.ac.in",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            },
+                            onHelpSupportClick = openSupportEmail,
                             onSignOutClick = {
                                 accessToken = null
                                 loggedInProfile = null
