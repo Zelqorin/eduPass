@@ -1,19 +1,21 @@
 import { apiRequest } from "@/lib/api-client";
 import type {
+  AdminDashboardStats,
   CurrentlyOutsideRecord,
-  DashboardStats,
   Department,
+  FacultyDashboardStats,
+  HodDashboardStats,
   LoginRequest,
   LoginResponse,
   PermissionRequestSummary,
   PermissionType,
+  PrincipalDashboardStats,
   Section,
   UserProfile,
 } from "@/types/api";
 
 /**
- * Typed bindings for the existing FastAPI endpoints (Section 6 of spec) plus
- * clearly labeled planned extensions where the backend contract is pending.
+ * Typed bindings for the existing FastAPI endpoints (Section 6 of spec).
  */
 export const endpoints = {
   auth: {
@@ -26,14 +28,12 @@ export const endpoints = {
     me: () => apiRequest<UserProfile>("/users/me"),
   },
   dashboard: {
-    faculty: () => apiRequest<DashboardStats>("/dashboard/faculty"),
-    hod: () => apiRequest<DashboardStats>("/dashboard/hod"),
+    admin: () => apiRequest<AdminDashboardStats>("/dashboard/admin"),
+    principal: () => apiRequest<PrincipalDashboardStats>("/principal/dashboard"),
+    hod: () => apiRequest<HodDashboardStats>("/dashboard/hod"),
+    faculty: () => apiRequest<FacultyDashboardStats>("/dashboard/faculty"),
     facultyCurrentlyOutside: () =>
       apiRequest<CurrentlyOutsideRecord[]>("/dashboard/faculty/currently-outside"),
-    /** Planned backend extension */
-    admin: () => apiRequest<DashboardStats>("/dashboard/admin"),
-    /** Planned backend extension */
-    principal: () => apiRequest<DashboardStats>("/dashboard/principal"),
   },
   academic: {
     departments: () => apiRequest<Department[]>("/admin/academic/departments"),

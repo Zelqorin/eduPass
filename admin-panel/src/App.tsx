@@ -6,6 +6,9 @@ import { AppShell } from "@/components/layout/AppShell";
 import { DashboardPage } from "@/pages/DashboardPage";
 import { LoginPage } from "@/pages/LoginPage";
 import { ModulePlaceholderPage } from "@/pages/ModulePlaceholderPage";
+import { DepartmentsPage } from "@/pages/DepartmentsPage";
+import { AcademicStructurePage } from "@/pages/AcademicStructurePage";
+import { PermissionCategoriesPage } from "@/pages/PermissionCategoriesPage";
 
 export function App() {
   const secondaryItems = NAV_ITEMS.filter((item) => item.id !== "dashboard");
@@ -26,17 +29,58 @@ export function App() {
           <Route index element={<Navigate to="/dashboard" replace />} />
           <Route path="dashboard" element={<DashboardPage />} />
 
-          {secondaryItems.map((item) => (
-            <Route
-              key={item.id}
-              path={item.path.replace(/^\/+/, "")}
-              element={
-                <ProtectedRoute allowedRoles={item.roles}>
-                  <ModulePlaceholderPage item={item} />
-                </ProtectedRoute>
-              }
-            />
-          ))}
+          {secondaryItems.map((item) => {
+            if (item.id === "departments") {
+              return (
+                <Route
+                  key={item.id}
+                  path={item.path.replace(/^\/+/, "")}
+                  element={
+                    <ProtectedRoute allowedRoles={item.roles}>
+                      <DepartmentsPage />
+                    </ProtectedRoute>
+                  }
+                />
+              );
+            }
+            if (item.id === "academic") {
+              return (
+                <Route
+                  key={item.id}
+                  path={item.path.replace(/^\/+/, "")}
+                  element={
+                    <ProtectedRoute allowedRoles={item.roles}>
+                      <AcademicStructurePage />
+                    </ProtectedRoute>
+                  }
+                />
+              );
+            }
+            if (item.id === "categories") {
+              return (
+                <Route
+                  key={item.id}
+                  path={item.path.replace(/^\/+/, "")}
+                  element={
+                    <ProtectedRoute allowedRoles={item.roles}>
+                      <PermissionCategoriesPage />
+                    </ProtectedRoute>
+                  }
+                />
+              );
+            }
+            return (
+              <Route
+                key={item.id}
+                path={item.path.replace(/^\/+/, "")}
+                element={
+                  <ProtectedRoute allowedRoles={item.roles}>
+                    <ModulePlaceholderPage item={item} />
+                  </ProtectedRoute>
+                }
+              />
+            );
+          })}
         </Route>
 
         <Route path="*" element={<Navigate to="/dashboard" replace />} />

@@ -132,19 +132,59 @@ export interface CurrentlyOutsideRecord {
   is_expired?: boolean;
 }
 
-export interface DashboardStats {
-  total_students?: number;
-  total_faculty?: number;
-  total_hods?: number;
-  total_departments?: number;
-  pending_requests?: number;
-  approved_requests?: number;
-  rejected_requests?: number;
-  currently_outside?: number;
-  expiring_soon?: number;
-  trends?: Array<{ date: string; approved: number; pending: number; rejected: number }>;
-  department_breakdown?: Array<{ department: string; requests: number; outside: number }>;
+export interface AdminDashboardStats {
+  total_students: number;
+  total_faculty: number;
+  total_hods: number;
+  total_departments: number;
+  pending_requests: number;
+  approved_requests: number;
+  rejected_requests: number;
+  currently_outside: number;
+  expiring_soon: number;
+  trends: Array<{ date: string; approved: number; pending: number; rejected: number }>;
+  department_breakdown: Array<{ department: string; requests: number; outside: number }>;
 }
+
+export interface FacultyDashboardStats {
+  assigned_sections: number;
+  pending_requests: number;
+  approved_requests: number;
+  rejected_requests: number;
+}
+
+export interface HodDashboardStats {
+  department_sections: number;
+  pending_requests: number;
+  approved_requests: number;
+  rejected_requests: number;
+}
+
+export interface PrincipalSectionCount {
+  section: string;
+  count: number;
+}
+
+export interface PrincipalDashboardStats {
+  total_submitted: number;
+  passes_issued: number;
+  issuance_rate_percent: number;
+  pending_principal_approvals: number;
+  total_approved: number;
+  total_rejected: number;
+  currently_outside: number;
+  faculty_stage_count: number;
+  hod_stage_count: number;
+  principal_stage_count: number;
+  outside_by_section: PrincipalSectionCount[];
+  attention_requests: PermissionRequestSummary[];
+}
+
+export type DashboardStats =
+  | AdminDashboardStats
+  | PrincipalDashboardStats
+  | HodDashboardStats
+  | FacultyDashboardStats;
 
 export interface ApiErrorShape {
   detail?: string | Array<{ msg?: string; loc?: Array<string | number> }>;
