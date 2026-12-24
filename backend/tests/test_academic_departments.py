@@ -1,0 +1,173 @@
+import sys
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+from uuid import uuid4
+
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
+
+from fastapi.testclient import TestClient  # noqa: E402
+from app.core.security import get_current_user  # noqa: E402
+from app.main import app  # noqa: E402
+from postgrest.exceptions import APIError  # noqa: E402
+
+
+class FakeDepartmentQuery:
+    def __init__(self, result=None, execute_error=None):
+        self.result = result
+        self.execute_error = execute_error
+        self.single = False
+
+    def select(self, *args, **kwargs):
+        return self
+
+    def insert(self, *args, **kwargs):
+        return self
+
+    def update(self, *args, **kwargs):
+        return self
+
+    def delete(self, *args, **kwargs):
+        return self
+
+    def eq(self, *args, **kwargs):
+        return self
+
+    def order(self, *args, **kwargs):
+        return self
+
+    def maybe_single(self):
+        self.single = True
+        return self
+
+    def execute(self):
+        if self.execute_error:
+            raise self.execute_error
+        if self.single:
+            return SimpleNamespace(
+                data=self.result[0] if self.result else None
+            )
+        return SimpleNamespace(data=self.result)
+
+
+class AcademicDepartmentTests(unittest.TestCase):
+    def setUp(self):
+        app.dependency_overrides[get_current_user] = lambda: {
+            "id": str(uuid4()),
+            "role": "admin",
+            "must_change_password": False,
+            "is_active": True,
+        }
+        self.client = TestClient(app)
+        self.department_id = str(uuid4())
+
+    def tearDown(self):
+        app.dependency_overrides.clear()
+
+    @patch("app.routers.academic.admin_supabase")
+    def test_admin_can_list_create_and_retrieve_departments(self, mock_supabase):
+        department = {
+            "id": self.department_id,
+            "name": "Computer Science",
+            "code": "CSE",
+        }
+        mock_supabase.table.side_effect = lambda _: FakeDepartmentQuery(
+            [department]
+        )
+
+        response = self.client.get("/api/v1/admin/academic/departments")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), [department])
+
+        response = self.client.get(
+            f"/api/v1/admin/academic/departments/{self.department_id}"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), department)
+
+        response = self.client.post(
+            "/api/v1/admin/academic/departments",
+            json={"name": "Computer Science", "code": "cse"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), [department])
+
+    @patch("app.routers.academic.admin_supabase")
+    def test_admin_can_update_and_delete_department(self, mock_supabase):
+        department = {
+            "id": self.department_id,
+            "name": "Computing",
+            "code": "CS",
+        }
+        mock_supabase.table.side_effect = lambda _: FakeDepartmentQuery(
+            [department]
+        )
+
+        response = self.client.put(
+            f"/api/v1/admin/academic/departments/{self.department_id}",
+            json={"name": "Computing", "code": "cs"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), department)
+
+        response = self.client.delete(
+            f"/api/v1/admin/academic/departments/{self.department_id}"
+        )
+        self.assertEqual(response.status_code, 204)
+
+    @patch("app.routers.academic.admin_supabase")
+    def test_delete_rejects_departments_referenced_by_existing_records(
+        self,
+        mock_supabase,
+    ):
+        mock_supabase.table.return_value = FakeDepartmentQuery(
+            execute_error=APIError({
+                "code": "23503",
+                "message": "Foreign key violation",
+            })
+        )
+
+        response = self.client.delete(
+            f"/api/v1/admin/academic/departments/{self.department_id}"
+        )
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(
+            response.json()["detail"],
+            "Department is in use and cannot be deleted",
+        )
+
+    def test_department_endpoints_are_admin_only(self):
+        app.dependency_overrides[get_current_user] = lambda: {
+            "id": str(uuid4()),
+            "role": "faculty",
+            "must_change_password": False,
+            "is_active": True,
+        }
+
+        response = self.client.get("/api/v1/admin/academic/departments")
+        self.assertEqual(response.status_code, 403)
+
+    @patch("app.routers.academic.admin_supabase")
+    def test_admin_can_list_academic_years(self, mock_supabase):
+        academic_year = {
+            "id": str(uuid4()),
+            "name": "2026-27",
+            "start_date": "2026-07-01",
+            "end_date": "2027-06-30",
+            "is_active": True,
+            "created_at": "2026-01-01T00:00:00Z",
+        }
+        mock_supabase.table.return_value = FakeDepartmentQuery([academic_year])
+
+        response = self.client.get("/api/v1/admin/academic/academic-years")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), [academic_year])
+        mock_supabase.table.assert_called_once_with("academic_years")
+
+
+if __name__ == "__main__":
+    unittest.main()

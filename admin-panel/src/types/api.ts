@@ -58,6 +58,8 @@ export interface Department {
   created_at: string;
 }
 
+export type DepartmentInput = Pick<Department, "name" | "code">;
+
 export interface AcademicYear {
   id: string;
   name: string;
@@ -76,7 +78,79 @@ export interface Section {
   name: string;
   student_count?: number;
   cr_count?: number;
-  created_at: string;
+  created_at?: string;
+}
+
+export interface AdminStudent {
+  student_id: string;
+  college_id: string;
+  full_name: string;
+  is_active: boolean;
+  roll_number: string;
+  section_id: string;
+  section_name: string;
+  department_id: string;
+  department_name: string;
+  academic_year_id: string;
+  academic_year_name: string;
+  semester: number | null;
+}
+
+export interface AdminFaculty {
+  faculty_id: string;
+  college_id: string;
+  full_name: string;
+  role: "faculty" | "hod";
+  employee_id: string | null;
+  designation: string | null;
+  is_active: boolean;
+  department_id: string;
+  department_name: string | null;
+}
+
+export type UpdateFacultyInput = Pick<
+  AdminFaculty,
+  "full_name" | "employee_id" | "designation" | "is_active"
+>;
+
+export interface SectionFacultyAssignment extends AdminFaculty {
+  assignment_id: string;
+}
+
+export interface FacultyAssignmentOptions {
+  unassigned_faculty: AdminFaculty[];
+  assigned_faculty: SectionFacultyAssignment[];
+}
+
+export interface AssignFacultyInput {
+  faculty_id: string;
+  academic_year_id: string;
+  section_id: string;
+}
+
+export interface StudentFilter {
+  department_id: string;
+  academic_year_id?: string;
+  section_id?: string;
+}
+
+export type UpdateStudentInput = Pick<
+  AdminStudent,
+  "full_name" | "roll_number" | "section_id" | "semester" | "is_active"
+>;
+
+export interface CreateStudentInput {
+  college_id: string;
+  full_name: string;
+  password: string;
+  roll_number: string;
+  section_id: string;
+  semester: number | null;
+}
+
+export interface CreateStudentResponse {
+  message: string;
+  student_id: string;
 }
 
 export interface PermissionType {
@@ -116,6 +190,25 @@ export interface PermissionRequestSummary {
   created_at: string;
 }
 
+export interface AdminPendingPermissionRequest {
+  id: string;
+  student_id: string;
+  student_name: string;
+  roll_number: string;
+  semester: number | null;
+  department_name: string;
+  department_code: string;
+  section_name: string;
+  academic_year: string;
+  permission_type_name: string;
+  reason: string;
+  destination: string | null;
+  start_at: string;
+  end_at: string;
+  status: "pending";
+  submitted_at: string;
+}
+
 export interface CurrentlyOutsideRecord {
   request_id: string;
   student_id: string;
@@ -144,6 +237,28 @@ export interface DashboardStats {
   expiring_soon?: number;
   trends?: Array<{ date: string; approved: number; pending: number; rejected: number }>;
   department_breakdown?: Array<{ department: string; requests: number; outside: number }>;
+}
+
+export interface AdminDashboardYearSummary {
+  academic_year_id: string;
+  academic_year_name: string;
+  pending_requests: number;
+  approved_requests: number;
+}
+
+export interface AdminDashboardDepartmentSummary {
+  department_id: string;
+  department_name: string;
+  department_code: string;
+  pending_requests: number;
+  approved_requests: number;
+  academic_years: AdminDashboardYearSummary[];
+}
+
+export interface AdminDashboardSummary {
+  report_date: string;
+  timezone: string;
+  departments: AdminDashboardDepartmentSummary[];
 }
 
 export interface ApiErrorShape {

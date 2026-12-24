@@ -1,6 +1,8 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   Building2,
+  CalendarDays,
   CheckCircle2,
   Clock,
   GraduationCap,
@@ -22,7 +24,12 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import { endpoints } from "@/lib/endpoints";
 import { formatRoleLabel } from "@/lib/utils";
-import type { DashboardStats, WebRole } from "@/types/api";
+import type {
+  AdminDashboardDepartmentSummary,
+  DashboardStats,
+  UserProfile,
+  WebRole,
+} from "@/types/api";
 import {
   EmptyState,
   ErrorState,
@@ -30,6 +37,7 @@ import {
   MetricCard,
   PageHeader,
 } from "@/components/shared/StateViews";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -39,10 +47,10 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 
-function fetchDashboardForRole(role: WebRole): Promise<DashboardStats> {
+function fetchDashboardForRole(
+  role: Exclude<WebRole, "admin">
+): Promise<DashboardStats> {
   switch (role) {
-    case "admin":
-      return endpoints.dashboard.admin();
     case "principal":
       return endpoints.dashboard.principal();
     case "hod":
@@ -55,13 +63,228 @@ function fetchDashboardForRole(role: WebRole): Promise<DashboardStats> {
 export function DashboardPage() {
   const { user, webRole } = useAuth();
 
+  if (!user || !webRole) return null;
+  if (webRole === "admin") {
+    return <AdminDashboard fullName={user.full_name} />;
+  }
+
+  return <RoleDashboard user={user} webRole={webRole} />;
+}
+
+function formatReportDate(date: string) {
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: "full",
+    timeZone: "UTC",
+  }).format(new Date(`${date}T00:00:00Z`));
+}
+
+function AdminDashboard({ fullName }: { fullName: string }) {
+  const query = useQuery({
+    queryKey: ["dashboard", "admin"],
+    queryFn: endpoints.dashboard.admin,
+  });
+  const summary = query.data;
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="Admin overview"
+        title={`Welcome, ${fullName}`}
+        description="Today's permission requests, organized by department and academic year."
+        actions={
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void query.refetch()}
+            disabled={query.isFetching}
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${
+                query.isFetching ? "animate-spin" : ""
+              }`}
+            />
+            <span>Refresh</span>
+          </Button>
+        }
+      />
+
+      {query.isLoading && <LoadingGrid count={2} />}
+
+      {query.isError && (
+        <ErrorState
+          title="Today's department activity is unavailable"
+          message={
+            query.error instanceof Error
+              ? query.error.message
+              : "Could not load today's permission summary."
+          }
+          onRetry={() => void query.refetch()}
+        />
+      )}
+
+      {summary && (
+        <>
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <CalendarDays className="h-4 w-4" />
+            <span>{formatReportDate(summary.report_date)}</span>
+            <Badge variant="outline">{summary.timezone}</Badge>
+            <span>· Requests submitted today</span>
+          </div>
+
+          {summary.departments.length === 0 ? (
+            <EmptyState
+              title="No departments found"
+              description="Department summaries will appear when departments are configured."
+            />
+          ) : (
+            <DepartmentActivity departments={summary.departments} />
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function DepartmentActivity({
+  departments,
+}: {
+  departments: AdminDashboardDepartmentSummary[];
+}) {
+  const [activeDepartmentId, setActiveDepartmentId] = useState(
+    departments[0]?.department_id ?? ""
+  );
+  const activeDepartment =
+    departments.find(
+      (department) => department.department_id === activeDepartmentId
+    ) ?? departments[0];
+
+  return (
+    <Card className="overflow-hidden">
+      <CardHeader>
+        <CardTitle>Department activity</CardTitle>
+        <CardDescription>
+          Pending and approved requests for each academic year, limited to
+          today.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-6">
+        <div
+          role="tablist"
+          aria-label="Departments"
+          className="flex flex-row flex-wrap gap-2 border-b pb-4"
+        >
+          {departments.map((department) => {
+            const isActive =
+              department.department_id === activeDepartment?.department_id;
+            return (
+              <button
+                key={department.department_id}
+                id={`department-tab-${department.department_id}`}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                aria-controls={`department-panel-${department.department_id}`}
+                aria-label={`${department.department_name} (${department.department_code})`}
+                title={department.department_name}
+                onClick={() => setActiveDepartmentId(department.department_id)}
+                className={`min-w-24 rounded-lg border px-4 py-2.5 text-center text-sm font-bold tracking-wide transition-colors ${
+                  isActive
+                    ? "border-primary bg-primary/5 text-primary shadow-sm"
+                    : "border-border text-muted-foreground hover:bg-muted hover:text-foreground"
+                }`}
+              >
+                {department.department_code}
+              </button>
+            );
+          })}
+        </div>
+
+        {activeDepartment && (
+          <section
+            id={`department-panel-${activeDepartment.department_id}`}
+            role="tabpanel"
+            aria-labelledby={`department-tab-${activeDepartment.department_id}`}
+            className="space-y-5"
+          >
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h3 className="text-lg font-semibold">
+                  {activeDepartment.department_name}
+                </h3>
+                <p className="text-sm text-muted-foreground">
+                  Department code · {activeDepartment.department_code}
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <Badge className="bg-amber-50 text-amber-700 hover:bg-amber-50">
+                  {activeDepartment.pending_requests} pending
+                </Badge>
+                <Badge className="bg-emerald-50 text-emerald-700 hover:bg-emerald-50">
+                  {activeDepartment.approved_requests} approved
+                </Badge>
+              </div>
+            </div>
+
+            {activeDepartment.academic_years.length === 0 ? (
+              <EmptyState
+                title="No academic years configured"
+                description="Academic-year request counts will appear here once years are configured."
+              />
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                {activeDepartment.academic_years.map((year) => (
+                  <Card
+                    key={year.academic_year_id}
+                    className="border-border/80 bg-muted/20"
+                  >
+                    <CardContent className="space-y-4 p-4">
+                      <div className="flex items-center justify-between gap-3">
+                        <p className="font-semibold">{year.academic_year_name}</p>
+                        <Badge variant="outline">
+                          {year.pending_requests + year.approved_requests} total
+                        </Badge>
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="rounded-lg border border-amber-200/70 bg-amber-50/70 p-3">
+                          <p className="text-xs font-medium text-amber-800">
+                            Pending
+                          </p>
+                          <p className="mt-1 text-2xl font-bold text-amber-900">
+                            {year.pending_requests}
+                          </p>
+                        </div>
+                        <div className="rounded-lg border border-emerald-200/70 bg-emerald-50/70 p-3">
+                          <p className="text-xs font-medium text-emerald-800">
+                            Approved
+                          </p>
+                          <p className="mt-1 text-2xl font-bold text-emerald-900">
+                            {year.approved_requests}
+                          </p>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function RoleDashboard({
+  user,
+  webRole,
+}: {
+  user: UserProfile;
+  webRole: Exclude<WebRole, "admin">;
+}) {
   const query = useQuery({
     queryKey: ["dashboard", webRole],
-    queryFn: () => fetchDashboardForRole(webRole!),
-    enabled: Boolean(webRole),
+    queryFn: () => fetchDashboardForRole(webRole),
   });
-
-  if (!user || !webRole) return null;
 
   const stats = query.data;
   const endpointLabel = `/dashboard/${webRole}`;

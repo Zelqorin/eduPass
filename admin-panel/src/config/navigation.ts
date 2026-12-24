@@ -60,11 +60,10 @@ export const NAV_ITEMS: readonly NavItem[] = [
     path: "/requests",
     icon: FileText,
     section: "Operations",
-    roles: ["admin", "principal", "hod", "faculty"],
+    roles: ["admin"],
     phase: 3,
-    endpointHint: "GET /requests (extension)",
-    description:
-      "Institution-wide permission lifecycle, filters, supporting documents, and approval history.",
+    endpointHint: "GET /admin/permission-requests/latest-pending",
+    description: "Review the 10 most recently submitted pending permission requests.",
   },
   {
     id: "approvals",
@@ -84,11 +83,12 @@ export const NAV_ITEMS: readonly NavItem[] = [
     path: "/departments",
     icon: Building2,
     section: "Institution",
-    roles: ["admin", "principal"],
+    roles: ["admin"],
     phase: 2,
-    endpointHint: "GET/POST /admin/academic/departments",
+    endpointHint:
+      "GET/POST/PUT/DELETE /admin/academic/departments",
     description:
-      "Create, edit, activate/deactivate departments, assign HODs, and review department statistics.",
+      "Create, search, edit, and delete academic departments.",
   },
   {
     id: "students",
@@ -96,11 +96,11 @@ export const NAV_ITEMS: readonly NavItem[] = [
     path: "/students",
     icon: GraduationCap,
     section: "Institution",
-    roles: ["admin", "hod", "faculty"],
+    roles: ["admin"],
     phase: 2,
-    endpointHint: "POST /admin/users & GET /students (extension)",
+    endpointHint: "GET /admin/students & PUT/DELETE /admin/students/{id}",
     description:
-      "Student directory, individual creation, CSV bulk import, section assignment, and permission history.",
+      "Review and manage student records by department and section.",
   },
   {
     id: "faculty",
@@ -108,11 +108,12 @@ export const NAV_ITEMS: readonly NavItem[] = [
     path: "/faculty",
     icon: Users,
     section: "Institution",
-    roles: ["admin", "principal", "hod"],
+    roles: ["admin"],
     phase: 2,
-    endpointHint: "POST /admin/users & GET /faculty (extension)",
+    endpointHint:
+      "GET /admin/faculty?department_id=&role= & PUT/DELETE /admin/faculty/{id}",
     description:
-      "Faculty and HOD directories, account provisioning, department assignments, and approval stats.",
+      "Review faculty and HOD records by department, update details, and deactivate accounts.",
   },
   {
     id: "academic-structure",
@@ -132,11 +133,12 @@ export const NAV_ITEMS: readonly NavItem[] = [
     path: "/assignments",
     icon: UserCheck,
     section: "Institution",
-    roles: ["admin", "hod"],
+    roles: ["admin"],
     phase: 2,
-    endpointHint: "POST /faculty/assign-section",
+    endpointHint:
+      "GET /faculty/assignment-options, POST /faculty/assign-section, DELETE /faculty/unassign-section/{id}",
     description:
-      "Assign, modify, and remove faculty-section mappings and monitor faculty workload.",
+      "Grant or revoke faculty-to-section assignments using department eligibility.",
   },
   {
     id: "permission-categories",
