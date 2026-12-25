@@ -1,14 +1,21 @@
 
 package com.edupass.app
 
+import android.app.Activity
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import android.Manifest
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -16,6 +23,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import com.edupass.app.data.fcm.FcmTokenManager
 import com.edupass.app.data.remote.dto.ActivePassDto
 import com.edupass.app.data.remote.dto.FacultyDashboardDto
 import com.edupass.app.data.remote.dto.FacultyOutsideStudentDto
@@ -133,16 +141,18 @@ enum class Screen {
 
 class MainActivity : ComponentActivity() {
 
+    private val TAG_FCM = "MainActivityFCM"
+
+    // Callback set from Compose side to handle notification taps on warm start
+    var onNotificationTapReceived: (() -> Unit)? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        setContent {
-            EduPassTheme {
+        val fromNotification = intent.getBooleanExtra("from_notification", false)
 
-                var currentScreen by remember {
-                    mutableStateOf(Screen.Splash)
-                }
+        setContent {
 
                 var selectedPrincipalRequestId by remember {
                     mutableStateOf("REQ-002")
@@ -156,6 +166,22 @@ class MainActivity : ComponentActivity() {
                 val authRepository = remember { AuthRepository() }
                 val coroutineScope = rememberCoroutineScope()
 
+                // FCM token manager
+                val fcmTokenManager = remember { FcmTokenManager.get(this) }
+
+                // Notification permission launcher (Android 13+)
+                val notificationPermissionLauncher = remember {
+                    registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+                        val prefs = getSharedPreferences("edupass_notifications", Context.MODE_PRIVATE)
+                        if (!granted) {
+                            prefs.edit().putBoolean("permission_denied", true).apply()
+                            Log.d(TAG_FCM, "Notification permission denied; notifications will not be displayed.")
+                        } else {
+                            prefs.edit().putBoolean("permission_denied", false).apply()
+                        }
+                    }
+                }
+
                 var isAuthLoading by remember {
                     mutableStateOf(false)
                 }
@@ -166,6 +192,26 @@ class MainActivity : ComponentActivity() {
 
                 var accessToken by remember {
                     mutableStateOf<String?>(null)
+                }
+
+                var navigateToNotifications by remember {
+                    mutableStateOf(fromNotification)
+                }
+
+                var currentScreen by remember {
+                    mutableStateOf(Screen.Splash)
+                }
+
+                // Handle warm-start notification taps
+                onNotificationTapReceived = {
+                    navigateToNotifications = true
+                }
+
+                LaunchedEffect(navigateToNotifications) {
+                    if (navigateToNotifications) {
+                        navigateToNotifications = false
+                        currentScreen = Screen.Notifications
+                    }
                 }
 
                 var loggedInProfile by remember {
@@ -492,6 +538,29 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         isLoadingQr = false
+                    }
+                }
+
+                // Initialize Firebase Cloud Messaging on app start
+                LaunchedEffect(Unit) {
+                    fcmTokenManager.initialize(accessToken)
+
+                    // Request notification permission on Android 13+ (API 33+)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        val prefs = getSharedPreferences("edupass_notifications", Context.MODE_PRIVATE)
+                        val previouslyDenied = prefs.getBoolean("permission_denied", false)
+
+                        if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+                            PackageManager.PERMISSION_GRANTED
+                        ) {
+                            if (!previouslyDenied) {
+                                notificationPermissionLauncher.launch(
+                                    android.Manifest.permission.POST_NOTIFICATIONS
+                                )
+                            }
+                            // If previously denied, do not re-prompt. The user can
+                            // enable notifications from system settings.
+                        }
                     }
                 }
 
@@ -957,6 +1026,10 @@ class MainActivity : ComponentActivity() {
                                         accessToken = auth.accessToken
                                         loggedInProfile = auth.profile
                                         loggedInStudentProfile = auth.studentProfile
+
+                                        // Register FCM token after successful authentication
+                                        fcmTokenManager.setAccessToken(auth.accessToken)
+                                        fcmTokenManager.registerAfterLogin(auth.accessToken)
 
                                         val role = auth.profile.role
                                             .trim()
@@ -1508,6 +1581,7 @@ class MainActivity : ComponentActivity() {
                             },
 
                             onSignOutClick = {
+                                fcmTokenManager.clear()
                                 accessToken = null
                                 loggedInProfile = null
                                 loggedInStudentProfile = null
@@ -1924,6 +1998,7 @@ class MainActivity : ComponentActivity() {
                                 department = deptName,
                                 sectionsSummary = sectionsSummary,
                                 onSignOutClick = {
+                                    fcmTokenManager.clear()
                                     accessToken = null
                                     loggedInProfile = null
                                     authError = null
@@ -2237,6 +2312,7 @@ class MainActivity : ComponentActivity() {
                                 ).show()
                             },
                             onSignOutClick = {
+                                fcmTokenManager.clear()
                                 accessToken = null
                                 loggedInProfile = null
                                 authError = null
@@ -2258,5 +2334,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+
+        override fun onNewIntent(intent: Intent) {
+            super.onNewIntent(intent)
+            setIntent(intent)
+            if (intent.getBooleanExtra("from_notification", false)) {
+                onNotificationTapReceived?.invoke()
+            }
+        }
     }
-}

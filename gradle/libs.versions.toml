@@ -12,6 +12,7 @@ kotlin = "2.2.10"
 composeBom = "2026.02.01"
 robolectric = "4.17"
 roborazzi = "1.77.0"
+coroutinesTest = "1.9.0"
 
 [libraries]
 retrofit = { group = "com.squareup.retrofit2", name = "retrofit", version.ref = "retrofit" }
@@ -35,8 +36,15 @@ androidx-compose-material3 = { group = "androidx.compose.material3", name = "mat
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
 roborazzi = { group = "io.github.takahirom.roborazzi", name = "roborazzi", version.ref = "roborazzi" }
 roborazzi-compose = { group = "io.github.takahirom.roborazzi", name = "roborazzi-compose", version.ref = "roborazzi" }
+kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutinesTest" }
+
+# Firebase Cloud Messaging
+firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version = "33.2.0" }
+firebaseMessaging = { group = "com.google.firebase", name = "firebase-messaging" }
+firebaseCommonKtx = { group = "com.google.firebase", name = "firebase-common-ktx" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+google-services = { id = "com.google.gms.google-services", version = "4.4.2" }
 

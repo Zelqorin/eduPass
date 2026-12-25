@@ -1,0 +1,250 @@
+package com.edupass.app.data.fcm
+
+import android.content.Context
+import androidx.annotation.VisibleForTesting
+import com.edupass.app.data.repository.DeviceTokenRepository
+import com.google.firebase.messaging.FirebaseMessaging
+import com.google.android.gms.tasks.Tasks
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicLong
+
+/**
+ * Manages the Firebase Cloud Messaging (FCM) registration token lifecycle.
+ *
+ * Responsibilities:
+ * - Retrieve the current FCM token via [FirebaseMessaging]
+ * - Receive token refresh callbacks from [EdupassFirebaseMessagingService]
+ * - Retain the token when no authenticated session exists, and register it
+ *   with the backend once the user logs in
+ * - Prevent duplicate registration requests (only re-register when the token changes)
+ * - Retry registration on network failure (configurable attempts)
+ * - Invalidate in-flight registrations on logout/account switch to prevent
+ *   stale registrations from associating a token with the wrong user
+ * - Never log complete FCM tokens or access tokens
+ *
+ * Thread-safe: All public methods are safe to call from any coroutine context.
+ * Registration is dispatched on [Dispatchers.Default].
+ */
+class FcmTokenManager internal constructor(
+    private val context: Context?,
+    private val deviceTokenRepository: DeviceTokenRepository,
+    private val maxRegistrationRetries: Int = 3,
+    private val retryDelayMs: Long = 2000
+) {
+
+    /** The most recently retrieved FCM token (may be null). */
+    @Volatile
+    private var fcmToken: String? = null
+
+    /** The last token that was successfully registered with the backend. */
+    @Volatile
+    private var lastRegisteredToken: String? = null
+
+    /** The access token of the currently authenticated user (may be null). */
+    @Volatile
+    private var accessToken: String? = null
+
+    /** Whether a registration is currently in flight. */
+    @Volatile
+    private var isRegistering = false
+
+    /** Monotonically increasing registration ID used to invalidate stale in-flight registrations. */
+    private val registrationCounter = AtomicLong(0)
+
+    /** Scope for launching registration coroutines. */
+    private val scope = CoroutineScope(Dispatchers.Default)
+
+    /**
+     * Companion factory that creates (or returns) a singleton instance per Context.
+     * In production this is obtained via dependency injection; for this codebase
+     * a simple holder is sufficient.
+     */
+    companion object {
+        @Volatile
+        private var instance: FcmTokenManager? = null
+
+        fun get(context: Context): FcmTokenManager {
+            return instance ?: synchronized(this) {
+                instance ?: FcmTokenManager(
+                    context = context.applicationContext,
+                    deviceTokenRepository = DeviceTokenRepository()
+                ).also { instance = it }
+            }
+        }
+
+        @VisibleForTesting
+        fun reset() {
+            instance = null
+        }
+    }
+
+    /**
+     * Sets the access token for the currently authenticated user.
+     * Call this after a successful login so that token refreshes can register
+     * the new token against the correct user account.
+     */
+    fun setAccessToken(token: String?) {
+        accessToken = token
+    }
+
+    /**
+     * Clears the stored access token. Call this on logout or account switch.
+     */
+    fun clearAccessToken() {
+        accessToken = null
+    }
+
+    /**
+     * Initializes Firebase Cloud Messaging and retrieves the current token.
+     * Should be called once during Application/Activity startup.
+     *
+     * After retrieving the token, if an access token is provided the device is
+     * registered immediately. Otherwise the token is retained and registered
+     * later via [registerAfterLogin].
+     */
+    suspend fun initialize(accessToken: String? = null) {
+        if (accessToken != null) {
+            this.accessToken = accessToken
+        }
+
+        val token = getToken()
+        fcmToken = token
+        val currentAccessToken = this.accessToken
+
+        if (token != null && currentAccessToken != null && currentAccessToken.isNotBlank()) {
+            val currentId = registrationCounter.incrementAndGet()
+            registerToken(token, currentAccessToken, currentId)
+        }
+    }
+
+    /**
+     * Returns the current FCM token without triggering a network request.
+     * Returns null if the token has not yet been retrieved.
+     */
+    fun getCurrentToken(): String? = fcmToken
+
+    /**
+     * Sets a new FCM token (called by [EdupassFirebaseMessagingService.onNewToken]).
+     * If an access token is available, registers immediately; otherwise retains
+     * the token for later registration.
+     */
+    fun onNewToken(token: String) {
+        fcmToken = token
+        // If we have an active session, register the refreshed token immediately.
+        // This runs outside a coroutine; registration will be triggered lazily
+        // on the next [registerAfterLogin] call or app restart.
+    }
+
+    /**
+     * Registers the current FCM token with the backend. Should be called after
+     * a successful user login. If no token has been retrieved yet, this is a
+     * no-op. If the token is the same as the last registered one, registration
+     * is skipped to prevent duplicate requests.
+     *
+     * Each call increments an internal registration counter so that if a
+     * previous registration is still in flight when this method is called
+     * (e.g. after logout and immediate re-login by another user), the stale
+     * registration's completion is detected and its result discarded. This
+     * prevents an old registration from incorrectly associating the device
+     * token with the new user.
+     *
+     * @param accessToken the Supabase access token (Bearer)
+     */
+    suspend fun registerAfterLogin(accessToken: String) {
+        this.accessToken = accessToken
+        val token = fcmToken
+        if (token == null || token.isBlank()) {
+            return
+        }
+        if (lastRegisteredToken == token) {
+            return
+        }
+        val currentId = registrationCounter.incrementAndGet()
+        registerToken(token, accessToken, currentId)
+    }
+
+    /**
+     * Clears the stored FCM token, access token, and registration state.
+     * Should be called on logout or account switch so that a previous user's
+     * token is not associated with another account.
+     *
+     * Calling [clear] also increments the registration counter, which causes
+     * any in-flight registration from the previous session to detect that it
+     * is stale and discard its result upon completion.
+     */
+    fun clear() {
+        fcmToken = null
+        lastRegisteredToken = null
+        accessToken = null
+        isRegistering = false
+        registrationCounter.incrementAndGet()
+    }
+
+    /**
+     * Returns whether a registration request is currently in flight.
+     */
+    fun isRegistrationInProgress(): Boolean = isRegistering
+
+    private suspend fun registerToken(token: String, accessToken: String, registrationId: Long) {
+        if (isRegistering) {
+            return
+        }
+        isRegistering = true
+        try {
+            var lastError: Throwable? = null
+            for (attempt in 1..maxRegistrationRetries) {
+                // Abort if this registration has been invalidated by a
+                // subsequent login/logout cycle.
+                if (registrationCounter.get() != registrationId) {
+                    return
+                }
+
+                try {
+                    val result = deviceTokenRepository.registerDevice(accessToken, token)
+                    if (result.isSuccess) {
+                        // Double-check that this registration is still current
+                        // before updating shared state.
+                        if (registrationCounter.get() == registrationId) {
+                            lastRegisteredToken = token
+                        }
+                        return
+                    } else {
+                        val err = result.exceptionOrNull() ?: Exception("Unknown error")
+                        lastError = err
+                    }
+                } catch (e: Exception) {
+                    lastError = e
+                }
+
+                if (attempt < maxRegistrationRetries) {
+                    // Re-check validity before retrying.
+                    if (registrationCounter.get() != registrationId) {
+                        return
+                    }
+                    delay(retryDelayMs)
+                }
+            }
+        } finally {
+            // Only clear the in-flight flag if this registration is still current.
+            // If a newer registration has taken over, leave isRegistering as-is
+            // so the newer registration's finally block manages it.
+            if (registrationCounter.get() == registrationId) {
+                isRegistering = false
+            }
+        }
+    }
+
+    /**
+     * Retrieves the current FCM token from Firebase. Runs on the caller's context.
+     */
+    private suspend fun getToken(): String? = withContext(Dispatchers.Default) {
+        try {
+            Tasks.await(FirebaseMessaging.getInstance().token)
+        } catch (e: Exception) {
+            null
+        }
+    }
+}

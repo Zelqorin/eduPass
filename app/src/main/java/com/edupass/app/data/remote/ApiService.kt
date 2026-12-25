@@ -3,6 +3,8 @@ package com.edupass.app.data.remote
 import com.edupass.app.data.remote.dto.ActivePassDto
 import com.edupass.app.data.remote.dto.ChangePasswordRequest
 import com.edupass.app.data.remote.dto.ChangePasswordResponse
+import com.edupass.app.data.remote.dto.DeviceTokenRequest
+import com.edupass.app.data.remote.dto.DeviceTokenResponse
 import com.edupass.app.data.remote.dto.FacultyDashboardDto
 import com.edupass.app.data.remote.dto.FacultyDecisionRequest
 import com.edupass.app.data.remote.dto.FacultyDecisionResponse
@@ -198,4 +200,11 @@ interface ApiService {
         @Query("department_id") departmentId: String? = null,
         @Query("month") month: String? = null
     ): PrincipalDepartmentActivityDto
+
+    // Device registration for FCM push notifications
+    @POST("api/v1/devices/register")
+    suspend fun registerDevice(
+        @Header("Authorization") authorization: String,
+        @Body request: DeviceTokenRequest
+    ): DeviceTokenResponse
 }
