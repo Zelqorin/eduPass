@@ -5,6 +5,8 @@ import com.edupass.app.data.remote.dto.ChangePasswordRequest
 import com.edupass.app.data.remote.dto.ChangePasswordResponse
 import com.edupass.app.data.remote.dto.DeviceTokenRequest
 import com.edupass.app.data.remote.dto.DeviceTokenResponse
+import com.edupass.app.data.remote.dto.DeviceTokenUnregisterRequest
+import com.edupass.app.data.remote.dto.DeviceTokenUnregisterResponse
 import com.edupass.app.data.remote.dto.FacultyDashboardDto
 import com.edupass.app.data.remote.dto.FacultyDecisionRequest
 import com.edupass.app.data.remote.dto.FacultyDecisionResponse
@@ -32,6 +34,7 @@ import com.edupass.app.data.remote.dto.QrTokenResponse
 import com.edupass.app.data.remote.dto.StudentProfile
 import com.edupass.app.data.remote.dto.UserProfile
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.POST
@@ -207,4 +210,11 @@ interface ApiService {
         @Header("Authorization") authorization: String,
         @Body request: DeviceTokenRequest
     ): DeviceTokenResponse
+
+    // Device unregistration for FCM push notifications (logout cleanup)
+    @DELETE("api/v1/devices/unregister")
+    suspend fun unregisterDevice(
+        @Header("Authorization") authorization: String,
+        @Body request: DeviceTokenUnregisterRequest
+    ): DeviceTokenUnregisterResponse
 }

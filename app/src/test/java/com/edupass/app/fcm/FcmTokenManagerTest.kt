@@ -3,6 +3,7 @@ package com.edupass.app.fcm
 import com.edupass.app.data.fcm.FcmTokenManager
 import com.edupass.app.data.repository.DeviceTokenRepository
 import com.edupass.app.data.remote.dto.DeviceTokenResponse
+import com.edupass.app.data.remote.dto.DeviceTokenUnregisterResponse
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -105,6 +106,101 @@ class FcmTokenManagerTest {
     }
 
     @Test
+    fun `unregister uses current user access token and clears state`() = runTest {
+        manager.onNewToken("fcm-token-unregister")
+        manager.setAccessToken("user-access-token")
+        repository.stubUnregisterResult = Result.success(DeviceTokenUnregisterResponse("ok"))
+
+        manager.unregister("user-access-token")
+
+        assertEquals(1, repository.unregisterCalls.size)
+        assertEquals("user-access-token", repository.unregisterCalls[0].first)
+        assertEquals("fcm-token-unregister", repository.unregisterCalls[0].second)
+        assertNull(manager.getCurrentToken())
+        assertNull(manager.getAccessTokenForTesting())
+        assertFalse(manager.isRegistrationInProgress())
+    }
+
+    @Test
+    fun `logout clears local state even when unregister fails`() = runTest {
+        manager.onNewToken("fcm-token-fail")
+        manager.setAccessToken("user-access-token")
+        repository.stubUnregisterResult = runCatching { throw Exception("network error") }
+
+        manager.unregister("user-access-token")
+
+        // Local state cleared despite failure
+        assertNull(manager.getCurrentToken())
+        assertFalse(manager.isRegistrationInProgress())
+        assertEquals(1, repository.unregisterCalls.size)
+    }
+
+    @Test
+    fun `unregister does not clear newer session state`() = runTest {
+        // User A initiates logout - unregister is suspended at network call
+        manager.onNewToken("fcm-token-user-a")
+        manager.setAccessToken("access-token-a")
+        repository.stubUnregisterResult = Result.success(DeviceTokenUnregisterResponse("ok"))
+
+        val unregisterLatch = CompletableDeferred<Unit>()
+        repository.unregisterLatch = unregisterLatch
+
+        launch {
+            manager.unregister("access-token-a")
+        }
+
+        // Run until unregister reaches the suspension point
+        advanceUntilIdle()
+        assertEquals(1, repository.unregisterCalls.size)
+        assertEquals("access-token-a", repository.unregisterCalls[0].first)
+        assertEquals("fcm-token-user-a", repository.unregisterCalls[0].second)
+
+        // User B logs in while User A's unregister is still in flight
+        manager.onNewToken("fcm-token-user-b")
+        manager.setAccessToken("access-token-b")
+        repository.stubResult = Result.success(DeviceTokenResponse("ok"))
+        manager.registerAfterLogin("access-token-b")
+        assertEquals(1, repository.registerCalls.size)
+        assertEquals("access-token-b", repository.registerCalls[0].first)
+        assertEquals("fcm-token-user-b", manager.getCurrentToken())
+        assertEquals("access-token-b", manager.getAccessTokenForTesting())
+
+        // User A's unregister completes - should NOT clear User B's state
+        unregisterLatch.complete(Unit)
+        advanceUntilIdle()
+
+        // User B's state must remain intact
+        assertEquals("fcm-token-user-b", manager.getCurrentToken())
+        assertEquals("access-token-b", manager.getAccessTokenForTesting())
+        assertEquals(1, repository.registerCalls.size)
+        // User A's unregister should have made exactly 1 backend call
+        assertEquals(1, repository.unregisterCalls.size)
+    }
+
+    @Test
+    fun `account switching does not reuse previous session token`() = runTest {
+        // User A registers
+        manager.onNewToken("fcm-token-user-a")
+        manager.setAccessToken("access-token-a")
+        repository.stubResult = Result.success(DeviceTokenResponse("ok"))
+        repository.stubUnregisterResult = Result.success(DeviceTokenUnregisterResponse("ok"))
+
+        manager.registerAfterLogin("access-token-a")
+        assertEquals(1, repository.registerCalls.size)
+
+        // User A logs out - unregister clears state
+        manager.unregister("access-token-a")
+        assertNull(manager.getCurrentToken())
+
+        // User B logs in with same FCM token
+        manager.onNewToken("fcm-token-user-a")
+        manager.setAccessToken("access-token-b")
+        manager.registerAfterLogin("access-token-b")
+        assertEquals(2, repository.registerCalls.size)
+        assertEquals("access-token-b", repository.registerCalls[1].first)
+    }
+
+    @Test
     fun `clear invalidates stale in-flight registration`() = runTest {
         manager.onNewToken("fcm-token-race")
         repository.stubResult = Result.success(DeviceTokenResponse("ok"))
@@ -149,13 +245,22 @@ class FcmTokenManagerTest {
 
     private class FakeDeviceTokenRepository : DeviceTokenRepository() {
         var stubResult: Result<DeviceTokenResponse> = Result.success(DeviceTokenResponse("ok"))
+        var stubUnregisterResult: Result<DeviceTokenUnregisterResponse> = Result.success(DeviceTokenUnregisterResponse("ok"))
         var releaseLatch: CompletableDeferred<Unit>? = null
+        var unregisterLatch: CompletableDeferred<Unit>? = null
         val registerCalls = mutableListOf<Pair<String, String>>()
+        val unregisterCalls = mutableListOf<Pair<String, String>>()
 
         override suspend fun registerDevice(accessToken: String, fcmToken: String): Result<DeviceTokenResponse> {
             registerCalls.add(Pair(accessToken, fcmToken))
             releaseLatch?.await() // Suspend until the test releases the latch
             return stubResult
+        }
+
+        override suspend fun unregisterDevice(accessToken: String, fcmToken: String): Result<DeviceTokenUnregisterResponse> {
+            unregisterCalls.add(Pair(accessToken, fcmToken))
+            unregisterLatch?.await() // Suspend until the test releases the latch
+            return stubUnregisterResult
         }
     }
 }

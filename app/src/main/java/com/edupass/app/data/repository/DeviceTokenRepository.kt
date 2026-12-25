@@ -3,12 +3,14 @@ package com.edupass.app.data.repository
 import com.edupass.app.data.remote.ApiClient
 import com.edupass.app.data.remote.dto.DeviceTokenRequest
 import com.edupass.app.data.remote.dto.DeviceTokenResponse
+import com.edupass.app.data.remote.dto.DeviceTokenUnregisterRequest
+import com.edupass.app.data.remote.dto.DeviceTokenUnregisterResponse
 import com.google.gson.Gson
 import com.google.gson.JsonObject
 import retrofit2.HttpException
 
 /**
- * Repository for registering the FCM device token with the backend.
+ * Repository for registering and unregistering FCM device tokens with the backend.
  *
  * Follows the same [Result<T>] wrapper and [safeApiCall] pattern used by
  * [StudentPermissionRepository], [FacultyRepository], and [PrincipalRepository].
@@ -32,6 +34,26 @@ open class DeviceTokenRepository {
         api.registerDevice(
             authorization = bearer(accessToken),
             request = DeviceTokenRequest(fcm_token = fcmToken, device_type = "android")
+        )
+    }
+
+    /**
+     * Unregisters the FCM token for the currently authenticated user.
+     *
+     * Only deletes the token if it belongs to the authenticated user, preventing
+     * one user from removing another user's device registration.
+     *
+     * @param accessToken the Supabase access token (Bearer)
+     * @param fcmToken    the Firebase Cloud Messaging registration token
+     * @return [Result.success] with [DeviceTokenUnregisterResponse] on success, or [Result.failure] on error
+     */
+    open suspend fun unregisterDevice(
+        accessToken: String,
+        fcmToken: String
+    ): Result<DeviceTokenUnregisterResponse> = safeApiCall {
+        api.unregisterDevice(
+            authorization = bearer(accessToken),
+            request = DeviceTokenUnregisterRequest(fcm_token = fcmToken)
         )
     }
 

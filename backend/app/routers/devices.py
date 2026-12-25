@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from app.core.permissions import require_roles
+from app.core.security import get_current_user
 from app.core.supabase import admin_supabase
 
 router = APIRouter(prefix="/devices", tags=["Device Management"])
@@ -11,6 +12,14 @@ router = APIRouter(prefix="/devices", tags=["Device Management"])
 class DeviceTokenRequest(BaseModel):
     fcm_token: str = Field(min_length=20)
     device_type: str = "android"
+
+
+class DeviceTokenUnregisterRequest(BaseModel):
+    fcm_token: str = Field(min_length=20)
+
+
+class DeviceTokenResponse(BaseModel):
+    message: str
 
 
 @router.post("/register")
@@ -57,3 +66,31 @@ def register_device(
 
     except Exception:
         raise HTTPException(500, "Device registration failed")
+
+
+@router.delete("/unregister")
+def unregister_device(
+    data: DeviceTokenUnregisterRequest,
+    user: dict = Depends(get_current_user),
+):
+    """Unregister an FCM device token belonging to the authenticated user.
+
+    Only the authenticated user's own token can be deleted. The deletion is
+    scoped by both ``fcm_token`` and ``user_id`` so one user cannot remove
+    another user's device registration.
+
+    Idempotent: returns success even if the token is already absent.
+    """
+    try:
+        result = (
+            admin_supabase.table("device_tokens")
+            .delete()
+            .eq("fcm_token", data.fcm_token)
+            .eq("user_id", user["id"])
+            .execute()
+        )
+
+        return {"message": "Device unregistered successfully"}
+
+    except Exception:
+        raise HTTPException(500, "Device unregistration failed")

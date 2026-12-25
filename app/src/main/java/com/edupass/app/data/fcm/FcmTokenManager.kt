@@ -21,12 +21,12 @@ import java.util.concurrent.atomic.AtomicLong
  *   with the backend once the user logs in
  * - Prevent duplicate registration requests (only re-register when the token changes)
  * - Retry registration on network failure (configurable attempts)
- * - Invalidate in-flight registrations on logout/account switch to prevent
- *   stale registrations from associating a token with the wrong user
+ * - Invalidate in-flight registrations and unregistrations on logout/account
+ *   switch to prevent stale operations from associating a token with the wrong user
  * - Never log complete FCM tokens or access tokens
  *
  * Thread-safe: All public methods are safe to call from any coroutine context.
- * Registration is dispatched on [Dispatchers.Default].
+ * Registration and unregistration are dispatched on [Dispatchers.Default].
  */
 class FcmTokenManager internal constructor(
     private val context: Context?,
@@ -34,6 +34,8 @@ class FcmTokenManager internal constructor(
     private val maxRegistrationRetries: Int = 3,
     private val retryDelayMs: Long = 2000
 ) {
+
+    private val TAG = "FcmTokenManager"
 
     /** The most recently retrieved FCM token (may be null). */
     @Volatile
@@ -53,6 +55,9 @@ class FcmTokenManager internal constructor(
 
     /** Monotonically increasing registration ID used to invalidate stale in-flight registrations. */
     private val registrationCounter = AtomicLong(0)
+
+    /** Monotonically increasing session generation used to invalidate stale unregistrations. */
+    private val sessionGeneration = AtomicLong(0)
 
     /** Scope for launching registration coroutines. */
     private val scope = CoroutineScope(Dispatchers.Default)
@@ -85,9 +90,13 @@ class FcmTokenManager internal constructor(
      * Sets the access token for the currently authenticated user.
      * Call this after a successful login so that token refreshes can register
      * the new token against the correct user account.
+     *
+     * Increments the session generation so that any in-flight unregister from
+     * a previous session will detect it is stale and discard its cleanup.
      */
     fun setAccessToken(token: String?) {
         accessToken = token
+        sessionGeneration.incrementAndGet()
     }
 
     /**
@@ -95,6 +104,7 @@ class FcmTokenManager internal constructor(
      */
     fun clearAccessToken() {
         accessToken = null
+        sessionGeneration.incrementAndGet()
     }
 
     /**
@@ -108,6 +118,7 @@ class FcmTokenManager internal constructor(
     suspend fun initialize(accessToken: String? = null) {
         if (accessToken != null) {
             this.accessToken = accessToken
+            sessionGeneration.incrementAndGet()
         }
 
         val token = getToken()
@@ -125,6 +136,12 @@ class FcmTokenManager internal constructor(
      * Returns null if the token has not yet been retrieved.
      */
     fun getCurrentToken(): String? = fcmToken
+
+    /**
+     * Returns the current access token. For testing only.
+     */
+    @VisibleForTesting
+    fun getAccessTokenForTesting(): String? = accessToken
 
     /**
      * Sets a new FCM token (called by [EdupassFirebaseMessagingService.onNewToken]).
@@ -155,6 +172,7 @@ class FcmTokenManager internal constructor(
      */
     suspend fun registerAfterLogin(accessToken: String) {
         this.accessToken = accessToken
+        sessionGeneration.incrementAndGet()
         val token = fcmToken
         if (token == null || token.isBlank()) {
             return
@@ -171,16 +189,60 @@ class FcmTokenManager internal constructor(
      * Should be called on logout or account switch so that a previous user's
      * token is not associated with another account.
      *
-     * Calling [clear] also increments the registration counter, which causes
-     * any in-flight registration from the previous session to detect that it
-     * is stale and discard its result upon completion.
+     * Calling [clear] also increments the session generation, which causes
+     * any in-flight unregister from the previous session to detect that it
+     * is stale and discard its cleanup upon completion.
      */
     fun clear() {
         fcmToken = null
         lastRegisteredToken = null
         accessToken = null
         isRegistering = false
+        sessionGeneration.incrementAndGet()
         registrationCounter.incrementAndGet()
+    }
+
+    /**
+     * Unregisters the current FCM token from the backend, then clears local
+     * state. Should be called before [clear] during logout or account switch
+     * so the server-side record is removed when possible.
+     *
+     * The unregister call is fire-and-forget with respect to logout: network
+     * failures are logged but do not block the local logout flow. Local state
+     * is only cleared if the session generation has not changed since the
+     * unregister call began, ensuring that a newer session (e.g. another user
+     * logging in) is not accidentally wiped by a stale unregister completion.
+     *
+     * @param accessToken the Supabase access token (Bearer) of the current user
+     */
+    suspend fun unregister(accessToken: String) {
+        val token = fcmToken
+        if (token == null || token.isBlank()) {
+            return
+        }
+        this.accessToken = accessToken
+        // Capture the session generation at the start of unregister. If the
+        // session changes (another user logs in) while this network call is
+        // in flight, the finally block will skip clearing local state.
+        val unregisterGeneration = sessionGeneration.get()
+        try {
+            val result = deviceTokenRepository.unregisterDevice(accessToken, token)
+            if (result.isFailure) {
+                // Unregister failures are not fatal to logout; local state
+                // is cleared regardless (if session hasn't changed). Errors
+                // are swallowed silently to avoid logging tokens or crashing
+                // the logout flow.
+            }
+        } catch (e: Exception) {
+            // Swallow; logout proceeds regardless.
+        } finally {
+            // Only clear local state if no newer session has taken over.
+            if (sessionGeneration.get() == unregisterGeneration) {
+                clear()
+            }
+            // If the session generation changed, a newer session owns this
+            // manager instance and its state must be preserved.
+        }
     }
 
     /**

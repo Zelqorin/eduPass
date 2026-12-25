@@ -1581,7 +1581,15 @@ class MainActivity : ComponentActivity() {
                             },
 
                             onSignOutClick = {
-                                fcmTokenManager.clear()
+                                coroutineScope.launch {
+                                    val currentAccessToken = accessToken
+                                    val currentFcmToken = fcmTokenManager.getCurrentToken()
+                                    if (currentAccessToken != null && currentFcmToken != null) {
+                                        fcmTokenManager.unregister(currentAccessToken)
+                                    } else {
+                                        fcmTokenManager.clear()
+                                    }
+                                }
                                 accessToken = null
                                 loggedInProfile = null
                                 loggedInStudentProfile = null
@@ -1998,7 +2006,15 @@ class MainActivity : ComponentActivity() {
                                 department = deptName,
                                 sectionsSummary = sectionsSummary,
                                 onSignOutClick = {
-                                    fcmTokenManager.clear()
+                                    coroutineScope.launch {
+                                        val currentAccessToken = accessToken
+                                        val currentFcmToken = fcmTokenManager.getCurrentToken()
+                                        if (currentAccessToken != null && currentFcmToken != null) {
+                                            fcmTokenManager.unregister(currentAccessToken)
+                                        } else {
+                                            fcmTokenManager.clear()
+                                        }
+                                    }
                                     accessToken = null
                                     loggedInProfile = null
                                     authError = null
@@ -2312,7 +2328,15 @@ class MainActivity : ComponentActivity() {
                                 ).show()
                             },
                             onSignOutClick = {
-                                fcmTokenManager.clear()
+                                coroutineScope.launch {
+                                    val currentAccessToken = accessToken
+                                    val currentFcmToken = fcmTokenManager.getCurrentToken()
+                                    if (currentAccessToken != null && currentFcmToken != null) {
+                                        fcmTokenManager.unregister(currentAccessToken)
+                                    } else {
+                                        fcmTokenManager.clear()
+                                    }
+                                }
                                 accessToken = null
                                 loggedInProfile = null
                                 authError = null

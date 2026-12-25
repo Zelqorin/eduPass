@@ -8,3 +8,11 @@ data class DeviceTokenRequest(
 data class DeviceTokenResponse(
     val message: String
 )
+
+data class DeviceTokenUnregisterRequest(
+    val fcm_token: String
+)
+
+data class DeviceTokenUnregisterResponse(
+    val message: String
+)
