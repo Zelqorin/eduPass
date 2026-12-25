@@ -1,5 +1,5 @@
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
 
 from fastapi import APIRouter, Depends
 
@@ -8,124 +8,100 @@ from app.core.supabase import admin_supabase
 
 router = APIRouter(prefix="/dashboard", tags=["Dashboards"])
 
-
-def _parse_iso(ts: str) -> datetime:
-    return datetime.fromisoformat(ts.replace("Z", "+00:00"))
+REPORTING_TIMEZONE = timezone(timedelta(hours=5, minutes=30), "Asia/Kolkata")
 
 
 @router.get("/admin")
 def admin_dashboard(
     user: dict = Depends(require_roles("admin")),
 ):
-    profiles = (
-        admin_supabase.table("profiles")
-        .select("id, role, is_active")
-        .execute()
-    ).data or []
+    today = datetime.now(REPORTING_TIMEZONE).date()
+    start_local = datetime.combine(today, time.min, tzinfo=REPORTING_TIMEZONE)
+    end_local = start_local + timedelta(days=1)
 
     departments = (
         admin_supabase.table("departments")
         .select("id, name, code")
+        .order("name")
         .execute()
-    ).data or []
-
+        .data
+        or []
+    )
+    academic_years = (
+        admin_supabase.table("academic_years")
+        .select("id, name")
+        .order("start_date", desc=True)
+        .execute()
+        .data
+        or []
+    )
     sections = (
         admin_supabase.table("sections")
-        .select("id, department_id")
+        .select("id, department_id, academic_year_id")
         .execute()
-    ).data or []
+        .data
+        or []
+    )
 
-    requests = (
-        admin_supabase.table("permission_requests")
-        .select("id, section_id, status, start_at, end_at, created_at")
-        .execute()
-    ).data or []
-
-    now = datetime.now(timezone.utc)
-    expiring_cutoff = now + timedelta(hours=24)
-
-    total_students = sum(1 for p in profiles if p.get("role") == "student" and p.get("is_active", True))
-    total_faculty = sum(1 for p in profiles if p.get("role") == "faculty" and p.get("is_active", True))
-    total_hods = sum(1 for p in profiles if p.get("role") == "hod" and p.get("is_active", True))
-
-    pending_requests = sum(1 for r in requests if r.get("status") == "pending")
-    approved_requests = sum(1 for r in requests if r.get("status") == "approved")
-    rejected_requests = sum(1 for r in requests if r.get("status") == "rejected")
-
-    currently_outside = 0
-    expiring_soon = 0
-    outside_by_section: dict[str, int] = {}
-    requests_by_section: dict[str, int] = {}
-    trends_by_date: dict[str, dict[str, int]] = {}
-
-    for r in requests:
-        sec_id = r.get("section_id")
-        if sec_id:
-            requests_by_section[sec_id] = requests_by_section.get(sec_id, 0) + 1
-
-        created_at = r.get("created_at") or ""
-        date_key = created_at[:10] if len(created_at) >= 10 else ""
-        if date_key:
-            bucket = trends_by_date.setdefault(
-                date_key, {"approved": 0, "pending": 0, "rejected": 0}
-            )
-            status = r.get("status")
-            if status in bucket:
-                bucket[status] += 1
-
-        if r.get("status") == "approved":
-            try:
-                start_dt = _parse_iso(r["start_at"])
-                end_dt = _parse_iso(r["end_at"])
-                if start_dt <= now <= end_dt:
-                    currently_outside += 1
-                    if sec_id:
-                        outside_by_section[sec_id] = outside_by_section.get(sec_id, 0) + 1
-                if now <= end_dt <= expiring_cutoff:
-                    expiring_soon += 1
-            except Exception:
-                pass
-
-    section_to_dept = {s["id"]: s.get("department_id") for s in sections if s.get("id")}
-    dept_requests: dict[str, int] = {}
-    dept_outside: dict[str, int] = {}
-
-    for sec_id, count in requests_by_section.items():
-        dept_id = section_to_dept.get(sec_id)
-        if dept_id:
-            dept_requests[dept_id] = dept_requests.get(dept_id, 0) + count
-
-    for sec_id, count in outside_by_section.items():
-        dept_id = section_to_dept.get(sec_id)
-        if dept_id:
-            dept_outside[dept_id] = dept_outside.get(dept_id, 0) + count
-
-    department_breakdown = [
-        {
-            "department": d.get("code") or d.get("name") or "Unknown",
-            "requests": dept_requests.get(d["id"], 0),
-            "outside": dept_outside.get(d["id"], 0),
+    section_groups = {
+        section["id"]: (
+            section["department_id"],
+            section["academic_year_id"],
+        )
+        for section in sections
+    }
+    counts = {
+        (department["id"], year["id"]): {
+            "pending_requests": 0,
+            "approved_requests": 0,
         }
-        for d in departments
-    ]
+        for department in departments
+        for year in academic_years
+    }
 
-    trends = [
-        {"date": date_key, **counts}
-        for date_key, counts in sorted(trends_by_date.items())[-7:]
-    ]
+    if section_groups:
+        requests = (
+            admin_supabase.table("permission_requests")
+            .select("section_id, status")
+            .gte("submitted_at", start_local.astimezone(timezone.utc).isoformat())
+            .lt("submitted_at", end_local.astimezone(timezone.utc).isoformat())
+            .in_("status", ["pending", "approved"])
+            .execute()
+            .data
+            or []
+        )
+        for request in requests:
+            group = section_groups.get(request["section_id"])
+            if group in counts and request["status"] in ("pending", "approved"):
+                counts[group][f'{request["status"]}_requests'] += 1
+
+    department_rows = []
+    for department in departments:
+        year_rows = [
+            {
+                "academic_year_id": year["id"],
+                "academic_year_name": year["name"],
+                **counts[(department["id"], year["id"])],
+            }
+            for year in academic_years
+        ]
+        department_rows.append({
+            "department_id": department["id"],
+            "department_name": department["name"],
+            "department_code": department["code"],
+            "pending_requests": sum(
+                year["pending_requests"] for year in year_rows
+            ),
+            "approved_requests": sum(
+                year["approved_requests"] for year in year_rows
+            ),
+            "academic_years": year_rows,
+        })
 
     return {
-        "total_students": total_students,
-        "total_faculty": total_faculty,
-        "total_hods": total_hods,
-        "total_departments": len(departments),
-        "pending_requests": pending_requests,
-        "approved_requests": approved_requests,
-        "rejected_requests": rejected_requests,
-        "currently_outside": currently_outside,
-        "expiring_soon": expiring_soon,
-        "trends": trends,
-        "department_breakdown": department_breakdown,
+        "report_date": today.isoformat(),
+        "timezone": "Asia/Kolkata",
+        "departments": department_rows,
     }
 
 

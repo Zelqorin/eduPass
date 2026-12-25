@@ -1,90 +1,100 @@
+import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { Toaster } from "sonner";
 import { NAV_ITEMS } from "@/config/navigation";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import { AppShell } from "@/components/layout/AppShell";
-import { DashboardPage } from "@/pages/DashboardPage";
 import { LoginPage } from "@/pages/LoginPage";
 import { ModulePlaceholderPage } from "@/pages/ModulePlaceholderPage";
-import { DepartmentsPage } from "@/pages/DepartmentsPage";
-import { AcademicStructurePage } from "@/pages/AcademicStructurePage";
-import { PermissionCategoriesPage } from "@/pages/PermissionCategoriesPage";
+
+const DashboardPage = lazy(() =>
+  import("@/pages/DashboardPage").then((module) => ({
+    default: module.DashboardPage,
+  }))
+);
+const DepartmentsPage = lazy(() =>
+  import("@/pages/DepartmentsPage").then((module) => ({
+    default: module.DepartmentsPage,
+  }))
+);
+const FacultyPage = lazy(() =>
+  import("@/pages/FacultyPage").then((module) => ({
+    default: module.FacultyPage,
+  }))
+);
+const FacultyAssignmentsPage = lazy(() =>
+  import("@/pages/FacultyAssignmentsPage").then((module) => ({
+    default: module.FacultyAssignmentsPage,
+  }))
+);
+const PermissionRequestsPage = lazy(() =>
+  import("@/pages/PermissionRequestsPage").then((module) => ({
+    default: module.PermissionRequestsPage,
+  }))
+);
+const StudentsPage = lazy(() =>
+  import("@/pages/StudentsPage").then((module) => ({
+    default: module.StudentsPage,
+  }))
+);
 
 export function App() {
   const secondaryItems = NAV_ITEMS.filter((item) => item.id !== "dashboard");
 
   return (
     <>
-      <Routes>
-        <Route path="/login" element={<LoginPage />} />
+      <Suspense
+        fallback={
+          <div
+            role="status"
+            className="flex min-h-48 items-center justify-center text-sm text-muted-foreground"
+          >
+            Loading page...
+          </div>
+        }
+      >
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
 
-        <Route
-          path="/"
-          element={
-            <ProtectedRoute>
-              <AppShell />
-            </ProtectedRoute>
-          }
-        >
-          <Route index element={<Navigate to="/dashboard" replace />} />
-          <Route path="dashboard" element={<DashboardPage />} />
+          <Route
+            path="/"
+            element={
+              <ProtectedRoute>
+                <AppShell />
+              </ProtectedRoute>
+            }
+          >
+            <Route index element={<Navigate to="/dashboard" replace />} />
+            <Route path="dashboard" element={<DashboardPage />} />
 
-          {secondaryItems.map((item) => {
-            if (item.id === "departments") {
-              return (
-                <Route
-                  key={item.id}
-                  path={item.path.replace(/^\/+/, "")}
-                  element={
-                    <ProtectedRoute allowedRoles={item.roles}>
-                      <DepartmentsPage />
-                    </ProtectedRoute>
-                  }
-                />
-              );
-            }
-            if (item.id === "academic") {
-              return (
-                <Route
-                  key={item.id}
-                  path={item.path.replace(/^\/+/, "")}
-                  element={
-                    <ProtectedRoute allowedRoles={item.roles}>
-                      <AcademicStructurePage />
-                    </ProtectedRoute>
-                  }
-                />
-              );
-            }
-            if (item.id === "categories") {
-              return (
-                <Route
-                  key={item.id}
-                  path={item.path.replace(/^\/+/, "")}
-                  element={
-                    <ProtectedRoute allowedRoles={item.roles}>
-                      <PermissionCategoriesPage />
-                    </ProtectedRoute>
-                  }
-                />
-              );
-            }
-            return (
+            {secondaryItems.map((item) => (
               <Route
                 key={item.id}
                 path={item.path.replace(/^\/+/, "")}
                 element={
                   <ProtectedRoute allowedRoles={item.roles}>
-                    <ModulePlaceholderPage item={item} />
+                    {item.id === "departments" ? (
+                      <DepartmentsPage />
+                    ) : item.id === "students" ? (
+                      <StudentsPage />
+                    ) : item.id === "faculty" ? (
+                      <FacultyPage />
+                    ) : item.id === "faculty-assignments" ? (
+                      <FacultyAssignmentsPage />
+                    ) : item.id === "requests" ? (
+                      <PermissionRequestsPage />
+                    ) : (
+                      <ModulePlaceholderPage item={item} />
+                    )}
                   </ProtectedRoute>
                 }
               />
-            );
-          })}
-        </Route>
+            ))}
+          </Route>
 
-        <Route path="*" element={<Navigate to="/dashboard" replace />} />
-      </Routes>
+          <Route path="*" element={<Navigate to="/dashboard" replace />} />
+        </Routes>
+      </Suspense>
 
       <Toaster position="top-right" richColors closeButton />
     </>

@@ -5,6 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
+from postgrest.exceptions import APIError
 
 from app.core.permissions import require_roles
 from app.core.supabase import admin_supabase
@@ -16,6 +17,7 @@ DOCUMENT_BUCKET = "permission-documents"
 
 class AssignSectionRequest(BaseModel):
     faculty_id: UUID
+    academic_year_id: UUID
     section_id: UUID
 
 
@@ -37,6 +39,28 @@ def _get_assigned_section_ids(faculty_id: str) -> list[str]:
         .execute()
     ).data or []
     return [item["section_id"] for item in assignments]
+
+
+def _related_record(value):
+    if isinstance(value, list):
+        return value[0] if value else {}
+    return value or {}
+
+
+def _assignment_faculty_record(profile: dict) -> dict:
+    faculty_profile = _related_record(profile.get("faculty_profiles"))
+    department = _related_record(profile.get("departments"))
+    return {
+        "faculty_id": profile["id"],
+        "college_id": profile["college_id"],
+        "full_name": profile["full_name"],
+        "role": profile["role"],
+        "employee_id": faculty_profile.get("employee_id"),
+        "designation": faculty_profile.get("designation"),
+        "is_active": profile["is_active"],
+        "department_id": profile["department_id"],
+        "department_name": department.get("name"),
+    }
 
 
 def _parse_iso(ts: str) -> datetime:
@@ -590,17 +614,197 @@ def get_faculty_currently_outside(
     ]
 
 
+@router.get("/assignment-options")
+def get_section_assignment_options(
+    department_id: UUID = Query(...),
+    academic_year_id: UUID = Query(...),
+    section_id: UUID = Query(...),
+    user: dict = Depends(require_roles("admin")),
+):
+    section_response = (
+        admin_supabase.table("sections")
+        .select("id, department_id, academic_year_id")
+        .eq("id", str(section_id))
+        .maybe_single()
+        .execute()
+    )
+    section = section_response.data if section_response is not None else None
+    if not section:
+        raise HTTPException(404, "Section not found")
+    if section["department_id"] != str(department_id):
+        raise HTTPException(400, "Section does not belong to the selected department")
+    if section["academic_year_id"] != str(academic_year_id):
+        raise HTTPException(400, "Section does not belong to the selected academic year")
+
+    sections = (
+        admin_supabase.table("sections")
+        .select("id")
+        .eq("department_id", str(department_id))
+        .eq("academic_year_id", str(academic_year_id))
+        .execute()
+        .data
+        or []
+    )
+    section_ids = [item["id"] for item in sections]
+    assignments = (
+        admin_supabase.table("faculty_section_assignments")
+        .select("id, faculty_id, section_id")
+        .in_("section_id", section_ids)
+        .execute()
+        .data
+        or []
+    )
+    section_assignments = [
+        item for item in assignments if item["section_id"] == str(section_id)
+    ]
+    section_faculty_ids = list({
+        item["faculty_id"] for item in section_assignments
+    })
+    assigned_faculty_ids = {
+        item["faculty_id"] for item in assignments
+    }
+
+    eligible_profiles = (
+        admin_supabase.table("profiles")
+        .select(
+            "id, college_id, full_name, role, department_id, is_active, "
+            "faculty_profiles!inner(employee_id, designation), departments(name)"
+        )
+        .eq("department_id", str(department_id))
+        .eq("role", "faculty")
+        .eq("is_active", True)
+        .order("full_name")
+        .execute()
+        .data
+        or []
+    )
+    assigned_profiles = (
+        admin_supabase.table("profiles")
+        .select(
+            "id, college_id, full_name, role, department_id, is_active, "
+            "faculty_profiles(employee_id, designation), departments(name)"
+        )
+        .in_("id", section_faculty_ids)
+        .execute()
+        .data
+        or []
+        if section_faculty_ids
+        else []
+    )
+    assigned_profiles_by_id = {
+        profile["id"]: profile for profile in assigned_profiles
+    }
+
+    return {
+        "unassigned_faculty": [
+            _assignment_faculty_record(profile)
+            for profile in eligible_profiles
+            if profile["id"] not in assigned_faculty_ids
+        ],
+        "assigned_faculty": [
+            {
+                "assignment_id": assignment["id"],
+                **_assignment_faculty_record(
+                    assigned_profiles_by_id[assignment["faculty_id"]]
+                ),
+            }
+            for assignment in section_assignments
+            if assignment["faculty_id"] in assigned_profiles_by_id
+        ],
+    }
+
+
 @router.post("/assign-section")
 def assign_section(
     data: AssignSectionRequest,
     user: dict = Depends(require_roles("admin")),
 ):
-    result = admin_supabase.table("faculty_section_assignments").insert({
-        "faculty_id": str(data.faculty_id),
-        "section_id": str(data.section_id),
-    }).execute()
+    section_response = (
+        admin_supabase.table("sections")
+        .select("id, department_id, academic_year_id")
+        .eq("id", str(data.section_id))
+        .maybe_single()
+        .execute()
+    )
+    section = section_response.data if section_response is not None else None
+    if not section:
+        raise HTTPException(404, "Section not found")
+    if section["academic_year_id"] != str(data.academic_year_id):
+        raise HTTPException(400, "Section does not belong to the selected academic year")
+
+    faculty_response = (
+        admin_supabase.table("profiles")
+        .select("id, role, department_id, is_active, faculty_profiles!inner(profile_id)")
+        .eq("id", str(data.faculty_id))
+        .eq("role", "faculty")
+        .maybe_single()
+        .execute()
+    )
+    faculty = faculty_response.data if faculty_response is not None else None
+    if not faculty:
+        raise HTTPException(404, "Faculty record not found")
+    if not faculty["is_active"]:
+        raise HTTPException(409, "Inactive faculty cannot be assigned")
+    if faculty["department_id"] != section["department_id"]:
+        raise HTTPException(400, "Faculty and section must belong to the same department")
+
+    sections = (
+        admin_supabase.table("sections")
+        .select("id")
+        .eq("department_id", section["department_id"])
+        .eq("academic_year_id", str(data.academic_year_id))
+        .execute()
+        .data
+        or []
+    )
+    section_ids = [item["id"] for item in sections]
+    assignments = (
+        admin_supabase.table("faculty_section_assignments")
+        .select("id, faculty_id, section_id")
+        .in_("section_id", section_ids)
+        .execute()
+        .data
+        or []
+    )
+    if any(item["section_id"] == section["id"] for item in assignments):
+        raise HTTPException(409, "Section already has a faculty assignment")
+    if any(
+        item["faculty_id"] == str(data.faculty_id)
+        for item in assignments
+    ):
+        raise HTTPException(
+            409,
+            "Faculty member is already assigned to a section in this department",
+        )
+
+    try:
+        result = admin_supabase.table("faculty_section_assignments").insert({
+            "faculty_id": str(data.faculty_id),
+            "section_id": str(data.section_id),
+        }).execute()
+    except APIError as error:
+        if error.code == "23505":
+            raise HTTPException(409, "Section or faculty assignment already exists") from error
+        raise HTTPException(500, "Faculty assignment failed") from error
 
     return {"message": "Faculty assigned to section", "data": result.data}
+
+
+@router.delete("/unassign-section/{assignment_id}")
+def unassign_section(
+    assignment_id: UUID,
+    user: dict = Depends(require_roles("admin")),
+):
+    result = (
+        admin_supabase.table("faculty_section_assignments")
+        .delete()
+        .eq("id", str(assignment_id))
+        .select("id")
+        .execute()
+    )
+    if not result.data:
+        raise HTTPException(404, "Faculty assignment not found")
+    return {"message": "Faculty unassigned from section"}
 
 
 @router.post("/assign-cr")

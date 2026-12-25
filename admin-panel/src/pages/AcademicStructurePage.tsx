@@ -107,7 +107,9 @@ export function AcademicStructurePage() {
                           <td className="p-3">{section.student_count ?? "-"}</td>
                           <td className="p-3">{section.cr_count ?? "-"}</td>
                           <td className="p-3 text-muted-foreground">
-                            {new Date(section.created_at).toLocaleDateString()}
+                            {section.created_at
+                              ? new Date(section.created_at).toLocaleDateString()
+                              : "-"}
                           </td>
                         </tr>
                       ))}
