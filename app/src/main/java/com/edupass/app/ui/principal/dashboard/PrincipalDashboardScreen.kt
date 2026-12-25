@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import com.edupass.app.R
 import com.edupass.app.data.remote.dto.PrincipalDashboardDto
 import com.edupass.app.data.remote.dto.PrincipalRequestSummaryDto
+import com.edupass.app.ui.components.EduPassTopHeader
 import com.edupass.app.ui.components.PrincipalBottomNavBar
 import com.edupass.app.ui.faculty.FacultyFormatters
 import com.edupass.app.ui.theme.EduPassBlue
@@ -85,6 +86,9 @@ fun PrincipalDashboardScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = EduPassScreenBg,
+        topBar = {
+            EduPassTopHeader(showNotificationBell = false)
+        },
         bottomBar = {
             PrincipalBottomNavBar(
                 selectedTab = 0, // Home selected
@@ -99,13 +103,10 @@ fun PrincipalDashboardScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .statusBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.Start
         ) {
-            // Header
-            PrincipalTopHeader()
 
             Spacer(modifier = Modifier.height(20.dp))
 

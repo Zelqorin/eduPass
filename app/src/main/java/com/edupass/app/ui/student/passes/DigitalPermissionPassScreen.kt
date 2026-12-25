@@ -93,7 +93,6 @@ fun DigitalPermissionPassScreen(
         containerColor = EduPassScreenBg,
         topBar = {
             EduPassTopHeader(
-                title = "Active Passes",
                 onNotificationClick = onNotificationClick
             )
         },
@@ -110,7 +109,6 @@ fun DigitalPermissionPassScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .background(EduPassScreenBg)
-                .statusBarsPadding()
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 12.dp),

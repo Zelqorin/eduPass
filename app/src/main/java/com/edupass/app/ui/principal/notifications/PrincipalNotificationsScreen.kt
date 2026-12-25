@@ -51,6 +51,7 @@ import com.edupass.app.ui.theme.EduPassCardBorder
 import com.edupass.app.ui.theme.EduPassNavy
 import com.edupass.app.ui.theme.EduPassScreenBg
 import com.edupass.app.ui.theme.EduPassTextMuted
+import com.edupass.app.ui.components.EduPassTopHeader
 import com.edupass.app.ui.theme.EduPassTextSecondary
 import com.edupass.app.ui.theme.EduPassTheme
 import com.edupass.app.ui.theme.EduPassWhite
@@ -145,6 +146,9 @@ fun PrincipalNotificationsScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = EduPassScreenBg,
+        topBar = {
+            EduPassTopHeader(showNotificationBell = false)
+        },
         bottomBar = {
             PrincipalBottomNavBar(
                 selectedIndex = selectedNavIndex,
@@ -164,13 +168,10 @@ fun PrincipalNotificationsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .statusBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.Start
         ) {
-            // 1. Header: Logo, App Name, Principal Role
-            PrincipalTopHeader()
 
             Spacer(modifier = Modifier.height(24.dp))
 

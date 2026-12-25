@@ -54,6 +54,7 @@ import com.edupass.app.ui.faculty.requests.ReviewRequestScreen
 import com.edupass.app.ui.faculty.sections.SectionOverviewScreen
 import com.edupass.app.ui.login.ChangePasswordScreen
 import com.edupass.app.ui.login.LoginScreen
+import com.edupass.app.ui.login.UserRole
 import com.edupass.app.ui.principal.approvals.PrincipalPendingApprovalsScreen
 import com.edupass.app.ui.principal.approvals.PrincipalQueueFilter
 import com.edupass.app.ui.principal.approvals.PrincipalReviewRequestScreen
@@ -954,13 +955,13 @@ class MainActivity : ComponentActivity() {
                         LoginScreen(
                             isLoading = isAuthLoading,
                             errorMessage = authError,
-                            onSignInClick = { collegeId, password ->
+                            onSignInClick = { collegeId, password, selectedRole ->
 
                                 authError = null
-                                isAuthLoading = true
 
                                 coroutineScope.launch {
 
+                                    isAuthLoading = true
                                     try {
                                         val result = authRepository.login(
                                             collegeId = collegeId,
@@ -969,15 +970,54 @@ class MainActivity : ComponentActivity() {
 
                                         result.onSuccess { auth ->
 
+                                            val actualRole = auth.profile.role
+                                                .trim()
+                                                .lowercase()
+                                            val expectedRole = selectedRole.name.lowercase()
+
+                                            val supportedRoles =
+                                                setOf("student", "faculty", "hod", "principal")
+
+                                            // Unsupported mobile role (e.g. Admin): discard session,
+                                            // stay on Login, never reveal a matched dashboard.
+                                            if (!supportedRoles.contains(actualRole)) {
+                                                accessToken = null
+                                                loggedInProfile = null
+                                                loggedInStudentProfile = null
+                                                loggedInStudentRoll = ""
+                                                authError =
+                                                    "This account ($actualRole) cannot sign in here. " +
+                                                        "Please use the appropriate portal."
+                                                return@onSuccess
+                                            }
+
+                                            // Role mismatch: discard session, stay on Login,
+                                            // show a clear error. Do not navigate or fetch dashboard data.
+                                            if (actualRole != expectedRole) {
+                                                accessToken = null
+                                                loggedInProfile = null
+                                                loggedInStudentProfile = null
+                                                loggedInStudentRoll = ""
+                                                val actualDisplay =
+                                                    UserRole.entries.firstOrNull {
+                                                        it.name.equals(
+                                                            actualRole,
+                                                            ignoreCase = true
+                                                        )
+                                                    }?.displayName
+                                                        ?: actualRole
+                                                authError =
+                                                    "This account is registered as $actualDisplay. " +
+                                                        "Please select '$actualDisplay' under " +
+                                                        "'Sign in as' to continue."
+                                                return@onSuccess
+                                            }
+
                                             accessToken = auth.accessToken
                                             loggedInProfile = auth.profile
                                             loggedInStudentProfile = auth.studentProfile
 
-                                            val role = auth.profile.role
-                                                .trim()
-                                                .lowercase()
-
-                                            if (role == "student") {
+                                            if (actualRole == "student") {
                                                 loggedInStudentRoll =
                                                     auth.profile.college_id
                                                         .trim()
@@ -990,7 +1030,7 @@ class MainActivity : ComponentActivity() {
                                             ) {
                                                 currentScreen = Screen.ChangePassword
                                             } else {
-                                                currentScreen = when (role) {
+                                                currentScreen = when (actualRole) {
                                                     "student" ->
                                                         Screen.StudentDashBoard
 

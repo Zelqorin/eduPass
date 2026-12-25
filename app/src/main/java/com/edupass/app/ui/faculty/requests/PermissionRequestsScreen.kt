@@ -44,7 +44,7 @@ import com.edupass.app.ui.faculty.FacultyDimens
 import com.edupass.app.ui.faculty.FacultyFormatters
 import com.edupass.app.ui.faculty.FacultyIconChip
 import com.edupass.app.ui.faculty.FacultyIcons
-import com.edupass.app.ui.faculty.FacultyTopHeader
+import com.edupass.app.ui.components.EduPassTopHeader
 import com.edupass.app.ui.theme.EduPassTheme
 
 enum class FacultyRequestFilter(val apiStatus: String?, val label: String) {
@@ -80,6 +80,9 @@ fun PermissionRequestsScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = FacultyColors.Background,
+        topBar = {
+            EduPassTopHeader(onNotificationClick = onNotificationClick)
+        },
         bottomBar = {
             FacultyBottomNavBar(
                 selectedTabIndex = 1,
@@ -99,11 +102,9 @@ fun PermissionRequestsScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .statusBarsPadding()
                 .padding(horizontal = FacultyDimens.ScreenPadding)
         ) {
             Spacer(modifier = Modifier.height(16.dp))
-            FacultyTopHeader(spacedSubtitle = true, onNotificationClick = onNotificationClick)
 
             Spacer(modifier = Modifier.height(25.dp))
 

@@ -27,6 +27,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -51,7 +52,7 @@ import com.edupass.app.ui.faculty.FacultyColors
 import com.edupass.app.ui.faculty.FacultyDimens
 import com.edupass.app.ui.faculty.FacultyFormatters
 import com.edupass.app.ui.faculty.FacultyIcons
-import com.edupass.app.ui.faculty.FacultyTopHeader
+import com.edupass.app.ui.components.EduPassTopHeader
 import com.edupass.app.ui.theme.EduPassTheme
 
 @Composable
@@ -72,19 +73,24 @@ fun ReviewRequestScreen(
     var remarksText by remember(detail?.id) { mutableStateOf("") }
     var localValidationError by remember(detail?.id) { mutableStateOf<String?>(null) }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(FacultyColors.Background)
-            .verticalScroll(rememberScrollState())
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = FacultyDimens.ScreenPadding)
-    ) {
-        Spacer(modifier = Modifier.height(16.dp))
-        FacultyTopHeader(spacedSubtitle = true, onNotificationClick = onNotificationClick)
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = FacultyColors.Background,
+        topBar = {
+            EduPassTopHeader(onNotificationClick = onNotificationClick)
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = FacultyDimens.ScreenPadding)
+        ) {
+            Spacer(modifier = Modifier.height(16.dp))
 
-        Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(24.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -629,6 +635,7 @@ fun ReviewRequestScreen(
 
         Spacer(modifier = Modifier.height(28.dp))
     }
+}
 }
 
 @Composable

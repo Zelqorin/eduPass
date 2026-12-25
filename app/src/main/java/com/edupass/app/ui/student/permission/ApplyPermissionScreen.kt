@@ -29,6 +29,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -102,28 +103,34 @@ fun ApplyPermissionScreen(
 ) {
     var validationError by remember { mutableStateOf<String?>(null) }
 
-    // Wrap everything in a Box to allow floating the Next button at the bottom
-    Box(
+    // Wrap everything in a Scaffold to allow floating the Next button at the bottom
+    Scaffold(
         modifier = modifier
-            .fillMaxSize()
-            .background(EduPassScreenBg)
-    ) {
-        // Scrollable Content Column
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp)
-                .padding(bottom = 90.dp), // Extra padding so the floating button doesn't cover the last input
-            horizontalAlignment = Alignment.Start
-        ) {
-            // 1. Header Bar: Back Button + College Logo + App Title + Notification Button
+            .fillMaxSize(),
+        containerColor = EduPassScreenBg,
+        topBar = {
             EduPassTopHeader(
                 showBackButton = true,
                 onBackClick = onBackClick,
                 onNotificationClick = onNotificationClick,
             )
+        }
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(EduPassScreenBg)
+        ) {
+            // Scrollable Content Column
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
+                    .padding(bottom = 90.dp), // Extra padding so the floating button doesn't cover the last input
+                horizontalAlignment = Alignment.Start
+            ) {
 
             Spacer(modifier = Modifier.height(24.dp))
 
@@ -236,6 +243,7 @@ fun ApplyPermissionScreen(
             }
         }
     }
+}
 }
 
 

@@ -136,22 +136,22 @@ fun DocumentUploadScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = EduPassScreenBg,
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .statusBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            horizontalAlignment = Alignment.Start
-        ) {
-            // 1. Header Bar: College Logo + App Name + Notification Bell
+        topBar = {
             EduPassTopHeader(
                 showBackButton = true,
                 onBackClick = onBackClick,
                 onNotificationClick = onNotificationClick
             )
+        },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.Start
+        ) {
 
             Spacer(modifier = Modifier.height(24.dp))
 

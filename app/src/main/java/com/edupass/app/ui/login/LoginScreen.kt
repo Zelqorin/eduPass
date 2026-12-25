@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
@@ -82,7 +83,7 @@ fun LoginScreen(
     modifier: Modifier = Modifier,
     isLoading: Boolean = false,
     errorMessage: String? = null,
-    onSignInClick: (collegeId: String, password: String) -> Unit = { _, _ -> }
+    onSignInClick: (collegeId: String, password: String, role: UserRole) -> Unit = { _, _, _ -> }
 ) {
     var collegeId by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
@@ -203,7 +204,7 @@ fun LoginScreen(
                     enabled = !isLoading,
                     onClick = {
                         focusManager.clearFocus()
-                        onSignInClick(collegeId, password)
+                        onSignInClick(collegeId, password, selectedRole)
                     },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -211,7 +212,9 @@ fun LoginScreen(
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = EduPassBlue,
-                        contentColor = EduPassWhite
+                        contentColor = EduPassWhite,
+                        disabledContainerColor = EduPassBlue,
+                        disabledContentColor = EduPassWhite
                     ),
                     elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
                 ) {
@@ -222,8 +225,9 @@ fun LoginScreen(
                         if (isLoading) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp,
-                                color = EduPassWhite
+                                strokeWidth = 2.5.dp,
+                                color = EduPassWhite,
+                                trackColor = Color.Transparent
                             )
                         } else {
                             Text("Sign in", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)

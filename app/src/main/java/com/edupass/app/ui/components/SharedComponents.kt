@@ -54,7 +54,7 @@ data class EduPassNavItem(
 @Composable
 fun EduPassTopHeader(
     modifier: Modifier = Modifier,
-    title: String = "EduPass",
+    title: String = "eduPass",
     subtitle: String? = null,
     showBackButton: Boolean = false,
     onBackClick: () -> Unit = {},
@@ -67,7 +67,8 @@ fun EduPassTopHeader(
         modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .padding(horizontal = 20.dp)
+            .height(60.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {

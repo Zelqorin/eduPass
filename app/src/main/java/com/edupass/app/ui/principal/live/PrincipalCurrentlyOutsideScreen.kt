@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import com.edupass.app.R
 import com.edupass.app.data.remote.dto.DepartmentDto
 import com.edupass.app.data.remote.dto.PrincipalOutsideStudentDto
+import com.edupass.app.ui.components.EduPassTopHeader
 import com.edupass.app.ui.components.PrincipalBottomNavBar
 import com.edupass.app.ui.faculty.FacultyFormatters
 import com.edupass.app.ui.theme.EduPassBlue
@@ -111,6 +112,9 @@ fun PrincipalCurrentlyOutsideScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = EduPassScreenBg,
+        topBar = {
+            EduPassTopHeader(showNotificationBell = false)
+        },
         bottomBar = {
             PrincipalBottomNavBar(
                 selectedTab = 2, // Live selected
@@ -125,13 +129,10 @@ fun PrincipalCurrentlyOutsideScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .statusBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.Start
         ) {
-            // Header
-            PrincipalHeader()
 
             Spacer(modifier = Modifier.height(20.dp))
 

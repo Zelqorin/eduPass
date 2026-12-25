@@ -30,6 +30,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -63,6 +64,7 @@ import com.edupass.app.ui.theme.EduPassNavy
 import com.edupass.app.ui.theme.EduPassRed
 import com.edupass.app.ui.theme.EduPassScreenBg
 import com.edupass.app.ui.theme.EduPassTextMuted
+import com.edupass.app.ui.components.EduPassTopHeader
 import com.edupass.app.ui.theme.EduPassTextSecondary
 import com.edupass.app.ui.theme.EduPassTheme
 import com.edupass.app.ui.theme.EduPassWhite
@@ -106,20 +108,24 @@ fun PrincipalReviewRequestScreen(
     var remarksText by remember(detail?.id) { mutableStateOf("") }
     var localValidationError by remember(detail?.id) { mutableStateOf<String?>(null) }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(EduPassScreenBg)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = EduPassScreenBg,
+        topBar = {
+            EduPassTopHeader(showNotificationBell = false)
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.Start
-    ) {
-        // 1. Top Header: Logo, EduPass title, Principal role
-        PrincipalTopHeader()
+        ) {
 
-        Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
         // 2. Eyebrow: Shield Icon + "PRINCIPAL APPROVAL" + Back
         Row(
@@ -668,6 +674,7 @@ fun PrincipalReviewRequestScreen(
 
         Spacer(modifier = Modifier.height(24.dp))
     }
+}
 }
 
 // ---------------------------------------------------------------------------

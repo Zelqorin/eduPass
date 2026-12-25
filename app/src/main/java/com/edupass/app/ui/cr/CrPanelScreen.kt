@@ -44,6 +44,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.edupass.app.R
+import com.edupass.app.ui.components.EduPassTopHeader
 import com.edupass.app.ui.components.SharedIcons
 import com.edupass.app.ui.faculty.FacultyColors
 import com.edupass.app.ui.shared.CrAssignmentStore
@@ -82,13 +83,20 @@ fun CrPanelScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = CrColors.Background
+        containerColor = CrColors.Background,
+        topBar = {
+            EduPassTopHeader(
+                showBackButton = true,
+                onBackClick = onBackClick,
+                showNotificationBell = false,
+                trailingContent = { CrViewOnlyPill() }
+            )
+        }
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .statusBarsPadding(),
+                .padding(innerPadding),
             contentPadding = PaddingValues(
                 start = CrDimens.ScreenPadding,
                 end = CrDimens.ScreenPadding,
@@ -99,54 +107,6 @@ fun CrPanelScreen(
         ) {
             item(key = "cr_panel_header") {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    // Clean top bar: Back button + EduPass logo + View-only badge (no Sign Out clutter)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(11.dp),
-                                color = CrColors.White,
-                                border = BorderStroke(1.dp, CrColors.Border),
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(11.dp))
-                                    .clickable { onBackClick() }
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Image(
-                                        imageVector = SharedIcons.BackArrow,
-                                        contentDescription = "Back to Student Home",
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Image(
-                                painter = painterResource(id = R.drawable.ic_edupass_logo),
-                                contentDescription = "EduPass Logo",
-                                modifier = Modifier.size(32.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "CR Panel",
-                                color = CrColors.Navy,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.width(8.dp))
-                        CrViewOnlyPill()
-                    }
-
                     Spacer(modifier = Modifier.height(18.dp))
 
                     // Compact section summary card

@@ -20,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -35,7 +36,7 @@ import com.edupass.app.ui.faculty.FacultyColors
 import com.edupass.app.ui.faculty.FacultyDimens
 import com.edupass.app.ui.faculty.FacultyIconChip
 import com.edupass.app.ui.faculty.FacultyIcons
-import com.edupass.app.ui.faculty.FacultyTopHeader
+import com.edupass.app.ui.components.EduPassTopHeader
 import com.edupass.app.ui.theme.EduPassTheme
 
 private data class FacultyReport(
@@ -64,18 +65,23 @@ fun FacultyReportsScreen(
         FacultyReport("Currently Outside Report", "Students with Active permissions", 6)
     )
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(FacultyColors.Background)
-            .verticalScroll(rememberScrollState())
-            .statusBarsPadding()
-            .padding(horizontal = FacultyDimens.ScreenPadding)
-    ) {
-        Spacer(modifier = Modifier.height(16.dp))
-        FacultyTopHeader(subtitle = "Faculty · Reports", onNotificationClick = onNotificationClick)
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = FacultyColors.Background,
+        topBar = {
+            EduPassTopHeader(onNotificationClick = onNotificationClick)
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = FacultyDimens.ScreenPadding)
+        ) {
+            Spacer(modifier = Modifier.height(16.dp))
 
-        Spacer(modifier = Modifier.height(25.dp))
+            Spacer(modifier = Modifier.height(25.dp))
 
         Column(
             modifier = Modifier
@@ -217,6 +223,7 @@ fun FacultyReportsScreen(
 
         Spacer(modifier = Modifier.height(26.dp))
     }
+}
 }
 
 @Composable

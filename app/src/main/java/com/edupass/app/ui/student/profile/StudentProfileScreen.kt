@@ -76,8 +76,7 @@ fun StudentProfileScreen(
         containerColor = EduPassScreenBg,
         topBar = {
             EduPassTopHeader(
-                showNotificationBell = false,
-                trailingLabel = "Student"
+                showNotificationBell = false
             )
         },
         bottomBar = {
