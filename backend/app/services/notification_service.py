@@ -9,16 +9,22 @@ from app.core.supabase import admin_supabase
 
 logger = logging.getLogger(__name__)
 
+# Maximum number of retry attempts for transient multicast failures.
+MAX_SEND_RETRIES = 2
+
+# Firebase Admin SDK multicast limit: up to 500 tokens per call.
+MULTICAST_TOKEN_LIMIT = 500
+
 
 def send_push_notification(user_id: str, title: str, message: str):
     """Send a push notification to all of a user's registered device tokens.
 
-    Firebase is initialized (lazily) before sending, and the initialized app is
-    passed explicitly to :func:`firebase_admin.messaging.send`. Unregistered
-    tokens are removed from Supabase.
+    Uses Firebase Admin SDK multicast (send_each_for_multicast) for efficient
+    delivery to multiple devices in a single API call. Delivery failures for
+    one device do not prevent delivery to other devices.
 
-    Returns a delivery summary dict with ``sent``, ``failed``, ``skipped`` and
-    ``reason`` fields:
+    Returns a delivery summary dict with ``sent``, ``failed``, ``skipped``
+    and ``reason`` fields:
 
     - Firebase unavailable: ``{"sent": 0, "failed": 0, "skipped": True,
       "reason": "firebase_unavailable"}``
@@ -29,16 +35,19 @@ def send_push_notification(user_id: str, title: str, message: str):
     - Normal delivery: ``{"sent": n, "failed": m, "skipped": False,
       "reason": None}``
 
+    Permanently invalid tokens (UnregisteredError) are removed from Supabase.
+    Transient failures are retried up to MAX_SEND_RETRIES times before being
+    counted as failed; the token is NOT removed for transient failures.
+
     Firebase/Supabase unavailability or delivery errors are logged and do not
     raise, so unrelated API workflows keep working.
     """
     try:
         app = get_firebase_app()
-    except Exception as error:
+    except Exception:
         logger.error(
-            "Firebase is not available; push notification for user %s was not sent: %s",
+            "Firebase is not available; push notification for user %s was not sent",
             user_id,
-            error,
         )
         return {
             "sent": 0,
@@ -54,11 +63,10 @@ def send_push_notification(user_id: str, title: str, message: str):
             .eq("user_id", user_id)
             .execute()
         ).data or []
-    except Exception as error:
+    except Exception:
         logger.error(
-            "Failed to look up device tokens for user %s: %s",
+            "Failed to look up device tokens for user %s",
             user_id,
-            error,
         )
         return {
             "sent": 0,
@@ -75,36 +83,89 @@ def send_push_notification(user_id: str, title: str, message: str):
             "reason": "no_registered_devices",
         }
 
-    sent = 0
-    failed = 0
-
+    # Extract valid tokens, preserving order for response mapping.
+    tokens = []
     for device in devices:
         token = device.get("fcm_token") if isinstance(device, dict) else None
-        if not token:
-            continue
+        if token:
+            tokens.append(token)
 
-        notification = messaging.Message(
+    if not tokens:
+        return {
+            "sent": 0,
+            "failed": 0,
+            "skipped": False,
+            "reason": "no_registered_devices",
+        }
+
+    sent = 0
+    failed = 0
+    tokens_to_remove = []
+
+    # Process tokens in chunks respecting Firebase multicast limits.
+    for chunk_start in range(0, len(tokens), MULTICAST_TOKEN_LIMIT):
+        chunk_tokens = tokens[chunk_start:chunk_start + MULTICAST_TOKEN_LIMIT]
+
+        multicast_message = messaging.MulticastMessage(
             notification=messaging.Notification(title=title, body=message),
-            token=token,
+            tokens=chunk_tokens,
         )
 
-        try:
-            messaging.send(notification, app=app)
-            sent += 1
-        except UnregisteredError:
-            # Remove expired or unregistered device tokens.
+        # Send with bounded retry for transient systemic failures.
+        response = None
+        for attempt in range(MAX_SEND_RETRIES):
             try:
-                admin_supabase.table("device_tokens").delete().eq("fcm_token", token).execute()
-            except Exception as cleanup_error:
-                logger.error(
-                    "Failed to remove unregistered token %s: %s",
-                    token,
-                    cleanup_error,
+                response = messaging.send_each_for_multicast(
+                    multicast_message, app=app
                 )
-            failed += 1
-        except Exception as error:
-            logger.error("FCM delivery failed for token %s: %s", token, error)
-            failed += 1
+                break
+            except UnregisteredError:
+                # All tokens in this chunk are unregistered - mark for removal.
+                tokens_to_remove.extend(chunk_tokens)
+                failed += len(chunk_tokens)
+                response = None
+                break
+            except Exception:
+                if attempt == MAX_SEND_RETRIES - 1:
+                    logger.error(
+                        "Multicast send failed for user %s after %d attempts",
+                        user_id,
+                        MAX_SEND_RETRIES,
+                    )
+                    failed += len(chunk_tokens)
+                # else: retry on next iteration
+
+        if response is None:
+            # All retry attempts exhausted or all tokens unregistered.
+            continue
+
+        # Map individual responses back to tokens using index position.
+        for i, msg_response in enumerate(response.responses):
+            token = chunk_tokens[i]
+            if msg_response.success:
+                sent += 1
+            else:
+                exception = msg_response.exception
+                if isinstance(exception, UnregisteredError):
+                    # Permanently invalid token - remove from Supabase.
+                    tokens_to_remove.append(token)
+                else:
+                    # Transient failure - do not delete token.
+                    logger.error(
+                        "FCM delivery failed for a device of user %s",
+                        user_id,
+                    )
+                failed += 1
+
+    # Remove permanently invalid tokens from Supabase.
+    for token in tokens_to_remove:
+        try:
+            admin_supabase.table("device_tokens").delete().eq("fcm_token", token).execute()
+        except Exception:
+            logger.error(
+                "Failed to remove invalid token for user %s",
+                user_id,
+            )
 
     return {
         "sent": sent,
