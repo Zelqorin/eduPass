@@ -34,6 +34,7 @@ sealed class PrincipalDestination {
 @Composable
 fun PrincipalNavGraph(
     modifier: Modifier = Modifier,
+    accessToken: String? = null,
     onSignOut: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -144,6 +145,7 @@ fun PrincipalNavGraph(
 
             is PrincipalDestination.Notifications -> {
                 PrincipalNotificationsScreen(
+                    accessToken = accessToken,
                     onHomeNavClick = {
                         navigateTo(PrincipalDestination.Dashboard)
                     },

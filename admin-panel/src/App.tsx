@@ -37,6 +37,11 @@ const StudentsPage = lazy(() =>
     default: module.StudentsPage,
   }))
 );
+const NotificationsPageLazy = lazy(() =>
+  import("@/pages/NotificationsPage").then((module) => ({
+    default: module.NotificationsPage,
+  }))
+);
 
 export function App() {
   const secondaryItems = NAV_ITEMS.filter((item) => item.id !== "dashboard");
@@ -66,6 +71,7 @@ export function App() {
           >
             <Route index element={<Navigate to="/dashboard" replace />} />
             <Route path="dashboard" element={<DashboardPage />} />
+            <Route path="notifications" element={<NotificationsPageLazy />} />
 
             {secondaryItems.map((item) => (
               <Route

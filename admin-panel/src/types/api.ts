@@ -285,3 +285,98 @@ export interface ApiErrorShape {
   detail?: string | Array<{ msg?: string; loc?: Array<string | number> }>;
   message?: string;
 }
+
+// ---------------------------------------------------------------------------
+// Notification management types
+// ---------------------------------------------------------------------------
+
+export type NotificationAudienceType =
+  | "all_students"
+  | "faculty"
+  | "department"
+  | "academic_year"
+  | "section"
+  | "individual_user";
+
+export interface NotificationAudienceOption {
+  value: NotificationAudienceType;
+  label: string;
+  requiresValue: boolean;
+  valuePlaceholder: string;
+}
+
+export const NOTIFICATION_AUDIENCE_OPTIONS: readonly NotificationAudienceOption[] = [
+  {
+    value: "all_students",
+    label: "All Students",
+    requiresValue: false,
+    valuePlaceholder: "",
+  },
+  {
+    value: "faculty",
+    label: "Faculty & HODs",
+    requiresValue: false,
+    valuePlaceholder: "",
+  },
+  {
+    value: "department",
+    label: "Specific Department",
+    requiresValue: true,
+    valuePlaceholder: "Select department",
+  },
+  {
+    value: "academic_year",
+    label: "Academic Year",
+    requiresValue: true,
+    valuePlaceholder: "Select academic year",
+  },
+  {
+    value: "section",
+    label: "Specific Section",
+    requiresValue: true,
+    valuePlaceholder: "Select section",
+  },
+  {
+    value: "individual_user",
+    label: "Individual User",
+    requiresValue: true,
+    valuePlaceholder: "Enter user ID",
+  },
+] as const;
+
+export interface NotificationCreateRequest {
+  title: string;
+  message: string;
+  audience_type: NotificationAudienceType;
+  audience_value: string | null;
+  idempotency_key: string;
+}
+
+export interface NotificationCreateResponse {
+  id: string;
+  sent: number;
+  failed: number;
+  skipped: boolean;
+  reason: string | null;
+  recipient_count: number;
+  device_count: number;
+}
+
+export interface NotificationListItem {
+  id: string;
+  user_id: string;
+  user_name: string | null;
+  user_role: string | null;
+  title: string;
+  message: string;
+  is_read: boolean;
+  created_at: string;
+}
+
+export interface NotificationDeliverySummary {
+  sent: number;
+  failed: number;
+  skipped: boolean;
+  reason: string | null;
+  recipient_count: number;
+}

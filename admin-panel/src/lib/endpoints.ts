@@ -14,6 +14,9 @@ import type {
   FacultyAssignmentOptions,
   LoginRequest,
   LoginResponse,
+  NotificationCreateRequest,
+  NotificationCreateResponse,
+  NotificationListItem,
   PermissionRequestSummary,
   PermissionType,
   FacultyDashboardStats,
@@ -150,4 +153,33 @@ export const endpoints = {
   workflow: {
     permissionTypes: () => apiRequest<PermissionType[]>("/admin/permission-types/"),
   },
+  notifications: {
+    create: (payload: NotificationCreateRequest) =>
+      apiRequest<NotificationCreateResponse>("/admin/notifications", {
+        method: "POST",
+        body: payload,
+      }),
+    list: (params?: {
+      page?: number;
+      page_size?: number;
+      search?: string;
+    }) => {
+      const searchParams = new URLSearchParams();
+      if (params?.page) searchParams.set("page", String(params.page));
+      if (params?.page_size) searchParams.set("page_size", String(params.page_size));
+      if (params?.search) searchParams.set("search", params.search);
+      const query = searchParams.toString();
+      return apiRequest<NotificationListItem[]>(
+        `/admin/notifications${query ? `?${query}` : ""}`
+      );
+    },
+  },
 };
+
+export {
+  NotificationCreateRequest,
+  NotificationCreateResponse,
+  NotificationListItem,
+};
+export type { NotificationAudienceType } from "@/types/api";
+export { NOTIFICATION_AUDIENCE_OPTIONS } from "@/types/api";
