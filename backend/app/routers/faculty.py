@@ -1,0 +1,660 @@
+
+from datetime import datetime, timezone
+from typing import Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
+
+from app.core.permissions import require_roles
+from app.core.supabase import admin_supabase
+
+router = APIRouter(prefix="/faculty", tags=["Faculty Management"])
+
+DOCUMENT_BUCKET = "permission-documents"
+
+
+class AssignSectionRequest(BaseModel):
+    faculty_id: UUID
+    section_id: UUID
+
+
+class AssignCRRequest(BaseModel):
+    student_id: UUID
+    section_id: UUID
+
+
+class FacultyDecisionRequest(BaseModel):
+    decision: Literal["approved", "rejected"]
+    remarks: str | None = Field(default=None, max_length=1000)
+
+
+def _get_assigned_section_ids(faculty_id: str) -> list[str]:
+    assignments = (
+        admin_supabase.table("faculty_section_assignments")
+        .select("section_id")
+        .eq("faculty_id", faculty_id)
+        .execute()
+    ).data or []
+    return [item["section_id"] for item in assignments]
+
+
+def _parse_iso(ts: str) -> datetime:
+    return datetime.fromisoformat(ts.replace("Z", "+00:00"))
+
+
+def _build_workflow_map(type_ids: list[str]) -> dict[str, dict[int, str]]:
+    if not type_ids:
+        return {}
+    steps = (
+        admin_supabase.table("permission_workflow_steps")
+        .select("permission_type_id, step_order, approver_role")
+        .in_("permission_type_id", list(set(type_ids)))
+        .order("step_order")
+        .execute()
+    ).data or []
+    wf_map: dict[str, dict[int, str]] = {}
+    for step in steps:
+        wf_map.setdefault(step["permission_type_id"], {})[step["step_order"]] = step["approver_role"]
+    return wf_map
+
+
+def _is_faculty_actionable(req: dict, wf_map: dict[str, dict[int, str]]) -> bool:
+    if req.get("status") != "pending":
+        return False
+    steps = wf_map.get(req.get("permission_type_id", ""), {})
+    return steps.get(req.get("current_step_order")) == "faculty"
+
+
+def _is_expired_request(req: dict, now: datetime) -> bool:
+    if req.get("status") == "expired":
+        return True
+    try:
+        return _parse_iso(req["end_at"]) < now and req.get("status") in ("pending", "approved")
+    except Exception:
+        return False
+
+
+def _format_request_summary(req: dict, wf_map: dict[str, dict[int, str]]) -> dict:
+    student = req.get("students") or {}
+    student_profile = student.get("profiles") or {}
+    section = req.get("sections") or {}
+    department = section.get("departments") or {}
+    academic_year = section.get("academic_years") or {}
+    perm_type = req.get("permission_types") or {}
+
+    type_id = req.get("permission_type_id", "")
+    steps = wf_map.get(type_id, {})
+    current_role = steps.get(req.get("current_step_order"))
+    requires_principal = "principal" in steps.values()
+
+    return {
+        "id": req["id"],
+        "student_id": req["student_id"],
+        "student_name": student_profile.get("full_name") or "Student",
+        "roll_number": student.get("roll_number") or "",
+        "semester": student.get("semester"),
+        "section_id": req["section_id"],
+        "section_name": section.get("name") or "",
+        "department_name": department.get("name") or "",
+        "academic_year": academic_year.get("name") or "",
+        "permission_type_id": type_id,
+        "permission_type_name": perm_type.get("name") or "Permission",
+        "permission_type_code": perm_type.get("code") or "",
+        "reason": req.get("reason") or "",
+        "destination": req.get("destination"),
+        "organization_name": req.get("organization_name"),
+        "contact_number": req.get("contact_number"),
+        "start_at": req["start_at"],
+        "end_at": req["end_at"],
+        "status": req["status"],
+        "current_step_order": req.get("current_step_order", 1),
+        "current_approver_role": current_role,
+        "requires_principal": requires_principal,
+        "can_faculty_act": _is_faculty_actionable(req, wf_map),
+        "submitted_at": req.get("submitted_at"),
+        "created_at": req.get("created_at"),
+    }
+
+
+@router.get("/profile")
+def get_faculty_profile(
+    user: dict = Depends(require_roles("faculty")),
+):
+    fp = (
+        admin_supabase.table("faculty_profiles")
+        .select("employee_id, designation")
+        .eq("profile_id", user["id"])
+        .maybe_single()
+        .execute()
+    ).data
+
+    dept = None
+    if user.get("department_id"):
+        dept = (
+            admin_supabase.table("departments")
+            .select("name, code")
+            .eq("id", user["department_id"])
+            .maybe_single()
+            .execute()
+        ).data
+
+    section_ids = _get_assigned_section_ids(user["id"])
+    section_names: list[str] = []
+    if section_ids:
+        sec_rows = (
+            admin_supabase.table("sections")
+            .select("name")
+            .in_("id", section_ids)
+            .order("name")
+            .execute()
+        ).data or []
+        section_names = [s["name"] for s in sec_rows]
+
+    return {
+        "employee_id": (fp or {}).get("employee_id") or user.get("college_id") or "",
+        "designation": (fp or {}).get("designation"),
+        "department_name": (dept or {}).get("name") or "",
+        "department_code": (dept or {}).get("code") or "",
+        "assigned_sections_count": len(section_ids),
+        "assigned_sections": section_names,
+    }
+
+
+@router.get("/dashboard")
+def get_faculty_dashboard(
+    user: dict = Depends(require_roles("faculty")),
+):
+    section_ids = _get_assigned_section_ids(user["id"])
+
+    dept_name = ""
+    if user.get("department_id"):
+        dept = (
+            admin_supabase.table("departments")
+            .select("name")
+            .eq("id", user["department_id"])
+            .maybe_single()
+            .execute()
+        ).data
+        dept_name = (dept or {}).get("name") or ""
+
+    if not section_ids:
+        return {
+            "department_name": dept_name,
+            "assigned_sections": 0,
+            "pending_requests": 0,
+            "approved_requests": 0,
+            "rejected_requests": 0,
+            "currently_outside": 0,
+            "expired_requests": 0,
+            "attention_requests": [],
+        }
+
+    requests = (
+        admin_supabase.table("permission_requests")
+        .select(
+            "id, student_id, section_id, permission_type_id, reason, destination, "
+            "organization_name, contact_number, start_at, end_at, status, "
+            "current_step_order, submitted_at, created_at, "
+            "permission_types(code, name), "
+            "students!inner(roll_number, semester, profiles!inner(full_name)), "
+            "sections!inner(name, departments(name), academic_years(name))"
+        )
+        .in_("section_id", section_ids)
+        .order("created_at", desc=True)
+        .execute()
+    ).data or []
+
+    wf_map = _build_workflow_map([r["permission_type_id"] for r in requests])
+    now = datetime.now(timezone.utc)
+
+    actionable = [r for r in requests if _is_faculty_actionable(r, wf_map)]
+    approved = [r for r in requests if r["status"] == "approved"]
+    rejected = [r for r in requests if r["status"] == "rejected"]
+    expired_count = sum(1 for r in requests if _is_expired_request(r, now))
+    currently_outside_count = sum(
+        1
+        for r in approved
+        if _parse_iso(r["start_at"]) <= now <= _parse_iso(r["end_at"])
+    )
+
+    return {
+        "department_name": dept_name,
+        "assigned_sections": len(section_ids),
+        "pending_requests": len(actionable),
+        "approved_requests": len(approved),
+        "rejected_requests": len(rejected),
+        "currently_outside": currently_outside_count,
+        "expired_requests": expired_count,
+        "attention_requests": [
+            _format_request_summary(r, wf_map) for r in actionable[:3]
+        ],
+    }
+
+
+@router.get("/sections")
+def get_faculty_sections(
+    user: dict = Depends(require_roles("faculty")),
+):
+    section_ids = _get_assigned_section_ids(user["id"])
+    if not section_ids:
+        return []
+
+    sections = (
+        admin_supabase.table("sections")
+        .select(
+            "id, name, "
+            "academic_year:academic_years(id, name), "
+            "department:departments(id, name, code)"
+        )
+        .in_("id", section_ids)
+        .order("name")
+        .execute()
+    ).data or []
+
+    students = (
+        admin_supabase.table("students")
+        .select("profile_id, section_id")
+        .in_("section_id", section_ids)
+        .execute()
+    ).data or []
+
+    requests = (
+        admin_supabase.table("permission_requests")
+        .select("id, section_id, permission_type_id, status, current_step_order, start_at, end_at")
+        .in_("section_id", section_ids)
+        .execute()
+    ).data or []
+
+    wf_map = _build_workflow_map([r["permission_type_id"] for r in requests])
+    now = datetime.now(timezone.utc)
+
+    student_counts: dict[str, int] = {}
+    for st in students:
+        sid = st["section_id"]
+        student_counts[sid] = student_counts.get(sid, 0) + 1
+
+    pending_counts: dict[str, int] = {}
+    approved_counts: dict[str, int] = {}
+    outside_counts: dict[str, int] = {}
+    for req in requests:
+        sid = req["section_id"]
+        if _is_faculty_actionable(req, wf_map):
+            pending_counts[sid] = pending_counts.get(sid, 0) + 1
+        if req["status"] == "approved":
+            approved_counts[sid] = approved_counts.get(sid, 0) + 1
+            if _parse_iso(req["start_at"]) <= now <= _parse_iso(req["end_at"]):
+                outside_counts[sid] = outside_counts.get(sid, 0) + 1
+
+    return [
+        {
+            "id": sec["id"],
+            "name": sec["name"],
+            "academic_year": (sec.get("academic_year") or {}).get("name") or "",
+            "department": (sec.get("department") or {}).get("name") or "",
+            "department_code": (sec.get("department") or {}).get("code") or "",
+            "student_count": student_counts.get(sec["id"], 0),
+            "pending_count": pending_counts.get(sec["id"], 0),
+            "approved_count": approved_counts.get(sec["id"], 0),
+            "currently_outside_count": outside_counts.get(sec["id"], 0),
+        }
+        for sec in sections
+    ]
+
+
+@router.get("/sections/{section_id}/students")
+def get_section_students(
+    section_id: UUID,
+    user: dict = Depends(require_roles("faculty")),
+):
+    assigned_ids = _get_assigned_section_ids(user["id"])
+    if str(section_id) not in assigned_ids:
+        raise HTTPException(403, "You are not assigned to this section")
+
+    students = (
+        admin_supabase.table("students")
+        .select("profile_id, roll_number, semester, profiles!inner(full_name)")
+        .eq("section_id", str(section_id))
+        .order("roll_number")
+        .execute()
+    ).data or []
+
+    crs = (
+        admin_supabase.table("cr_assignments")
+        .select("student_id")
+        .eq("section_id", str(section_id))
+        .execute()
+    ).data or []
+    cr_ids = {c["student_id"] for c in crs}
+
+    requests = (
+        admin_supabase.table("permission_requests")
+        .select("student_id, status")
+        .eq("section_id", str(section_id))
+        .execute()
+    ).data or []
+
+    stats: dict[str, dict[str, int]] = {}
+    for req in requests:
+        sid = req["student_id"]
+        entry = stats.setdefault(sid, {"total": 0, "pending": 0, "approved": 0})
+        entry["total"] += 1
+        if req["status"] == "pending":
+            entry["pending"] += 1
+        elif req["status"] == "approved":
+            entry["approved"] += 1
+
+    return [
+        {
+            "student_id": st["profile_id"],
+            "roll_number": st["roll_number"],
+            "full_name": (st.get("profiles") or {}).get("full_name") or "",
+            "semester": st.get("semester"),
+            "is_cr": st["profile_id"] in cr_ids,
+            "total_requests": stats.get(st["profile_id"], {}).get("total", 0),
+            "pending_requests": stats.get(st["profile_id"], {}).get("pending", 0),
+            "approved_requests": stats.get(st["profile_id"], {}).get("approved", 0),
+        }
+        for st in students
+    ]
+
+
+@router.get("/requests")
+def list_faculty_requests(
+    section_id: UUID | None = Query(default=None),
+    status: str | None = Query(default=None),
+    awaiting_my_action: bool = Query(default=False),
+    search: str | None = Query(default=None),
+    user: dict = Depends(require_roles("faculty")),
+):
+    assigned_ids = _get_assigned_section_ids(user["id"])
+    if not assigned_ids:
+        return []
+
+    target_section_ids = assigned_ids
+    if section_id is not None:
+        if str(section_id) not in assigned_ids:
+            raise HTTPException(403, "You are not assigned to this section")
+        target_section_ids = [str(section_id)]
+
+    query = (
+        admin_supabase.table("permission_requests")
+        .select(
+            "id, student_id, section_id, permission_type_id, reason, destination, "
+            "organization_name, contact_number, start_at, end_at, status, "
+            "current_step_order, submitted_at, created_at, "
+            "permission_types(code, name), "
+            "students!inner(roll_number, semester, profiles!inner(full_name)), "
+            "sections!inner(name, departments(name), academic_years(name))"
+        )
+        .in_("section_id", target_section_ids)
+        .order("created_at", desc=True)
+    )
+
+    normalized_status = status.strip().lower() if status else None
+    if normalized_status and normalized_status != "all":
+        query = query.eq("status", normalized_status)
+
+    rows = query.execute().data or []
+    wf_map = _build_workflow_map([r["permission_type_id"] for r in rows])
+
+    if awaiting_my_action:
+        rows = [r for r in rows if _is_faculty_actionable(r, wf_map)]
+
+    formatted = [_format_request_summary(r, wf_map) for r in rows]
+
+    if search and search.strip():
+        needle = search.strip().lower()
+        formatted = [
+            item
+            for item in formatted
+            if needle in item["student_name"].lower()
+            or needle in item["roll_number"].lower()
+            or needle in item["permission_type_name"].lower()
+            or needle in item["reason"].lower()
+            or needle in (item.get("destination") or "").lower()
+            or needle in (item.get("organization_name") or "").lower()
+            or needle in item["section_name"].lower()
+        ]
+
+    return formatted
+
+
+@router.get("/requests/{request_id}")
+def get_faculty_request_detail(
+    request_id: UUID,
+    user: dict = Depends(require_roles("faculty")),
+):
+    assigned_ids = _get_assigned_section_ids(user["id"])
+
+    req_result = (
+        admin_supabase.table("permission_requests")
+        .select(
+            "id, student_id, section_id, permission_type_id, reason, destination, "
+            "organization_name, contact_number, start_at, end_at, status, "
+            "current_step_order, submitted_at, created_at, "
+            "permission_types(code, name, requires_document), "
+            "students!inner(roll_number, semester, profiles!inner(full_name)), "
+            "sections!inner(name, departments(name), academic_years(name)), "
+            "permission_documents(id, file_name, storage_path, uploaded_at)"
+        )
+        .eq("id", str(request_id))
+        .maybe_single()
+        .execute()
+    )
+    if not req_result.data:
+        raise HTTPException(404, "Permission request not found")
+
+    req = req_result.data
+    if req["section_id"] not in assigned_ids:
+        raise HTTPException(403, "You are not assigned to this student's section")
+
+    wf_steps = (
+        admin_supabase.table("permission_workflow_steps")
+        .select("step_order, approver_role")
+        .eq("permission_type_id", req["permission_type_id"])
+        .order("step_order")
+        .execute()
+    ).data or []
+
+    approvals = (
+        admin_supabase.table("permission_approvals")
+        .select("step_order, decision, remarks, decided_at, approver:profiles(full_name, role)")
+        .eq("request_id", str(request_id))
+        .order("step_order")
+        .execute()
+    ).data or []
+
+    wf_map = {
+        req["permission_type_id"]: {
+            s["step_order"]: s["approver_role"] for s in wf_steps
+        }
+    }
+    summary = _format_request_summary(req, wf_map)
+
+    documents = []
+    for doc in req.get("permission_documents") or []:
+        signed_url = None
+        try:
+            signed = admin_supabase.storage.from_(DOCUMENT_BUCKET).create_signed_url(
+                doc["storage_path"], 3600
+            )
+            if isinstance(signed, dict):
+                signed_url = signed.get("signedURL") or signed.get("signedUrl")
+        except Exception:
+            signed_url = None
+        documents.append({
+            "id": doc["id"],
+            "file_name": doc["file_name"],
+            "uploaded_at": doc.get("uploaded_at"),
+            "signed_url": signed_url,
+        })
+
+    return {
+        **summary,
+        "workflow_steps": wf_steps,
+        "approvals": [
+            {
+                "step_order": a["step_order"],
+                "decision": a["decision"],
+                "remarks": a.get("remarks"),
+                "decided_at": a.get("decided_at"),
+                "approver_name": (a.get("approver") or {}).get("full_name"),
+                "approver_role": (a.get("approver") or {}).get("role"),
+            }
+            for a in approvals
+        ],
+        "documents": documents,
+    }
+
+
+@router.post("/requests/{request_id}/decision")
+def decide_faculty_request(
+    request_id: UUID,
+    data: FacultyDecisionRequest,
+    user: dict = Depends(require_roles("faculty")),
+):
+    cleaned_remarks = data.remarks.strip() if data.remarks else None
+    if data.decision == "rejected" and not cleaned_remarks:
+        raise HTTPException(400, "Rejection reason is required")
+
+    try:
+        result = admin_supabase.rpc(
+            "process_permission_approval",
+            {
+                "p_request_id": str(request_id),
+                "p_actor_id": user["id"],
+                "p_decision": data.decision,
+                "p_remarks": cleaned_remarks,
+            },
+        ).execute()
+
+        return result.data
+
+    except Exception as exc:
+        detail = str(exc)
+        if "not authorized" in detail.lower() or "not assigned" in detail.lower():
+            raise HTTPException(403, "You are not authorized to decide on this request")
+        if "no longer pending" in detail.lower() or "not found" in detail.lower():
+            raise HTTPException(409, "Request has already been decided or is no longer pending")
+        raise HTTPException(
+            status_code=400,
+            detail="Approval action failed. Verify request status and your authorization.",
+        )
+
+
+@router.get("/currently-outside")
+def get_faculty_currently_outside(
+    user: dict = Depends(require_roles("faculty")),
+):
+    section_ids = _get_assigned_section_ids(user["id"])
+    if not section_ids:
+        return []
+
+    requests = (
+        admin_supabase.table("permission_requests")
+        .select(
+            "id, section_id, reason, destination, organization_name, start_at, end_at, "
+            "students!inner(roll_number, semester, profiles!inner(full_name)), "
+            "sections!inner(name), "
+            "permission_types!inner(name, code)"
+        )
+        .in_("section_id", section_ids)
+        .eq("status", "approved")
+        .order("start_at")
+        .execute()
+    ).data or []
+
+    now = datetime.now(timezone.utc)
+    active = [
+        r
+        for r in requests
+        if _parse_iso(r["start_at"]) <= now <= _parse_iso(r["end_at"])
+    ]
+
+    return [
+        {
+            "request_id": r["id"],
+            "student_name": (r["students"].get("profiles") or {}).get("full_name") or "Student",
+            "roll_number": r["students"].get("roll_number") or "",
+            "semester": r["students"].get("semester"),
+            "section_id": r["section_id"],
+            "section_name": (r.get("sections") or {}).get("name") or "",
+            "permission_type": (r.get("permission_types") or {}).get("name") or "Permission",
+            "destination": r.get("destination") or r.get("organization_name"),
+            "reason": r.get("reason") or "",
+            "start_at": r["start_at"],
+            "end_at": r["end_at"],
+        }
+        for r in active
+    ]
+
+
+@router.post("/assign-section")
+def assign_section(
+    data: AssignSectionRequest,
+    user: dict = Depends(require_roles("admin")),
+):
+    result = admin_supabase.table("faculty_section_assignments").insert({
+        "faculty_id": str(data.faculty_id),
+        "section_id": str(data.section_id),
+    }).execute()
+
+    return {"message": "Faculty assigned to section", "data": result.data}
+
+
+@router.post("/assign-cr")
+def assign_cr(
+    data: AssignCRRequest,
+    user: dict = Depends(require_roles("faculty")),
+):
+    student = (
+        admin_supabase.table("students")
+        .select("profile_id, section_id")
+        .eq("profile_id", str(data.student_id))
+        .maybe_single()
+        .execute()
+    ).data
+
+    if not student or student["section_id"] != str(data.section_id):
+        raise HTTPException(400, "Student does not belong to this section")
+
+    existing = (
+        admin_supabase.table("cr_assignments")
+        .select("id")
+        .eq("section_id", str(data.section_id))
+        .execute()
+    ).data
+
+    if len(existing) >= 2:
+        raise HTTPException(400, "This section already has two CRs")
+
+    try:
+        result = admin_supabase.table("cr_assignments").insert({
+            "student_id": str(data.student_id),
+            "section_id": str(data.section_id),
+            "assigned_by": user["id"],
+        }).execute()
+
+        return {"message": "CR assigned successfully", "data": result.data}
+
+    except Exception:
+        raise HTTPException(400, "Could not assign CR. Check existing assignment.")
+
+
+@router.delete("/remove-cr/{student_id}")
+def remove_cr(
+    student_id: UUID,
+    user: dict = Depends(require_roles("faculty")),
+):
+    result = (
+        admin_supabase.table("cr_assignments")
+        .delete()
+        .eq("student_id", str(student_id))
+        .execute()
+    )
+
+    if not result.data:
+        raise HTTPException(404, "CR assignment not found")
+
+    return {"message": "CR access removed successfully"}

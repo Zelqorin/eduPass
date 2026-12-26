@@ -1,0 +1,1888 @@
+
+package com.edupass.app
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import com.edupass.app.data.remote.dto.ActivePassDto
+import com.edupass.app.data.remote.dto.FacultyDashboardDto
+import com.edupass.app.data.remote.dto.FacultyOutsideStudentDto
+import com.edupass.app.data.remote.dto.FacultyProfileDto
+import com.edupass.app.data.remote.dto.FacultyRequestDetailDto
+import com.edupass.app.data.remote.dto.FacultyRequestSummaryDto
+import com.edupass.app.data.remote.dto.FacultySectionDto
+import com.edupass.app.data.remote.dto.PermissionCreateRequest
+import com.edupass.app.data.remote.dto.PermissionRequestDto
+import com.edupass.app.data.remote.dto.PermissionTypeDto
+import com.edupass.app.data.remote.dto.StudentProfile
+import com.edupass.app.data.repository.AuthRepository
+import com.edupass.app.data.repository.AuthResult
+import com.edupass.app.data.repository.FacultyRepository
+import com.edupass.app.data.repository.SessionExpiredException
+import com.edupass.app.data.repository.StudentPermissionRepository
+import com.edupass.app.ui.faculty.FacultyTypography
+import com.edupass.app.ui.faculty.dashboard.FacultyDashboardScreen
+import com.edupass.app.ui.faculty.live.CurrentlyOutsideScreen
+import com.edupass.app.ui.faculty.overview.FacultyOverviewScreen
+import com.edupass.app.ui.faculty.profile.FacultyProfileScreen
+import com.edupass.app.ui.faculty.reports.FacultyReportsScreen
+import com.edupass.app.ui.faculty.requests.FacultyRequestFilter
+import com.edupass.app.ui.faculty.requests.PermissionRequestsScreen
+import com.edupass.app.ui.faculty.requests.ReviewRequestScreen
+import com.edupass.app.ui.faculty.sections.SectionOverviewScreen
+import com.edupass.app.ui.login.ChangePasswordScreen
+import com.edupass.app.ui.login.LoginScreen
+import com.edupass.app.ui.principal.approvals.PrincipalPendingApprovalsScreen
+import com.edupass.app.ui.principal.approvals.PrincipalReviewRequestData
+import com.edupass.app.ui.principal.approvals.PrincipalReviewRequestScreen
+import com.edupass.app.ui.principal.dashboard.PrincipalDashboardScreen
+import com.edupass.app.ui.principal.live.PrincipalCurrentlyOutsideScreen
+import com.edupass.app.ui.principal.notifications.PrincipalNotificationsScreen
+import com.edupass.app.ui.principal.profile.PrincipalProfileScreen
+import com.edupass.app.ui.principal.reports.PrincipalDepartmentActivityScreen
+import com.edupass.app.ui.splash.SplashScreen
+import com.edupass.app.ui.student.dashboard.RecentRequest
+import com.edupass.app.ui.student.dashboard.RequestIconType
+import com.edupass.app.ui.student.dashboard.RequestStatus
+import com.edupass.app.ui.student.dashboard.StudentDashboardScreen
+import com.edupass.app.ui.student.notifications.NotificationsScreen
+import com.edupass.app.ui.student.passes.DigitalPassData
+import com.edupass.app.ui.student.passes.DigitalPermissionPassScreen
+import com.edupass.app.ui.student.passes.PassTimelineStage
+import com.edupass.app.ui.student.passes.PermissionDetailsScreen
+import com.edupass.app.ui.student.passes.PermissionPassDetails
+import com.edupass.app.ui.student.permission.ApplicantIdentity
+import com.edupass.app.ui.student.permission.ApplyPermissionScreen
+import com.edupass.app.ui.student.permission.DocumentUploadScreen
+import com.edupass.app.ui.student.permission.PermissionDateTimeFormatter
+import com.edupass.app.ui.student.permission.RequestReviewData
+import com.edupass.app.ui.student.permission.RequestReviewScreen
+import com.edupass.app.ui.student.permission.StudentPermissionDraft
+import com.edupass.app.ui.student.permission.readDocumentAsBase64
+import com.edupass.app.ui.student.profile.StudentProfileData
+import com.edupass.app.ui.student.profile.StudentProfileScreen
+import com.edupass.app.ui.student.requests.MyRequestsScreen
+import com.edupass.app.ui.student.requests.PermissionRequestItem
+import com.edupass.app.ui.student.requests.RequestFilterStatus
+import com.edupass.app.ui.theme.EduPassTheme
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+enum class Screen {
+    Splash,
+    Login,
+    ChangePassword,
+
+    // Student screens
+    StudentDashBoard,
+    ApplyPermission,
+    DocumentUpload,
+    RequestReview,
+    MyRequests,
+    Notifications,
+    Passes,
+    PermissionDetails,
+    Profile,
+
+    // Faculty screens
+    FacultyDashboard,
+    FacultySectionOverview,
+    FacultyPermissionRequests,
+    FacultyReviewRequest,
+    FacultyLive,
+    FacultyOverview,
+    FacultyReports,
+    FacultyProfile,
+
+    // Principal screens
+    PrincipalDashboard,
+    PrincipalPendingApprovals,
+    PrincipalReviewRequest,
+    PrincipalCurrentlyOutside,
+    PrincipalDepartmentActivity,
+    PrincipalProfile,
+    PrincipalNotifications,
+
+    // Admin (reserved for future web dashboard)
+    AdminDashboard
+}
+
+class MainActivity : ComponentActivity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        setContent {
+            EduPassTheme {
+
+                var currentScreen by remember {
+                    mutableStateOf(Screen.Splash)
+                }
+
+                var selectedPrincipalRequestId by remember {
+                    mutableStateOf("REQ-002")
+                }
+
+                var loggedInStudentRoll by remember {
+                    mutableStateOf("")
+                }
+
+                // Authentication
+                val authRepository = remember { AuthRepository() }
+                val coroutineScope = rememberCoroutineScope()
+
+                var isAuthLoading by remember {
+                    mutableStateOf(false)
+                }
+
+                var authError by remember {
+                    mutableStateOf<String?>(null)
+                }
+
+                var accessToken by remember {
+                    mutableStateOf<String?>(null)
+                }
+
+                var loggedInProfile by remember {
+                    mutableStateOf<com.edupass.app.data.remote.dto.UserProfile?>(null)
+                }
+                
+                var loggedInStudentProfile by remember {
+                    mutableStateOf<com.edupass.app.data.remote.dto.StudentProfile?>(null)
+                }
+
+                // Password change
+                var isPasswordChanging by remember {
+                    mutableStateOf(false)
+                }
+
+                var passwordChangeError by remember {
+                    mutableStateOf<String?>(null)
+                }
+
+                // Student permission workflow state
+                val studentPermissionRepository = remember { StudentPermissionRepository() }
+
+                var permissionTypes by remember { mutableStateOf<List<PermissionTypeDto>>(emptyList()) }
+                var isLoadingPermissionTypes by remember { mutableStateOf(false) }
+                var permissionTypesError by remember { mutableStateOf<String?>(null) }
+
+                var permissionDraft by remember { mutableStateOf(StudentPermissionDraft()) }
+                var isSubmittingPermission by remember { mutableStateOf(false) }
+                var submitPermissionError by remember { mutableStateOf<String?>(null) }
+
+                var recentRequests by remember { mutableStateOf<List<RecentRequest>>(emptyList()) }
+                var isLoadingRecentRequests by remember { mutableStateOf(false) }
+                var recentRequestsError by remember { mutableStateOf<String?>(null) }
+
+                var myRequests by remember { mutableStateOf<List<PermissionRequestItem>>(emptyList()) }
+                var isLoadingMyRequests by remember { mutableStateOf(false) }
+                var myRequestsError by remember { mutableStateOf<String?>(null) }
+                var myRequestsSearchQuery by remember { mutableStateOf("") }
+                var myRequestsFilter by remember { mutableStateOf<RequestFilterStatus?>(null) }
+
+                var activePasses by remember { mutableStateOf<List<ActivePassDto>>(emptyList()) }
+                var isLoadingPasses by remember { mutableStateOf(false) }
+                var passesError by remember { mutableStateOf<String?>(null) }
+                var selectedPassRequestId by remember { mutableStateOf<String?>(null) }
+
+                var qrToken by remember { mutableStateOf<String?>(null) }
+                var isLoadingQr by remember { mutableStateOf(false) }
+                var qrError by remember { mutableStateOf<String?>(null) }
+
+                fun resetStudentWorkflowState() {
+                    permissionTypes = emptyList()
+                    permissionTypesError = null
+                    permissionDraft = StudentPermissionDraft()
+                    isSubmittingPermission = false
+                    submitPermissionError = null
+                    recentRequests = emptyList()
+                    recentRequestsError = null
+                    myRequests = emptyList()
+                    myRequestsError = null
+                    myRequestsSearchQuery = ""
+                    myRequestsFilter = null
+                    activePasses = emptyList()
+                    passesError = null
+                    selectedPassRequestId = null
+                    qrToken = null
+                    qrError = null
+                }
+
+                // Faculty workflow state
+                val facultyRepository = remember { FacultyRepository() }
+
+                var facultyProfile by remember { mutableStateOf<FacultyProfileDto?>(null) }
+                var facultyDashboard by remember { mutableStateOf<FacultyDashboardDto?>(null) }
+                var isLoadingFacultyDashboard by remember { mutableStateOf(false) }
+                var facultyDashboardError by remember { mutableStateOf<String?>(null) }
+
+                var facultySections by remember { mutableStateOf<List<FacultySectionDto>>(emptyList()) }
+                var isLoadingFacultySections by remember { mutableStateOf(false) }
+                var facultySectionsError by remember { mutableStateOf<String?>(null) }
+                var selectedFacultySection by remember { mutableStateOf<FacultySectionDto?>(null) }
+
+                var facultyRequests by remember { mutableStateOf<List<FacultyRequestSummaryDto>>(emptyList()) }
+                var isLoadingFacultyRequests by remember { mutableStateOf(false) }
+                var facultyRequestsError by remember { mutableStateOf<String?>(null) }
+                var facultyRequestSearch by remember { mutableStateOf("") }
+                var facultyRequestFilter by remember { mutableStateOf(FacultyRequestFilter.PENDING) }
+
+                var selectedFacultyRequestId by remember { mutableStateOf<String?>(null) }
+                var facultyRequestDetail by remember { mutableStateOf<FacultyRequestDetailDto?>(null) }
+                var isLoadingFacultyDetail by remember { mutableStateOf(false) }
+                var facultyDetailError by remember { mutableStateOf<String?>(null) }
+                var isSubmittingFacultyDecision by remember { mutableStateOf(false) }
+                var facultyDecisionError by remember { mutableStateOf<String?>(null) }
+
+                var facultyOutsideStudents by remember { mutableStateOf<List<FacultyOutsideStudentDto>>(emptyList()) }
+                var isLoadingFacultyOutside by remember { mutableStateOf(false) }
+                var facultyOutsideError by remember { mutableStateOf<String?>(null) }
+
+                fun resetFacultyWorkflowState() {
+                    facultyProfile = null
+                    facultyDashboard = null
+                    facultyDashboardError = null
+                    facultySections = emptyList()
+                    facultySectionsError = null
+                    selectedFacultySection = null
+                    facultyRequests = emptyList()
+                    facultyRequestsError = null
+                    facultyRequestSearch = ""
+                    facultyRequestFilter = FacultyRequestFilter.PENDING
+                    selectedFacultyRequestId = null
+                    facultyRequestDetail = null
+                    facultyDetailError = null
+                    isSubmittingFacultyDecision = false
+                    facultyDecisionError = null
+                    facultyOutsideStudents = emptyList()
+                    facultyOutsideError = null
+                }
+
+                fun handleSessionExpiredIfNeeded(error: Throwable): Boolean {
+                    if (error is SessionExpiredException) {
+                        accessToken = null
+                        loggedInProfile = null
+                        loggedInStudentProfile = null
+                        resetStudentWorkflowState()
+                        resetFacultyWorkflowState()
+                        Toast.makeText(
+                            this@MainActivity,
+                            error.message ?: "Session expired. Please sign in again.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                        currentScreen = Screen.Login
+                        return true
+                    }
+                    return false
+                }
+
+                fun mapToRecentRequest(dto: PermissionRequestDto): RecentRequest {
+                    val typeName = dto.permission_types?.name ?: "Permission"
+                    val title = dto.organization_name?.takeIf { it.isNotBlank() }
+                        ?.let { "$typeName · $it" }
+                        ?: dto.reason.take(48)
+                    val iconType = if (dto.permission_types?.code.equals("INTERNSHIP", ignoreCase = true)) {
+                        RequestIconType.INTERNSHIP
+                    } else {
+                        RequestIconType.WORKSHOP
+                    }
+                    val status = when (dto.status.lowercase()) {
+                        "approved", "completed" -> RequestStatus.APPROVED
+                        "rejected", "cancelled" -> RequestStatus.REJECTED
+                        else -> RequestStatus.PENDING
+                    }
+                    return RecentRequest(
+                        id = dto.id,
+                        title = title,
+                        timeSlot = PermissionDateTimeFormatter.formatIsoRangeCompact(dto.start_at, dto.end_at),
+                        status = status,
+                        iconType = iconType
+                    )
+                }
+
+                fun mapToRequestItem(dto: PermissionRequestDto): PermissionRequestItem {
+                    val typeName = dto.permission_types?.name ?: "Permission"
+                    val category = (dto.permission_types?.code ?: typeName).replace("_", " ").uppercase()
+                    val title = dto.organization_name?.takeIf { it.isNotBlank() }
+                        ?.let { "$typeName · $it" }
+                        ?: dto.reason.take(60)
+                    val destination = dto.destination?.takeIf { it.isNotBlank() }
+                        ?: dto.organization_name?.takeIf { it.isNotBlank() }
+                        ?: "Campus / Off-Campus"
+                    return PermissionRequestItem(
+                        id = dto.id,
+                        category = category,
+                        title = title,
+                        destination = destination,
+                        dateTime = PermissionDateTimeFormatter.formatIsoRangeCompact(dto.start_at, dto.end_at),
+                        status = RequestFilterStatus.fromApi(dto.status)
+                    )
+                }
+
+                fun loadPermissionTypes() {
+                    val token = accessToken ?: return
+                    isLoadingPermissionTypes = true
+                    permissionTypesError = null
+                    coroutineScope.launch {
+                        val result = studentPermissionRepository.getPermissionTypes(token)
+                        result.onSuccess { types ->
+                            permissionTypes = types
+                            if (permissionDraft.permissionTypeId.isBlank() && types.isNotEmpty()) {
+                                permissionDraft = permissionDraft.withPermissionType(types.first())
+                            }
+                        }.onFailure { err ->
+                            if (!handleSessionExpiredIfNeeded(err)) {
+                                permissionTypesError = err.message ?: "Unable to load permission types."
+                            }
+                        }
+                        isLoadingPermissionTypes = false
+                    }
+                }
+
+                fun loadRecentRequests() {
+                    val token = accessToken ?: return
+                    isLoadingRecentRequests = true
+                    recentRequestsError = null
+                    coroutineScope.launch {
+                        val result = studentPermissionRepository.getMyPermissions(token, limit = 3)
+                        result.onSuccess { list ->
+                            recentRequests = list.map(::mapToRecentRequest)
+                        }.onFailure { err ->
+                            if (!handleSessionExpiredIfNeeded(err)) {
+                                recentRequestsError = err.message ?: "Unable to load recent requests."
+                            }
+                        }
+                        isLoadingRecentRequests = false
+                    }
+                }
+
+                fun loadMyRequests(
+                    statusFilter: RequestFilterStatus? = myRequestsFilter,
+                    query: String = myRequestsSearchQuery
+                ) {
+                    val token = accessToken ?: return
+                    isLoadingMyRequests = true
+                    myRequestsError = null
+                    coroutineScope.launch {
+                        val result = studentPermissionRepository.getMyPermissions(
+                            accessToken = token,
+                            status = statusFilter?.apiValue,
+                            search = query.trim().ifBlank { null }
+                        )
+                        result.onSuccess { list ->
+                            myRequests = list.map(::mapToRequestItem)
+                        }.onFailure { err ->
+                            if (!handleSessionExpiredIfNeeded(err)) {
+                                myRequestsError = err.message ?: "Unable to load permission history."
+                            }
+                        }
+                        isLoadingMyRequests = false
+                    }
+                }
+
+                fun loadActivePasses() {
+                    val token = accessToken ?: return
+                    isLoadingPasses = true
+                    passesError = null
+                    coroutineScope.launch {
+                        val result = studentPermissionRepository.getActivePasses(token)
+                        result.onSuccess { passes ->
+                            activePasses = passes
+                            if (selectedPassRequestId == null && passes.isNotEmpty()) {
+                                selectedPassRequestId = passes.first().request_id
+                            }
+                        }.onFailure { err ->
+                            if (!handleSessionExpiredIfNeeded(err)) {
+                                passesError = err.message ?: "Unable to load active passes."
+                            }
+                        }
+                        isLoadingPasses = false
+                    }
+                }
+
+                fun loadQrToken(requestId: String) {
+                    val token = accessToken ?: return
+                    isLoadingQr = true
+                    qrError = null
+                    qrToken = null
+                    coroutineScope.launch {
+                        val result = studentPermissionRepository.getQrToken(token, requestId)
+                        result.onSuccess { response ->
+                            qrToken = response.qr_token
+                        }.onFailure { err ->
+                            if (!handleSessionExpiredIfNeeded(err)) {
+                                qrError = err.message ?: "Unable to generate QR token."
+                            }
+                        }
+                        isLoadingQr = false
+                    }
+                }
+
+                val isStudentSession = accessToken != null &&
+                    loggedInProfile?.role?.equals("student", ignoreCase = true) == true &&
+                    loggedInProfile?.must_change_password != true
+
+                LaunchedEffect(isStudentSession) {
+                    if (isStudentSession) {
+                        loadPermissionTypes()
+                        loadRecentRequests()
+                        loadActivePasses()
+                    }
+                }
+
+                LaunchedEffect(currentScreen, isStudentSession) {
+                    if (isStudentSession) {
+                        when (currentScreen) {
+                            Screen.StudentDashBoard -> loadRecentRequests()
+                            Screen.MyRequests -> loadMyRequests()
+                            Screen.Passes -> loadActivePasses()
+                            Screen.ApplyPermission -> {
+                                if (permissionTypes.isEmpty()) loadPermissionTypes()
+                            }
+                            else -> {}
+                        }
+                    }
+                }
+
+                LaunchedEffect(myRequestsSearchQuery, myRequestsFilter, currentScreen) {
+                    if (isStudentSession && currentScreen == Screen.MyRequests) {
+                        if (myRequestsSearchQuery.isNotEmpty()) delay(250)
+                        loadMyRequests(myRequestsFilter, myRequestsSearchQuery)
+                    }
+                }
+
+                fun loadFacultyProfile() {
+                    val token = accessToken ?: return
+                    coroutineScope.launch {
+                        facultyRepository.getProfile(token).onSuccess {
+                            facultyProfile = it
+                        }.onFailure { err ->
+                            handleSessionExpiredIfNeeded(err)
+                        }
+                    }
+                }
+
+                fun loadFacultyDashboard() {
+                    val token = accessToken ?: return
+                    isLoadingFacultyDashboard = true
+                    facultyDashboardError = null
+                    coroutineScope.launch {
+                        facultyRepository.getDashboard(token).onSuccess {
+                            facultyDashboard = it
+                        }.onFailure { err ->
+                            if (!handleSessionExpiredIfNeeded(err)) {
+                                facultyDashboardError = err.message ?: "Unable to load faculty dashboard."
+                            }
+                        }
+                        isLoadingFacultyDashboard = false
+                    }
+                }
+
+                fun loadFacultySections() {
+                    val token = accessToken ?: return
+                    isLoadingFacultySections = true
+                    facultySectionsError = null
+                    coroutineScope.launch {
+                        facultyRepository.getSections(token).onSuccess {
+                            facultySections = it
+                        }.onFailure { err ->
+                            if (!handleSessionExpiredIfNeeded(err)) {
+                                facultySectionsError = err.message ?: "Unable to load assigned sections."
+                            }
+                        }
+                        isLoadingFacultySections = false
+                    }
+                }
+
+                fun loadFacultyRequests(
+                    sectionId: String? = selectedFacultySection?.id,
+                    filter: FacultyRequestFilter = facultyRequestFilter,
+                    query: String = facultyRequestSearch
+                ) {
+                    val token = accessToken ?: return
+                    isLoadingFacultyRequests = true
+                    facultyRequestsError = null
+                    coroutineScope.launch {
+                        facultyRepository.getRequests(
+                            accessToken = token,
+                            sectionId = sectionId,
+                            status = filter.apiStatus,
+                            awaitingMyAction = (filter == FacultyRequestFilter.PENDING),
+                            search = query.trim().ifBlank { null }
+                        ).onSuccess {
+                            facultyRequests = it
+                        }.onFailure { err ->
+                            if (!handleSessionExpiredIfNeeded(err)) {
+                                facultyRequestsError = err.message ?: "Unable to load permission requests."
+                            }
+                        }
+                        isLoadingFacultyRequests = false
+                    }
+                }
+
+                fun loadFacultyRequestDetail(requestId: String) {
+                    val token = accessToken ?: return
+                    isLoadingFacultyDetail = true
+                    facultyDetailError = null
+                    facultyDecisionError = null
+                    coroutineScope.launch {
+                        facultyRepository.getRequestDetail(token, requestId).onSuccess {
+                            facultyRequestDetail = it
+                        }.onFailure { err ->
+                            if (!handleSessionExpiredIfNeeded(err)) {
+                                facultyDetailError = err.message ?: "Unable to load request details."
+                            }
+                        }
+                        isLoadingFacultyDetail = false
+                    }
+                }
+
+                fun loadFacultyCurrentlyOutside() {
+                    val token = accessToken ?: return
+                    isLoadingFacultyOutside = true
+                    facultyOutsideError = null
+                    coroutineScope.launch {
+                        facultyRepository.getCurrentlyOutside(token).onSuccess {
+                            facultyOutsideStudents = it
+                        }.onFailure { err ->
+                            if (!handleSessionExpiredIfNeeded(err)) {
+                                facultyOutsideError = err.message ?: "Unable to load live outside students."
+                            }
+                        }
+                        isLoadingFacultyOutside = false
+                    }
+                }
+
+                val isFacultySession = accessToken != null &&
+                    loggedInProfile?.role?.equals("faculty", ignoreCase = true) == true &&
+                    loggedInProfile?.must_change_password != true
+
+                LaunchedEffect(isFacultySession) {
+                    if (isFacultySession) {
+                        loadFacultyProfile()
+                        loadFacultyDashboard()
+                        loadFacultySections()
+                    }
+                }
+
+                LaunchedEffect(currentScreen, isFacultySession) {
+                    if (isFacultySession) {
+                        when (currentScreen) {
+                            Screen.FacultyDashboard -> loadFacultyDashboard()
+                            Screen.FacultySectionOverview -> loadFacultySections()
+                            Screen.FacultyPermissionRequests -> loadFacultyRequests()
+                            Screen.FacultyLive -> loadFacultyCurrentlyOutside()
+                            Screen.FacultyProfile -> loadFacultyProfile()
+                            else -> {}
+                        }
+                    }
+                }
+
+                LaunchedEffect(facultyRequestSearch, facultyRequestFilter, selectedFacultySection, currentScreen) {
+                    if (isFacultySession && currentScreen == Screen.FacultyPermissionRequests) {
+                        if (facultyRequestSearch.isNotEmpty()) delay(250)
+                        loadFacultyRequests(selectedFacultySection?.id, facultyRequestFilter, facultyRequestSearch)
+                    }
+                }
+
+                val studentFullName =
+                    loggedInProfile?.full_name
+                        ?.takeIf { it.isNotBlank() }
+                        ?: "Student"
+                        
+                val studentDisplayName =
+                    studentFullName.substringBefore(" ")                    
+
+                val studentInitials = studentFullName
+                    .split(" ")
+                    .filter { it.isNotBlank() }
+                    .take(2)
+                    .joinToString("") { it.take(1).uppercase() }
+                    .ifEmpty { "ST" }
+
+                val academicProfile = loggedInStudentProfile
+                
+                val studentYear = academicProfile?.semester?.let {
+                    when (it) {
+                        1, 2 -> "1st Year"
+                        3, 4 -> "2nd Year"
+                        5, 6 -> "3rd Year"
+                        7, 8 -> "4th Year"
+                        else -> "Unknown Year"
+                    }
+                } ?: "Year Unavailable"
+                
+                val studentDetailsLine = academicProfile?.let {
+                    "$studentYear · ${it.department} · Section ${it.section}"
+                } ?: "Academic details unavailable"
+
+                val onPrincipalSectionsUnavailable: () -> Unit = {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Principal sections view will be available in an upcoming update.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+
+                BackHandler(
+                    enabled = currentScreen != Screen.Splash &&
+                            currentScreen != Screen.Login &&
+                            currentScreen != Screen.ChangePassword &&
+                            currentScreen != Screen.StudentDashBoard &&
+                            currentScreen != Screen.FacultyDashboard &&
+                            currentScreen != Screen.PrincipalDashboard
+                ) {
+                    when (currentScreen) {
+
+                        // Student back navigation
+                        Screen.Notifications ->
+                            currentScreen = Screen.StudentDashBoard
+
+                        Screen.PermissionDetails ->
+                            currentScreen = Screen.Passes
+
+                        Screen.ApplyPermission ->
+                            currentScreen = Screen.StudentDashBoard
+
+                        Screen.DocumentUpload ->
+                            currentScreen = Screen.ApplyPermission
+
+                        Screen.RequestReview ->
+                            currentScreen = Screen.DocumentUpload
+
+                        Screen.MyRequests,
+                        Screen.Passes,
+                        Screen.Profile ->
+                            currentScreen = Screen.StudentDashBoard
+
+                        // Faculty back navigation
+                        Screen.FacultySectionOverview,
+                        Screen.FacultyPermissionRequests,
+                        Screen.FacultyLive,
+                        Screen.FacultyProfile,
+                        Screen.FacultyOverview,
+                        Screen.FacultyReports ->
+                            currentScreen = Screen.FacultyDashboard
+
+                        Screen.FacultyReviewRequest ->
+                            currentScreen = Screen.FacultyPermissionRequests
+
+                        // Principal back navigation
+                        Screen.PrincipalReviewRequest ->
+                            currentScreen = Screen.PrincipalPendingApprovals
+
+                        Screen.PrincipalPendingApprovals,
+                        Screen.PrincipalCurrentlyOutside,
+                        Screen.PrincipalDepartmentActivity,
+                        Screen.PrincipalProfile,
+                        Screen.PrincipalNotifications ->
+                            currentScreen = Screen.PrincipalDashboard
+
+                        else -> currentScreen = Screen.StudentDashBoard
+                    }
+                }
+
+                when (currentScreen) {
+
+                    // -----------------------------------------
+                    // SPLASH
+                    // -----------------------------------------
+                    Screen.Splash -> {
+                        SplashScreen()
+
+                        LaunchedEffect(Unit) {
+                            delay(2000)
+                            currentScreen = Screen.Login
+                        }
+                    }
+
+                    // -----------------------------------------
+                    // LOGIN
+                    // -----------------------------------------
+                    Screen.Login -> {
+                        LoginScreen(
+                            isLoading = isAuthLoading,
+                            errorMessage = authError,
+                            onSignInClick = { collegeId, password ->
+
+                                authError = null
+                                isAuthLoading = true
+
+                                coroutineScope.launch {
+
+                                    val result = authRepository.login(
+                                        collegeId = collegeId,
+                                        password = password
+                                    )
+
+                                    result.onSuccess { auth ->
+
+                                        accessToken = auth.accessToken
+                                        loggedInProfile = auth.profile
+                                        loggedInStudentProfile = auth.studentProfile
+
+                                        val role = auth.profile.role
+                                            .trim()
+                                            .lowercase()
+
+                                        if (role == "student") {
+                                            loggedInStudentRoll =
+                                                auth.profile.college_id
+                                                    .trim()
+                                                    .uppercase()
+                                        }
+
+                                        if (
+                                            auth.mustChangePassword ||
+                                            auth.profile.must_change_password
+                                        ) {
+                                            currentScreen = Screen.ChangePassword
+                                        } else {
+                                            currentScreen = when (role) {
+                                                "student" ->
+                                                    Screen.StudentDashBoard
+
+                                                "faculty" ->
+                                                    Screen.FacultyDashboard
+
+                                                "hod" -> {
+                                                    Toast.makeText(
+                                                        this@MainActivity,
+                                                        "HOD dashboard is not integrated yet.",
+                                                        Toast.LENGTH_LONG
+                                                    ).show()
+                                                    Screen.Login
+                                                }
+
+                                                "principal" ->
+                                                    Screen.PrincipalDashboard
+
+                                                else -> {
+                                                    authError =
+                                                        "Your account role is not supported."
+                                                    Screen.Login
+                                                }
+                                            }
+                                        }
+
+                                    }.onFailure { error ->
+                                        authError = error.message
+                                            ?: "Login failed. Please try again."
+                                    }
+
+                                    isAuthLoading = false
+                                }
+                            }
+                        )
+                    }
+
+                    // -----------------------------------------
+                    // CHANGE PASSWORD
+                    // -----------------------------------------
+                    Screen.ChangePassword -> {
+                        ChangePasswordScreen(
+                            loading = isPasswordChanging,
+                            errorMessage = passwordChangeError,
+                            onSubmit = { currentPassword, newPassword ->
+
+                                val token = accessToken
+
+                                if (token == null) {
+                                    passwordChangeError =
+                                        "Session expired. Please log in again."
+                                    currentScreen = Screen.Login
+                                } else {
+
+                                    isPasswordChanging = true
+                                    passwordChangeError = null
+
+                                    coroutineScope.launch {
+
+                                        val result =
+                                            authRepository.changePassword(
+                                                accessToken = token,
+                                                currentPassword = currentPassword,
+                                                newPassword = newPassword
+                                            )
+
+                                        result.onSuccess {
+
+                                            loggedInProfile =
+                                                loggedInProfile?.copy(
+                                                    must_change_password = false
+                                                )
+
+                                            val role = loggedInProfile
+                                                ?.role
+                                                ?.trim()
+                                                ?.lowercase()
+
+                                            currentScreen = when (role) {
+                                                "student" ->
+                                                    Screen.StudentDashBoard
+
+                                                "faculty" ->
+                                                    Screen.FacultyDashboard
+
+                                                "hod" -> {
+                                                    Toast.makeText(
+                                                        this@MainActivity,
+                                                        "HOD dashboard is not integrated yet.",
+                                                        Toast.LENGTH_LONG
+                                                    ).show()
+                                                    Screen.Login
+                                                }
+
+                                                "principal" ->
+                                                    Screen.PrincipalDashboard
+
+                                                else -> Screen.Login
+                                            }
+
+                                        }.onFailure { error ->
+                                            passwordChangeError =
+                                                error.message
+                                                    ?: "Password change failed."
+                                        }
+
+                                        isPasswordChanging = false
+                                    }
+                                }
+                            }
+                        )
+                    }
+
+                    // -----------------------------------------
+                    // ADMIN
+                    // -----------------------------------------
+                    Screen.AdminDashboard -> {
+                        Text(text = "Admin Dashboard Coming Soon on Web")
+                    }
+
+                    // -----------------------------------------
+                    // STUDENT DASHBOARD
+                    // -----------------------------------------
+                    Screen.StudentDashBoard -> {
+                        StudentDashboardScreen(
+                            studentName = studentDisplayName,
+                            studentDetails = studentDetailsLine,
+                            recentRequests = recentRequests,
+                            isLoadingRequests = isLoadingRecentRequests,
+                            requestsErrorMessage = recentRequestsError,
+                            onRetryRequestsClick = { loadRecentRequests() },
+
+                            onNotificationClick = {
+                                currentScreen = Screen.Notifications
+                            },
+
+                            onApplyPermissionClick = {
+                                submitPermissionError = null
+                                currentScreen = Screen.ApplyPermission
+                            },
+
+                            onMyActivePassClick = {
+                                currentScreen = Screen.Passes
+                            },
+
+                            onPermissionHistoryClick = {
+                                currentScreen = Screen.MyRequests
+                            },
+
+                            onViewAllRequestsClick = {
+                                currentScreen = Screen.MyRequests
+                            },
+
+                            onRequestItemClick = { req ->
+                                if (req.status == RequestStatus.APPROVED) {
+                                    currentScreen = Screen.Passes
+                                } else {
+                                    currentScreen = Screen.MyRequests
+                                }
+                            },
+
+                            onRequestsTabClick = {
+                                currentScreen = Screen.MyRequests
+                            },
+
+                            onPassesTabClick = {
+                                currentScreen = Screen.Passes
+                            },
+
+                            onProfileTabClick = {
+                                currentScreen = Screen.Profile
+                            }
+                        )
+                    }
+
+                    // -----------------------------------------
+                    // STUDENT APPLY PERMISSION
+                    // -----------------------------------------
+                    Screen.ApplyPermission -> {
+                        val applicantIdentity = ApplicantIdentity(
+                            studentName = studentFullName,
+                            studentId = loggedInStudentProfile?.roll_number ?: loggedInStudentRoll,
+                            department = loggedInStudentProfile?.department ?: "Unavailable",
+                            year = studentYear,
+                            section = loggedInStudentProfile?.section ?: "Unavailable"
+                        )
+                        ApplyPermissionScreen(
+                            applicant = applicantIdentity,
+                            draft = permissionDraft,
+                            onDraftChange = { permissionDraft = it },
+                            permissionTypes = permissionTypes,
+                            isLoadingTypes = isLoadingPermissionTypes,
+                            typesErrorMessage = permissionTypesError,
+                            onRetryLoadTypes = { loadPermissionTypes() },
+                            onBackClick = {
+                                currentScreen = Screen.StudentDashBoard
+                            },
+                            onNotificationClick = {
+                                currentScreen = Screen.Notifications
+                            },
+                            onNextClick = {
+                                currentScreen = Screen.DocumentUpload
+                            }
+                        )
+                    }
+
+                    // -----------------------------------------
+                    // STUDENT DOCUMENT UPLOAD
+                    // -----------------------------------------
+                    Screen.DocumentUpload -> {
+                        DocumentUploadScreen(
+                            initialDocument = permissionDraft.selectedDocument,
+                            requiresDocument = permissionDraft.requiresDocument,
+                            onDocumentChanged = { doc ->
+                                permissionDraft = permissionDraft.copy(
+                                    selectedDocument = doc,
+                                    documentUploaded = false
+                                )
+                            },
+                            onBackClick = {
+                                currentScreen = Screen.ApplyPermission
+                            },
+                            onNotificationClick = {
+                                currentScreen = Screen.Notifications
+                            },
+                            onContinueClick = { doc ->
+                                permissionDraft = permissionDraft.copy(selectedDocument = doc)
+                                submitPermissionError = null
+                                currentScreen = Screen.RequestReview
+                            }
+                        )
+                    }
+
+                    // -----------------------------------------
+                    // STUDENT REQUEST REVIEW
+                    // -----------------------------------------
+                    Screen.RequestReview -> {
+                        val studentIdDisplay = loggedInStudentProfile?.roll_number ?: loggedInStudentRoll
+                        val requiresPrincipal = permissionDraft.workflowSteps.any {
+                            it.approver_role.equals("principal", ignoreCase = true)
+                        } || permissionDraft.permissionTypeCode.equals("INTERNSHIP", ignoreCase = true)
+
+                        RequestReviewScreen(
+                            reviewData = RequestReviewData(
+                                studentNameWithId = "$studentFullName · $studentIdDisplay",
+                                permissionType = permissionDraft.permissionTypeName,
+                                schedule = PermissionDateTimeFormatter.formatScheduleSummary(
+                                    permissionDraft.startDate,
+                                    permissionDraft.endDate,
+                                    permissionDraft.startTime,
+                                    permissionDraft.endTime
+                                ),
+                                destination = permissionDraft.organization,
+                                reason = permissionDraft.reason,
+                                documentName = permissionDraft.selectedDocument?.fileName,
+                                requiresPrincipalApproval = requiresPrincipal
+                            ),
+                            isSubmitting = isSubmittingPermission,
+                            errorMessage = submitPermissionError,
+                            isDocumentRetry = permissionDraft.createdRequestId != null &&
+                                permissionDraft.selectedDocument != null &&
+                                !permissionDraft.documentUploaded,
+                            onNotificationClick = {
+                                currentScreen = Screen.Notifications
+                            },
+                            onEditDetailsClick = {
+                                currentScreen = Screen.ApplyPermission
+                            },
+                            onSubmitRequestClick = {
+                                val token = accessToken
+                                if (token == null) {
+                                    Toast.makeText(
+                                        this@MainActivity,
+                                        "Session expired. Please sign in again.",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                    currentScreen = Screen.Login
+                                } else if (!isSubmittingPermission) {
+                                    isSubmittingPermission = true
+                                    submitPermissionError = null
+
+                                    coroutineScope.launch {
+                                        var requestId = permissionDraft.createdRequestId
+                                        if (requestId == null) {
+                                            val createRequest = PermissionCreateRequest(
+                                                permission_type_id = permissionDraft.permissionTypeId,
+                                                reason = permissionDraft.reason.trim(),
+                                                destination = permissionDraft.organization.trim().ifBlank { null },
+                                                organization_name = permissionDraft.organization.trim().ifBlank { null },
+                                                contact_number = permissionDraft.contactDetails.trim().ifBlank { null },
+                                                start_at = PermissionDateTimeFormatter.toIsoOffsetString(
+                                                    permissionDraft.startDate,
+                                                    permissionDraft.startTime
+                                                ),
+                                                end_at = PermissionDateTimeFormatter.toIsoOffsetString(
+                                                    permissionDraft.endDate,
+                                                    permissionDraft.endTime
+                                                )
+                                            )
+                                            val createResult = studentPermissionRepository.submitPermission(
+                                                accessToken = token,
+                                                request = createRequest
+                                            )
+                                            val created = createResult.getOrElse { err ->
+                                                if (!handleSessionExpiredIfNeeded(err)) {
+                                                    submitPermissionError = err.message ?: "Failed to submit permission request."
+                                                }
+                                                isSubmittingPermission = false
+                                                return@launch
+                                            }
+                                            requestId = created.request_id
+                                            permissionDraft = permissionDraft.copy(createdRequestId = requestId)
+                                        }
+
+                                        val doc = permissionDraft.selectedDocument
+                                        if (doc != null && !permissionDraft.documentUploaded) {
+                                            val base64 = readDocumentAsBase64(this@MainActivity, doc.uri)
+                                            if (base64 == null) {
+                                                submitPermissionError =
+                                                    "Request created, but failed to read the selected document. Please retry."
+                                                isSubmittingPermission = false
+                                                return@launch
+                                            }
+                                            val uploadResult = studentPermissionRepository.uploadDocument(
+                                                accessToken = token,
+                                                requestId = requestId,
+                                                fileName = doc.fileName,
+                                                contentType = doc.mimeType,
+                                                contentBase64 = base64
+                                            )
+                                            if (uploadResult.isFailure) {
+                                                val err = uploadResult.exceptionOrNull()!!
+                                                if (!handleSessionExpiredIfNeeded(err)) {
+                                                    submitPermissionError =
+                                                        "Request saved, but document upload failed: ${err.message}. Tap Retry to upload."
+                                                }
+                                                isSubmittingPermission = false
+                                                return@launch
+                                            }
+                                            permissionDraft = permissionDraft.copy(documentUploaded = true)
+                                        }
+
+                                        isSubmittingPermission = false
+                                        submitPermissionError = null
+                                        val firstType = permissionTypes.firstOrNull()
+                                        permissionDraft = if (firstType != null) {
+                                            StudentPermissionDraft().withPermissionType(firstType)
+                                        } else {
+                                            StudentPermissionDraft()
+                                        }
+                                        Toast.makeText(
+                                            this@MainActivity,
+                                            "Permission request submitted successfully.",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                        loadRecentRequests()
+                                        loadMyRequests()
+                                        currentScreen = Screen.MyRequests
+                                    }
+                                }
+                            }
+                        )
+                    }
+
+                    // -----------------------------------------
+                    // STUDENT MY REQUESTS
+                    // -----------------------------------------
+                    Screen.MyRequests -> {
+                        MyRequestsScreen(
+                            requests = myRequests,
+                            isLoading = isLoadingMyRequests,
+                            errorMessage = myRequestsError,
+                            searchQuery = myRequestsSearchQuery,
+                            onSearchQueryChange = { myRequestsSearchQuery = it },
+                            selectedFilter = myRequestsFilter,
+                            onSelectedFilterChange = { myRequestsFilter = it },
+                            onRetryClick = { loadMyRequests() },
+                            onNotificationClick = {
+                                currentScreen = Screen.Notifications
+                            },
+                            onRequestClick = { item ->
+                                if (item.status == RequestFilterStatus.APPROVED) {
+                                    selectedPassRequestId = item.id
+                                    currentScreen = Screen.Passes
+                                }
+                            },
+                            onBottomNavTabSelected = { index ->
+                                when (index) {
+                                    0 -> currentScreen = Screen.StudentDashBoard
+                                    2 -> currentScreen = Screen.Passes
+                                    3 -> currentScreen = Screen.Profile
+                                }
+                            }
+                        )
+                    }
+
+                    // -----------------------------------------
+                    // STUDENT PASSES
+                    // -----------------------------------------
+                    Screen.Passes -> {
+                        val selectedActivePass = activePasses.firstOrNull {
+                            it.request_id == selectedPassRequestId
+                        } ?: activePasses.firstOrNull()
+
+                        val passData = selectedActivePass?.let { pass ->
+                            val title = pass.organization_name?.takeIf { it.isNotBlank() }
+                                ?: pass.destination?.takeIf { it.isNotBlank() }
+                                ?: pass.permission_type
+                            DigitalPassData(
+                                requestId = pass.request_id,
+                                permissionTitle = title,
+                                statusText = "Approved",
+                                authorizationId = pass.pass_code,
+                                studentName = studentFullName,
+                                studentId = loggedInStudentProfile?.roll_number ?: loggedInStudentRoll,
+                                permissionType = pass.permission_type,
+                                destination = pass.destination?.takeIf { it.isNotBlank() }
+                                    ?: pass.organization_name?.takeIf { it.isNotBlank() }
+                                    ?: "Approved Destination",
+                                date = PermissionDateTimeFormatter.formatIsoDate(pass.valid_from),
+                                validTime = PermissionDateTimeFormatter.formatIsoTimeRange12h(
+                                    pass.valid_from,
+                                    pass.valid_until
+                                )
+                            )
+                        }
+
+                        val timelineStages = selectedActivePass?.let { pass ->
+                            buildList {
+                                add(PassTimelineStage("Student submitted", "Request received"))
+                                pass.approvals.sortedBy { it.step_order }.forEach { approval ->
+                                    val roleLabel = when (approval.approver_role?.lowercase()) {
+                                        "faculty" -> "Faculty"
+                                        "hod" -> "HOD"
+                                        "principal" -> "Principal"
+                                        else -> "Approver"
+                                    }
+                                    val approverName = approval.approver_name?.takeIf { it.isNotBlank() }
+                                    val subtitle = if (approverName != null) {
+                                        "Approved by $approverName"
+                                    } else {
+                                        "Reviewed and Approved"
+                                    }
+                                    add(PassTimelineStage("$roleLabel Approved", subtitle))
+                                }
+                                add(PassTimelineStage("Digital pass issued", "Ready for campus verification"))
+                            }
+                        } ?: emptyList()
+
+                        DigitalPermissionPassScreen(
+                            passData = passData,
+                            timelineStages = timelineStages,
+                            isLoading = isLoadingPasses,
+                            errorMessage = passesError,
+                            onRetryClick = { loadActivePasses() },
+                            onBackClick = {
+                                currentScreen = Screen.StudentDashBoard
+                            },
+                            onNotificationClick = {
+                                currentScreen = Screen.Notifications
+                            },
+                            onViewDigitalPassClick = { reqId ->
+                                selectedPassRequestId = reqId
+                                currentScreen = Screen.PermissionDetails
+                                loadQrToken(reqId)
+                            },
+                            onBottomNavTabSelected = { index ->
+                                when (index) {
+                                    0 -> currentScreen = Screen.StudentDashBoard
+                                    1 -> currentScreen = Screen.MyRequests
+                                    3 -> currentScreen = Screen.Profile
+                                }
+                            }
+                        )
+                    }
+
+                    // -----------------------------------------
+                    // STUDENT PROFILE
+                    // -----------------------------------------
+                    Screen.Profile -> {
+                        StudentProfileScreen(
+                            profileData = StudentProfileData(
+                                name = studentFullName,
+                                initials = studentInitials,
+                                course = loggedInStudentProfile?.let {
+                                    "B.Tech · ${it.department}"
+                                } ?: "Course Unavailable",
+                                rollNumber = loggedInStudentProfile?.roll_number ?: loggedInStudentRoll,
+                                year = studentYear,
+                                section = loggedInStudentProfile?.section ?: "Unavailable",
+                                semester = loggedInStudentProfile?.semester?.let { "Semester $it" } ?: "Unavailable"
+                            ),
+
+                            onHomeTabClick = {
+                                currentScreen = Screen.StudentDashBoard
+                            },
+
+                            onRequestsTabClick = {
+                                currentScreen = Screen.MyRequests
+                            },
+
+                            onPassesTabClick = {
+                                currentScreen = Screen.Passes
+                            },
+
+                            onProfileTabClick = {
+                                currentScreen = Screen.Profile
+                            },
+
+                            onSignOutClick = {
+                                accessToken = null
+                                loggedInProfile = null
+                                loggedInStudentProfile = null
+                                authError = null
+                                passwordChangeError = null
+                                resetStudentWorkflowState()
+                                currentScreen = Screen.Login
+                            },
+
+                            onNotificationPreferencesClick = {
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    "Notification preferences coming soon",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            },
+
+                            onPrivacySecurityClick = {
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    "Privacy & security coming soon",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            },
+
+                            onHelpSupportClick = {
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    "Support contact: support@viit.ac.in",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        )
+                    }
+
+                    // -----------------------------------------
+                    // STUDENT NOTIFICATIONS
+                    // -----------------------------------------
+                    Screen.Notifications -> {
+                        NotificationsScreen(
+                            onBackClick = {
+                                currentScreen = Screen.StudentDashBoard
+                            }
+                        )
+                    }
+
+                    // -----------------------------------------
+                    // STUDENT PERMISSION DETAILS
+                    // -----------------------------------------
+                    Screen.PermissionDetails -> {
+                        val activePass = activePasses.firstOrNull {
+                            it.request_id == selectedPassRequestId
+                        } ?: activePasses.firstOrNull()
+
+                        val passDetails = activePass?.let { pass ->
+                            val lastApproval = pass.approvals.maxByOrNull { it.step_order }
+                            val verifierNotice = if (lastApproval?.approver_name != null) {
+                                val roleText = lastApproval.approver_role?.uppercase() ?: "APPROVER"
+                                "Verified by ${lastApproval.approver_name} · $roleText"
+                            } else {
+                                "Approved digital authorization"
+                            }
+                            PermissionPassDetails(
+                                requestId = pass.request_id,
+                                passCode = pass.pass_code,
+                                studentName = studentFullName,
+                                studentId = loggedInStudentProfile?.roll_number ?: loggedInStudentRoll,
+                                permissionType = pass.permission_type,
+                                date = PermissionDateTimeFormatter.formatIsoDate(pass.valid_from),
+                                validTime = PermissionDateTimeFormatter.formatIsoTimeRange12h(
+                                    pass.valid_from,
+                                    pass.valid_until
+                                ),
+                                destination = pass.destination?.takeIf { it.isNotBlank() }
+                                    ?: pass.organization_name?.takeIf { it.isNotBlank() }
+                                    ?: "Approved Destination",
+                                verifierNotice = verifierNotice
+                            )
+                        }
+
+                        PermissionDetailsScreen(
+                            passDetails = passDetails,
+                            qrToken = qrToken,
+                            isLoadingQr = isLoadingQr,
+                            qrErrorMessage = qrError,
+                            onRetryQrClick = {
+                                activePass?.request_id?.let { loadQrToken(it) }
+                            },
+                            onBackClick = {
+                                currentScreen = Screen.Passes
+                            },
+                            onNotificationClick = {
+                                currentScreen = Screen.Notifications
+                            }
+                        )
+                    }
+
+                    // -----------------------------------------
+                    // FACULTY DASHBOARD
+                    // -----------------------------------------
+                    Screen.FacultyDashboard -> {
+                        val facultyDisplayName = loggedInProfile?.full_name
+                            ?.takeIf { it.isNotBlank() }
+                            ?: "Faculty"
+                        FacultyTypography {
+                            FacultyDashboardScreen(
+                                facultyName = facultyDisplayName,
+                                dashboard = facultyDashboard,
+                                isLoading = isLoadingFacultyDashboard,
+                                errorMessage = facultyDashboardError,
+                                onRetryClick = { loadFacultyDashboard() },
+                                onPendingRequestsClick = {
+                                    selectedFacultySection = null
+                                    facultyRequestFilter = FacultyRequestFilter.PENDING
+                                    currentScreen = Screen.FacultyPermissionRequests
+                                },
+                                onApprovedRequestsClick = {
+                                    selectedFacultySection = null
+                                    facultyRequestFilter = FacultyRequestFilter.APPROVED
+                                    currentScreen = Screen.FacultyPermissionRequests
+                                },
+                                onOutsideClick = {
+                                    currentScreen = Screen.FacultyLive
+                                },
+                                onExpiredClick = {
+                                    selectedFacultySection = null
+                                    facultyRequestFilter = FacultyRequestFilter.EXPIRED
+                                    currentScreen = Screen.FacultyPermissionRequests
+                                },
+                                onReportsClick = {
+                                    selectedFacultySection = null
+                                    facultyRequestFilter = FacultyRequestFilter.ALL
+                                    currentScreen = Screen.FacultyPermissionRequests
+                                },
+                                onAttentionClick = { requestId ->
+                                    selectedFacultyRequestId = requestId
+                                    facultyRequestDetail = null
+                                    loadFacultyRequestDetail(requestId)
+                                    currentScreen = Screen.FacultyReviewRequest
+                                },
+                                onQueueClick = {
+                                    selectedFacultySection = null
+                                    facultyRequestFilter = FacultyRequestFilter.PENDING
+                                    currentScreen = Screen.FacultyPermissionRequests
+                                },
+                                onHomeTabClick = {
+                                    currentScreen = Screen.FacultyDashboard
+                                },
+                                onSectionsTabClick = {
+                                    currentScreen = Screen.FacultySectionOverview
+                                },
+                                onLiveTabClick = {
+                                    currentScreen = Screen.FacultyLive
+                                },
+                                onProfileTabClick = {
+                                    currentScreen = Screen.FacultyProfile
+                                }
+                            )
+                        }
+                    }
+
+                    // -----------------------------------------
+                    // FACULTY SECTION OVERVIEW
+                    // -----------------------------------------
+                    Screen.FacultySectionOverview -> {
+                        FacultyTypography {
+                            SectionOverviewScreen(
+                                sections = facultySections,
+                                isLoading = isLoadingFacultySections,
+                                errorMessage = facultySectionsError,
+                                onRetryClick = { loadFacultySections() },
+                                onSectionClick = { section ->
+                                    selectedFacultySection = section
+                                    facultyRequestFilter = FacultyRequestFilter.PENDING
+                                    currentScreen = Screen.FacultyPermissionRequests
+                                },
+                                onHomeTabClick = {
+                                    currentScreen = Screen.FacultyDashboard
+                                },
+                                onSectionsTabClick = {
+                                    currentScreen = Screen.FacultySectionOverview
+                                },
+                                onLiveTabClick = {
+                                    currentScreen = Screen.FacultyLive
+                                },
+                                onProfileTabClick = {
+                                    currentScreen = Screen.FacultyProfile
+                                }
+                            )
+                        }
+                    }
+
+                    // -----------------------------------------
+                    // FACULTY PERMISSION REQUESTS
+                    // -----------------------------------------
+                    Screen.FacultyPermissionRequests -> {
+                        val sectionLabel = selectedFacultySection?.let {
+                            buildString {
+                                if (it.academic_year.isNotBlank()) append("${it.academic_year} · ")
+                                append("Section ${it.name}")
+                            }
+                        }
+                        FacultyTypography {
+                            PermissionRequestsScreen(
+                                requests = facultyRequests,
+                                isLoading = isLoadingFacultyRequests,
+                                errorMessage = facultyRequestsError,
+                                sectionLabel = sectionLabel,
+                                sectionStudentCount = selectedFacultySection?.student_count,
+                                searchQuery = facultyRequestSearch,
+                                onSearchQueryChange = { facultyRequestSearch = it },
+                                selectedFilter = facultyRequestFilter,
+                                onFilterSelected = { facultyRequestFilter = it },
+                                onClearSectionFilter = { selectedFacultySection = null },
+                                onRetryClick = { loadFacultyRequests() },
+                                onRequestClick = { requestId ->
+                                    selectedFacultyRequestId = requestId
+                                    facultyRequestDetail = null
+                                    loadFacultyRequestDetail(requestId)
+                                    currentScreen = Screen.FacultyReviewRequest
+                                },
+                                onHomeTabClick = {
+                                    currentScreen = Screen.FacultyDashboard
+                                },
+                                onSectionsTabClick = {
+                                    currentScreen = Screen.FacultySectionOverview
+                                },
+                                onLiveTabClick = {
+                                    currentScreen = Screen.FacultyLive
+                                },
+                                onProfileTabClick = {
+                                    currentScreen = Screen.FacultyProfile
+                                }
+                            )
+                        }
+                    }
+
+                    // -----------------------------------------
+                    // FACULTY REVIEW REQUEST
+                    // -----------------------------------------
+                    Screen.FacultyReviewRequest -> {
+                        FacultyTypography {
+                            ReviewRequestScreen(
+                                detail = facultyRequestDetail,
+                                isLoading = isLoadingFacultyDetail,
+                                errorMessage = facultyDetailError,
+                                isSubmitting = isSubmittingFacultyDecision,
+                                decisionError = facultyDecisionError,
+                                onRetryClick = {
+                                    selectedFacultyRequestId?.let { loadFacultyRequestDetail(it) }
+                                },
+                                onBackClick = {
+                                    currentScreen = Screen.FacultyPermissionRequests
+                                },
+                                onOpenDocumentClick = { doc ->
+                                    val url = doc.signed_url
+                                    if (!url.isNullOrBlank()) {
+                                        runCatching {
+                                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                        }.onFailure {
+                                            Toast.makeText(
+                                                this@MainActivity,
+                                                "No application found to open ${doc.file_name}",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    }
+                                },
+                                onApproveClick = { remarks ->
+                                    val token = accessToken ?: return@ReviewRequestScreen
+                                    val reqId = selectedFacultyRequestId ?: return@ReviewRequestScreen
+                                    if (!isSubmittingFacultyDecision) {
+                                        isSubmittingFacultyDecision = true
+                                        facultyDecisionError = null
+                                        coroutineScope.launch {
+                                            facultyRepository.submitDecision(
+                                                accessToken = token,
+                                                requestId = reqId,
+                                                decision = "approved",
+                                                remarks = remarks
+                                            ).onSuccess {
+                                                Toast.makeText(
+                                                    this@MainActivity,
+                                                    "Request approved and forwarded.",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                                loadFacultyDashboard()
+                                                loadFacultySections()
+                                                loadFacultyRequests()
+                                                currentScreen = Screen.FacultyPermissionRequests
+                                            }.onFailure { err ->
+                                                if (!handleSessionExpiredIfNeeded(err)) {
+                                                    facultyDecisionError = err.message ?: "Approval failed."
+                                                }
+                                            }
+                                            isSubmittingFacultyDecision = false
+                                        }
+                                    }
+                                },
+                                onRejectClick = { reason ->
+                                    val token = accessToken ?: return@ReviewRequestScreen
+                                    val reqId = selectedFacultyRequestId ?: return@ReviewRequestScreen
+                                    if (!isSubmittingFacultyDecision) {
+                                        isSubmittingFacultyDecision = true
+                                        facultyDecisionError = null
+                                        coroutineScope.launch {
+                                            facultyRepository.submitDecision(
+                                                accessToken = token,
+                                                requestId = reqId,
+                                                decision = "rejected",
+                                                remarks = reason
+                                            ).onSuccess {
+                                                Toast.makeText(
+                                                    this@MainActivity,
+                                                    "Request rejected.",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                                loadFacultyDashboard()
+                                                loadFacultySections()
+                                                loadFacultyRequests()
+                                                currentScreen = Screen.FacultyPermissionRequests
+                                            }.onFailure { err ->
+                                                if (!handleSessionExpiredIfNeeded(err)) {
+                                                    facultyDecisionError = err.message ?: "Rejection failed."
+                                                }
+                                            }
+                                            isSubmittingFacultyDecision = false
+                                        }
+                                    }
+                                }
+                            )
+                        }
+                    }
+
+                    // -----------------------------------------
+                    // FACULTY LIVE
+                    // -----------------------------------------
+                    Screen.FacultyLive -> {
+                        FacultyTypography {
+                            CurrentlyOutsideScreen(
+                                students = facultyOutsideStudents,
+                                isLoading = isLoadingFacultyOutside,
+                                errorMessage = facultyOutsideError,
+                                onRetryClick = { loadFacultyCurrentlyOutside() },
+                                onViewPassClick = { requestId ->
+                                    selectedFacultyRequestId = requestId
+                                    facultyRequestDetail = null
+                                    loadFacultyRequestDetail(requestId)
+                                    currentScreen = Screen.FacultyReviewRequest
+                                },
+                                onHomeTabClick = {
+                                    currentScreen = Screen.FacultyDashboard
+                                },
+                                onSectionsTabClick = {
+                                    currentScreen = Screen.FacultySectionOverview
+                                },
+                                onLiveTabClick = {
+                                    currentScreen = Screen.FacultyLive
+                                },
+                                onProfileTabClick = {
+                                    currentScreen = Screen.FacultyProfile
+                                }
+                            )
+                        }
+                    }
+
+                    // -----------------------------------------
+                    // FACULTY OVERVIEW
+                    // -----------------------------------------
+                    Screen.FacultyOverview -> {
+                        FacultyTypography {
+                            FacultyOverviewScreen(
+                                onOpenQueueClick = {
+                                    currentScreen = Screen.FacultyPermissionRequests
+                                },
+                                onRequestClick = {
+                                    currentScreen = Screen.FacultyReviewRequest
+                                }
+                            )
+                        }
+                    }
+
+                    // -----------------------------------------
+                    // FACULTY REPORTS
+                    // -----------------------------------------
+                    Screen.FacultyReports -> {
+                        FacultyTypography {
+                            FacultyReportsScreen()
+                        }
+                    }
+
+                    // -----------------------------------------
+                    // FACULTY PROFILE
+                    // -----------------------------------------
+                    Screen.FacultyProfile -> {
+                        val facultyFullName = loggedInProfile?.full_name
+                            ?.takeIf { it.isNotBlank() }
+                            ?: "Faculty"
+                        val deptName = facultyProfile?.department_name?.takeIf { it.isNotBlank() }
+                            ?: facultyDashboard?.department_name?.takeIf { it.isNotBlank() }
+                            ?: "Unavailable"
+                        val empId = facultyProfile?.employee_id?.takeIf { it.isNotBlank() }
+                            ?: loggedInProfile?.college_id
+                            ?: "Unavailable"
+                        val sectionsSummary = facultyProfile?.assigned_sections
+                            ?.takeIf { it.isNotEmpty() }
+                            ?.joinToString(", ")
+                            ?: "None assigned"
+
+                        FacultyTypography {
+                            FacultyProfileScreen(
+                                facultyName = facultyFullName,
+                                employeeId = empId,
+                                department = deptName,
+                                sectionsSummary = sectionsSummary,
+                                onSignOutClick = {
+                                    accessToken = null
+                                    loggedInProfile = null
+                                    authError = null
+                                    resetFacultyWorkflowState()
+                                    currentScreen = Screen.Login
+                                },
+                                onHomeTabClick = {
+                                    currentScreen = Screen.FacultyDashboard
+                                },
+                                onSectionsTabClick = {
+                                    currentScreen = Screen.FacultySectionOverview
+                                },
+                                onLiveTabClick = {
+                                    currentScreen = Screen.FacultyLive
+                                },
+                                onProfileTabClick = {
+                                    currentScreen = Screen.FacultyProfile
+                                }
+                            )
+                        }
+                    }
+
+                    // -----------------------------------------
+                    // PRINCIPAL / HOD DASHBOARD
+                    // -----------------------------------------
+                    Screen.PrincipalDashboard -> {
+                        PrincipalDashboardScreen(
+                            onReviewApprovalsClick = {
+                                currentScreen = Screen.PrincipalPendingApprovals
+                            },
+                            onViewLiveClick = {
+                                currentScreen = Screen.PrincipalCurrentlyOutside
+                            },
+                            onDepartmentReportsClick = {
+                                currentScreen = Screen.PrincipalDepartmentActivity
+                            },
+                            onApprovalRulesClick = {
+                                currentScreen = Screen.PrincipalProfile
+                            },
+                            onHomeTabClick = {
+                                currentScreen = Screen.PrincipalDashboard
+                            },
+                            onSectionsTabClick = onPrincipalSectionsUnavailable,
+                            onLiveTabClick = {
+                                currentScreen = Screen.PrincipalCurrentlyOutside
+                            },
+                            onProfileTabClick = {
+                                currentScreen = Screen.PrincipalProfile
+                            }
+                        )
+                    }
+
+                    // -----------------------------------------
+                    // PRINCIPAL PENDING APPROVALS
+                    // -----------------------------------------
+                    Screen.PrincipalPendingApprovals -> {
+                        PrincipalPendingApprovalsScreen(
+                            onRequestClick = { requestId ->
+                                selectedPrincipalRequestId = requestId
+                                currentScreen = Screen.PrincipalReviewRequest
+                            }
+                        )
+                    }
+
+                    // -----------------------------------------
+                    // PRINCIPAL REVIEW REQUEST
+                    // -----------------------------------------
+                    Screen.PrincipalReviewRequest -> {
+                        val reviewData = remember(selectedPrincipalRequestId) {
+                            when (selectedPrincipalRequestId) {
+
+                                "REQ-001" -> PrincipalReviewRequestData(
+                                    studentName = "Riya Shah",
+                                    rollNumber = "22CSE1012",
+                                    type = "Workshop",
+                                    date = "19 Jun 2025"
+                                )
+
+                                "REQ-003" -> PrincipalReviewRequestData(
+                                    studentName = "Meera Iyer",
+                                    rollNumber = "22CSE1088",
+                                    type = "Medical",
+                                    date = "18 Jun 2025"
+                                )
+
+                                else -> PrincipalReviewRequestData()
+                            }
+                        }
+
+                        PrincipalReviewRequestScreen(
+                            data = reviewData,
+                            onDocumentClick = { fileName ->
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    "Opening $fileName",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        )
+                    }
+
+                    // -----------------------------------------
+                    // PRINCIPAL CURRENTLY OUTSIDE
+                    // -----------------------------------------
+                    Screen.PrincipalCurrentlyOutside -> {
+                        PrincipalCurrentlyOutsideScreen(
+                            onViewPassClick = { passId ->
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    "Pass details for $passId",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            },
+                            onHomeTabClick = {
+                                currentScreen = Screen.PrincipalDashboard
+                            },
+                            onSectionsTabClick = onPrincipalSectionsUnavailable,
+                            onLiveTabClick = {
+                                currentScreen = Screen.PrincipalCurrentlyOutside
+                            },
+                            onProfileTabClick = {
+                                currentScreen = Screen.PrincipalProfile
+                            }
+                        )
+                    }
+
+                    // -----------------------------------------
+                    // PRINCIPAL DEPARTMENT ACTIVITY
+                    // -----------------------------------------
+                    Screen.PrincipalDepartmentActivity -> {
+                        PrincipalDepartmentActivityScreen(
+                            onLiveSnapshotClick = {
+                                currentScreen = Screen.PrincipalCurrentlyOutside
+                            }
+                        )
+                    }
+
+                    // -----------------------------------------
+                    // PRINCIPAL NOTIFICATIONS
+                    // -----------------------------------------
+                    Screen.PrincipalNotifications -> {
+                        PrincipalNotificationsScreen(
+                            onHomeNavClick = {
+                                currentScreen = Screen.PrincipalDashboard
+                            },
+                            onMySectionsNavClick = onPrincipalSectionsUnavailable,
+                            onLiveNavClick = {
+                                currentScreen = Screen.PrincipalCurrentlyOutside
+                            },
+                            onProfileNavClick = {
+                                currentScreen = Screen.PrincipalProfile
+                            }
+                        )
+                    }
+
+                    // -----------------------------------------
+                    // PRINCIPAL PROFILE
+                    // -----------------------------------------
+                    Screen.PrincipalProfile -> {
+                        PrincipalProfileScreen(
+                            onNotificationPreferencesClick = {
+                                currentScreen = Screen.PrincipalNotifications
+                            },
+                            onApprovalRulesClick = {
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    "Approval rules: Department-wide active",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            },
+                            onDelegationClick = {
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    "Delegation settings configured",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            },
+                            onHelpSupportClick = {
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    "Support contact: support@viit.ac.in",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            },
+                            onSignOutClick = {
+                                accessToken = null
+                                loggedInProfile = null
+                                authError = null
+                                currentScreen = Screen.Login
+                            },
+                            onHomeTabClick = {
+                                currentScreen = Screen.PrincipalDashboard
+                            },
+                            onSectionsTabClick = onPrincipalSectionsUnavailable,
+                            onLiveTabClick = {
+                                currentScreen = Screen.PrincipalCurrentlyOutside
+                            },
+                            onProfileTabClick = {
+                                currentScreen = Screen.PrincipalProfile
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

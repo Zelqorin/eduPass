@@ -1,0 +1,152 @@
+/**
+ * Shared TypeScript contracts aligned with the existing Supabase migrations
+ * (`backend/migrations/001..003`) and the EduPass FastAPI spec (Section 6).
+ */
+
+export type UserRole = "admin" | "principal" | "hod" | "faculty" | "student";
+
+/** Roles allowed to sign into the EduPass Admin Web Platform. */
+export type WebRole = Exclude<UserRole, "student">;
+
+export const ALLOWED_WEB_ROLES: readonly WebRole[] = [
+  "admin",
+  "principal",
+  "hod",
+  "faculty",
+];
+
+export type PermissionStatus =
+  | "pending"
+  | "approved"
+  | "rejected"
+  | "cancelled"
+  | "completed"
+  | "expired";
+
+export interface UserProfile {
+  id: string;
+  college_id: string;
+  full_name: string;
+  role: UserRole;
+  department_id: string | null;
+  department_name?: string | null;
+  must_change_password: boolean;
+  is_active: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface LoginRequest {
+  college_id: string;
+  password: string;
+}
+
+export interface LoginResponse {
+  access_token: string;
+  token_type?: string;
+  user?: UserProfile;
+}
+
+export interface Department {
+  id: string;
+  name: string;
+  code: string;
+  hod_name?: string | null;
+  is_active?: boolean;
+  student_count?: number;
+  faculty_count?: number;
+  created_at: string;
+}
+
+export interface AcademicYear {
+  id: string;
+  name: string;
+  start_date: string | null;
+  end_date: string | null;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface Section {
+  id: string;
+  department_id: string;
+  department_name?: string;
+  academic_year_id: string;
+  academic_year_name?: string;
+  name: string;
+  student_count?: number;
+  cr_count?: number;
+  created_at: string;
+}
+
+export interface PermissionType {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  requires_document: boolean;
+  is_active: boolean;
+  workflow_steps?: PermissionWorkflowStep[];
+  pending_request_count?: number;
+  created_at: string;
+}
+
+export interface PermissionWorkflowStep {
+  id: string;
+  permission_type_id: string;
+  step_order: number;
+  approver_role: "faculty" | "hod" | "principal";
+}
+
+export interface PermissionRequestSummary {
+  id: string;
+  student_id: string;
+  student_name?: string;
+  roll_number?: string;
+  department_name?: string;
+  section_name?: string;
+  permission_type_name?: string;
+  reason: string;
+  destination: string | null;
+  organization_name: string | null;
+  start_at: string;
+  end_at: string;
+  status: PermissionStatus;
+  current_step_order: number;
+  created_at: string;
+}
+
+export interface CurrentlyOutsideRecord {
+  request_id: string;
+  student_id: string;
+  student_name: string;
+  roll_number: string;
+  department_name: string;
+  section_name: string;
+  permission_type: string;
+  destination: string | null;
+  valid_from: string;
+  valid_until: string;
+  exited_at?: string | null;
+  entered_at?: string | null;
+  is_expired?: boolean;
+}
+
+export interface DashboardStats {
+  total_students?: number;
+  total_faculty?: number;
+  total_hods?: number;
+  total_departments?: number;
+  pending_requests?: number;
+  approved_requests?: number;
+  rejected_requests?: number;
+  currently_outside?: number;
+  expiring_soon?: number;
+  trends?: Array<{ date: string; approved: number; pending: number; rejected: number }>;
+  department_breakdown?: Array<{ department: string; requests: number; outside: number }>;
+}
+
+export interface ApiErrorShape {
+  detail?: string | Array<{ msg?: string; loc?: Array<string | number> }>;
+  message?: string;
+}
