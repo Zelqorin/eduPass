@@ -48,6 +48,7 @@ fun FacultyProfileScreen(
     employeeId: String = "Unavailable",
     department: String = "Unavailable",
     sectionsSummary: String = "None assigned",
+    showBottomBar: Boolean = true,
     onSignOutClick: () -> Unit = {},
     onHomeTabClick: () -> Unit = {},
     onSectionsTabClick: () -> Unit = {},
@@ -61,17 +62,19 @@ fun FacultyProfileScreen(
             EduPassTopHeader(showNotificationBell = false)
         },
         bottomBar = {
-            FacultyBottomNavBar(
-                selectedTabIndex = 3,
-                onTabSelected = { index ->
-                    when (index) {
-                        0 -> onHomeTabClick()
-                        1 -> onSectionsTabClick()
-                        2 -> onLiveTabClick()
-                        3 -> onProfileTabClick()
+            if (showBottomBar) {
+                FacultyBottomNavBar(
+                    selectedTabIndex = 3,
+                    onTabSelected = { index ->
+                        when (index) {
+                            0 -> onHomeTabClick()
+                            1 -> onSectionsTabClick()
+                            2 -> onLiveTabClick()
+                            3 -> onProfileTabClick()
+                        }
                     }
-                }
-            )
+                )
+            }
         }
     ) { innerPadding ->
         Column(

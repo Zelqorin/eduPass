@@ -12,6 +12,7 @@ import com.edupass.app.data.remote.dto.FacultyDashboardDto
 import com.edupass.app.data.remote.dto.FacultyDecisionRequest
 import com.edupass.app.data.remote.dto.FacultyDecisionResponse
 import com.edupass.app.data.remote.dto.FacultyOutsideStudentDto
+import com.edupass.app.data.remote.dto.HodDashboardDto
 import com.edupass.app.data.remote.dto.FacultyProfileDto
 import com.edupass.app.data.remote.dto.FacultyRequestDetailDto
 import com.edupass.app.data.remote.dto.FacultyRequestSummaryDto
@@ -157,6 +158,12 @@ interface ApiService {
     suspend fun getFacultyCurrentlyOutside(
         @Header("Authorization") authorization: String
     ): List<FacultyOutsideStudentDto>
+
+    // HOD endpoints
+    @GET("api/v1/dashboard/hod")
+    suspend fun getHodDashboard(
+        @Header("Authorization") authorization: String
+    ): HodDashboardDto
 
     // Principal endpoints
     @GET("api/v1/principal/profile")

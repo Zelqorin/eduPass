@@ -29,6 +29,7 @@ import com.edupass.app.data.fcm.FcmTokenManager
 import com.edupass.app.data.remote.dto.ActivePassDto
 import com.edupass.app.data.remote.dto.FacultyDashboardDto
 import com.edupass.app.data.remote.dto.FacultyOutsideStudentDto
+import com.edupass.app.data.remote.dto.HodDashboardDto
 import com.edupass.app.data.remote.dto.FacultyProfileDto
 import com.edupass.app.data.remote.dto.FacultyRequestDetailDto
 import com.edupass.app.data.remote.dto.FacultyRequestSummaryDto
@@ -46,6 +47,7 @@ import com.edupass.app.data.remote.dto.StudentProfile
 import com.edupass.app.data.repository.AuthRepository
 import com.edupass.app.data.repository.AuthResult
 import com.edupass.app.data.repository.FacultyRepository
+import com.edupass.app.data.repository.HodRepository
 import com.edupass.app.data.repository.PrincipalRepository
 import com.edupass.app.data.repository.SessionExpiredException
 import com.edupass.app.data.repository.StudentPermissionRepository
@@ -61,6 +63,7 @@ import com.edupass.app.ui.faculty.requests.FacultyRequestFilter
 import com.edupass.app.ui.faculty.requests.PermissionRequestsScreen
 import com.edupass.app.ui.faculty.requests.ReviewRequestScreen
 import com.edupass.app.ui.faculty.sections.SectionOverviewScreen
+import com.edupass.app.ui.hod.HodPortal
 import com.edupass.app.ui.login.ChangePasswordScreen
 import com.edupass.app.ui.login.LoginScreen
 import com.edupass.app.ui.login.UserRole
@@ -127,6 +130,9 @@ enum class Screen {
     FacultyOverview,
     FacultyReports,
     FacultyProfile,
+
+    // HOD screens
+    HodDashboard,
 
     // Principal screens
     PrincipalDashboard,
@@ -364,6 +370,18 @@ class MainActivity : ComponentActivity() {
                     facultyOutsideError = null
                 }
 
+                // HOD workflow state
+                val hodRepository = remember { HodRepository() }
+
+                var hodDashboard by remember { mutableStateOf<HodDashboardDto?>(null) }
+                var isLoadingHodDashboard by remember { mutableStateOf(false) }
+                var hodError by remember { mutableStateOf<String?>(null) }
+
+                fun resetHodWorkflowState() {
+                    hodDashboard = null
+                    hodError = null
+                }
+
                 // Principal workflow state
                 val principalRepository = remember { PrincipalRepository() }
 
@@ -422,6 +440,7 @@ class MainActivity : ComponentActivity() {
                         resetStudentWorkflowState()
                         resetFacultyWorkflowState()
                         resetPrincipalWorkflowState()
+                        resetHodWorkflowState()
                         Toast.makeText(
                             this@MainActivity,
                             error.message ?: "Session expired. Please sign in again.",
@@ -658,6 +677,22 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                fun loadHodDashboard() {
+                    val token = accessToken ?: return
+                    isLoadingHodDashboard = true
+                    hodError = null
+                    coroutineScope.launch {
+                        hodRepository.getHodDashboard(token).onSuccess {
+                            hodDashboard = it
+                        }.onFailure { err ->
+                            if (!handleSessionExpiredIfNeeded(err)) {
+                                hodError = err.message ?: "Unable to load HOD dashboard."
+                            }
+                        }
+                        isLoadingHodDashboard = false
+                    }
+                }
+
                 fun loadFacultySections() {
                     val token = accessToken ?: return
                     isLoadingFacultySections = true
@@ -762,6 +797,22 @@ class MainActivity : ComponentActivity() {
                     if (isFacultySession && currentScreen == Screen.FacultyPermissionRequests) {
                         if (facultyRequestSearch.isNotEmpty()) delay(250)
                         loadFacultyRequests(selectedFacultySection?.id, facultyRequestFilter, facultyRequestSearch)
+                    }
+                }
+
+                val isHodSession = accessToken != null &&
+                    loggedInProfile?.role?.equals("hod", ignoreCase = true) == true &&
+                    loggedInProfile?.must_change_password != true
+
+                LaunchedEffect(isHodSession) {
+                    if (isHodSession) {
+                        loadHodDashboard()
+                    }
+                }
+
+                LaunchedEffect(currentScreen, isHodSession) {
+                    if (isHodSession && currentScreen == Screen.HodDashboard) {
+                        loadHodDashboard()
                     }
                 }
 
@@ -969,6 +1020,7 @@ class MainActivity : ComponentActivity() {
                             currentScreen != Screen.ChangePassword &&
                             currentScreen != Screen.StudentDashBoard &&
                             currentScreen != Screen.FacultyDashboard &&
+                            currentScreen != Screen.HodDashboard &&
                             currentScreen != Screen.PrincipalDashboard
                 ) {
                     when (currentScreen) {
@@ -1132,14 +1184,7 @@ class MainActivity : ComponentActivity() {
                                                     "faculty" ->
                                                         Screen.FacultyDashboard
 
-                                                    "hod" -> {
-                                                        Toast.makeText(
-                                                            this@MainActivity,
-                                                            "HOD dashboard is not integrated yet.",
-                                                            Toast.LENGTH_LONG
-                                                        ).show()
-                                                        Screen.Login
-                                                    }
+                                                    "hod" -> Screen.HodDashboard
 
                                                     "principal" ->
                                                         Screen.PrincipalDashboard
@@ -1213,14 +1258,7 @@ class MainActivity : ComponentActivity() {
                                                 "faculty" ->
                                                     Screen.FacultyDashboard
 
-                                                "hod" -> {
-                                                    Toast.makeText(
-                                                        this@MainActivity,
-                                                        "HOD dashboard is not integrated yet.",
-                                                        Toast.LENGTH_LONG
-                                                    ).show()
-                                                    Screen.Login
-                                                }
+                                                "hod" -> Screen.HodDashboard
 
                                                 "principal" ->
                                                     Screen.PrincipalDashboard
@@ -1627,6 +1665,7 @@ class MainActivity : ComponentActivity() {
                                 authError = null
                                 passwordChangeError = null
                                 resetStudentWorkflowState()
+                                resetHodWorkflowState()
                                 currentScreen = Screen.Login
                             },
 
@@ -1775,6 +1814,112 @@ class MainActivity : ComponentActivity() {
                                 }
                             )
                         }
+                    }
+
+                    // -----------------------------------------
+                    // HOD DASHBOARD
+                    // -----------------------------------------
+                    Screen.HodDashboard -> {
+                        val hodDisplayName = loggedInProfile?.full_name
+                            ?.takeIf { it.isNotBlank() }
+                            ?: "HOD"
+                        HodPortal(
+                            accessToken = accessToken,
+                            hodName = hodDisplayName,
+                            employeeId = loggedInProfile?.id ?: "",
+                            dashboard = hodDashboard,
+                            isLoading = isLoadingHodDashboard,
+                            errorMessage = hodError,
+                            onRetryClick = { loadHodDashboard() },
+                            onHomeTabClick = { currentScreen = Screen.HodDashboard },
+                            onSectionsTabClick = { currentScreen = Screen.HodDashboard },
+                            onLiveTabClick = { currentScreen = Screen.HodDashboard },
+                            onProfileTabClick = { currentScreen = Screen.HodDashboard },
+                            // HOD requests state
+                            hodRequests = facultyRequests,
+                            isLoadingHodRequests = isLoadingFacultyRequests,
+                            hodRequestsError = facultyRequestsError,
+                            hodRequestDetail = facultyRequestDetail,
+                            isLoadingHodDetail = isLoadingFacultyDetail,
+                            hodDetailError = facultyDetailError,
+                            isSubmittingHodDecision = isSubmittingFacultyDecision,
+                            hodDecisionError = facultyDecisionError,
+                            // HOD requests callbacks
+                            onLoadHodRequests = { loadFacultyRequests() },
+                            onLoadHodRequestDetail = { loadFacultyRequestDetail(it) },
+                            onHodApproveClick = { reqId, remarks ->
+                                val token = accessToken
+                                if (token != null && !isSubmittingFacultyDecision) {
+                                    isSubmittingFacultyDecision = true
+                                    facultyDecisionError = null
+                                    coroutineScope.launch {
+                                        facultyRepository.submitDecision(
+                                            accessToken = token,
+                                            requestId = reqId,
+                                            decision = "approved",
+                                            remarks = remarks
+                                        ).onSuccess {
+                                            Toast.makeText(
+                                                this@MainActivity,
+                                                "Request approved and forwarded.",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                            loadHodDashboard()
+                                            loadFacultyDashboard()
+                                            loadFacultySections()
+                                            loadFacultyRequests()
+                                        }.onFailure { err ->
+                                            if (!handleSessionExpiredIfNeeded(err)) {
+                                                facultyDecisionError = err.message ?: "Approval failed."
+                                            }
+                                        }
+                                        isSubmittingFacultyDecision = false
+                                    }
+                                }
+                            },
+                            onHodRejectClick = { reqId, reason ->
+                                val token = accessToken
+                                if (token != null && !isSubmittingFacultyDecision) {
+                                    isSubmittingFacultyDecision = true
+                                    facultyDecisionError = null
+                                    coroutineScope.launch {
+                                        facultyRepository.submitDecision(
+                                            accessToken = token,
+                                            requestId = reqId,
+                                            decision = "rejected",
+                                            remarks = reason
+                                        ).onSuccess {
+                                            Toast.makeText(
+                                                this@MainActivity,
+                                                "Request rejected.",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                            loadHodDashboard()
+                                            loadFacultyDashboard()
+                                            loadFacultySections()
+                                            loadFacultyRequests()
+                                        }.onFailure { err ->
+                                            if (!handleSessionExpiredIfNeeded(err)) {
+                                                facultyDecisionError = err.message ?: "Rejection failed."
+                                            }
+                                        }
+                                        isSubmittingFacultyDecision = false
+                                    }
+                                }
+                            },
+                            onLoadHodDashboard = { loadHodDashboard() },
+                            onOpenDocumentClick = { url ->
+                                runCatching {
+                                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                }.onFailure {
+                                    Toast.makeText(
+                                        this@MainActivity,
+                                        "No application found to open document",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            },
+                        )
                     }
 
                     // -----------------------------------------
@@ -2045,6 +2190,7 @@ class MainActivity : ComponentActivity() {
                                     loggedInProfile = null
                                     authError = null
                                     resetFacultyWorkflowState()
+                                    resetHodWorkflowState()
                                     currentScreen = Screen.Login
                                 },
                                 onHomeTabClick = {
@@ -2362,6 +2508,7 @@ class MainActivity : ComponentActivity() {
                                 loggedInProfile = null
                                 authError = null
                                 resetPrincipalWorkflowState()
+                                resetHodWorkflowState()
                                 currentScreen = Screen.Login
                             },
                             onHomeTabClick = {

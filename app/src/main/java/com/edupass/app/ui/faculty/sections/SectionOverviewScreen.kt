@@ -53,6 +53,7 @@ fun SectionOverviewScreen(
     sections: List<FacultySectionDto> = emptyList(),
     isLoading: Boolean = false,
     errorMessage: String? = null,
+    showBottomBar: Boolean = true,
     onRetryClick: () -> Unit = {},
     onNotificationClick: () -> Unit = {},
     onSectionClick: (FacultySectionDto) -> Unit = {},
@@ -78,17 +79,19 @@ fun SectionOverviewScreen(
             EduPassTopHeader(onNotificationClick = onNotificationClick)
         },
         bottomBar = {
-            FacultyBottomNavBar(
-                selectedTabIndex = 1,
-                onTabSelected = { index ->
-                    when (index) {
-                        0 -> onHomeTabClick()
-                        1 -> onSectionsTabClick()
-                        2 -> onLiveTabClick()
-                        3 -> onProfileTabClick()
+            if (showBottomBar) {
+                FacultyBottomNavBar(
+                    selectedTabIndex = 1,
+                    onTabSelected = { index ->
+                        when (index) {
+                            0 -> onHomeTabClick()
+                            1 -> onSectionsTabClick()
+                            2 -> onLiveTabClick()
+                            3 -> onProfileTabClick()
+                        }
                     }
-                }
-            )
+                )
+            }
         }
     ) { innerPadding ->
         // Single vertical scroll container for the entire screen (no nested verticalScroll).

@@ -74,7 +74,8 @@ fun PermissionRequestsScreen(
     onHomeTabClick: () -> Unit = {},
     onSectionsTabClick: () -> Unit = {},
     onLiveTabClick: () -> Unit = {},
-    onProfileTabClick: () -> Unit = {}
+    onProfileTabClick: () -> Unit = {},
+    showBottomBar: Boolean = true,
 ) {
     val actionableCount = requests.count { it.can_faculty_act }
     Scaffold(
@@ -84,17 +85,19 @@ fun PermissionRequestsScreen(
             EduPassTopHeader(onNotificationClick = onNotificationClick)
         },
         bottomBar = {
-            FacultyBottomNavBar(
-                selectedTabIndex = 1,
-                onTabSelected = { index ->
-                    when (index) {
-                        0 -> onHomeTabClick()
-                        1 -> onSectionsTabClick()
-                        2 -> onLiveTabClick()
-                        3 -> onProfileTabClick()
+            if (showBottomBar) {
+                FacultyBottomNavBar(
+                    selectedTabIndex = 1,
+                    onTabSelected = { index ->
+                        when (index) {
+                            0 -> onHomeTabClick()
+                            1 -> onSectionsTabClick()
+                            2 -> onLiveTabClick()
+                            3 -> onProfileTabClick()
+                        }
                     }
-                }
-            )
+                )
+            }
         }
     ) { innerPadding ->
         Column(
