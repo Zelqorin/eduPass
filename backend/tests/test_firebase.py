@@ -215,6 +215,47 @@ class NotificationServiceTests(unittest.TestCase):
             {"sent": 1, "failed": 0, "skipped": False, "reason": None},
         )
         mock_msg.send_each_for_multicast.assert_called_once()
+        # Verify data payload is included in the multicast message
+        multicast_kwargs = mock_msg.MulticastMessage.call_args.kwargs
+        self.assertEqual(multicast_kwargs["data"]["click_action"], "NOTIFICATIONS")
+        self.assertEqual(multicast_kwargs["data"]["screen"], "notifications")
+        notification_kwargs = mock_msg.Notification.call_args.kwargs
+        self.assertEqual(notification_kwargs["title"], "title")
+        self.assertEqual(notification_kwargs["body"], "body")
+
+    def test_multicast_message_contains_notification_screen_data(self):
+        """Verify that every FCM multicast message carries the click_action
+        data payload identifying the Notifications screen destination."""
+        fake_app = SimpleNamespace(name="[DEFAULT]")
+        tokens = ["fcm-token-1", "fcm-token-2"]
+
+        with (
+            patch(
+                "app.services.notification_service.get_firebase_app",
+                return_value=fake_app,
+            ) as _,
+            patch("app.services.notification_service.admin_supabase") as mock_sb,
+            patch("app.services.notification_service.messaging") as mock_msg,
+        ):
+            mock_sb.table.side_effect = lambda name: self._tokens_query(tokens)
+            mock_msg.send_each_for_multicast.return_value = self._mock_batch_response(
+                [(True, None), (True, None)]
+            )
+            from app.services.notification_service import send_push_notification
+
+            result = send_push_notification("user-1", "Test Title", "Test Message")
+
+        self.assertEqual(
+            result,
+            {"sent": 2, "failed": 0, "skipped": False, "reason": None},
+        )
+        mock_msg.send_each_for_multicast.assert_called_once()
+        multicast_kwargs = mock_msg.MulticastMessage.call_args.kwargs
+        self.assertEqual(multicast_kwargs["data"]["click_action"], "NOTIFICATIONS")
+        self.assertEqual(multicast_kwargs["data"]["screen"], "notifications")
+        notification_kwargs = mock_msg.Notification.call_args.kwargs
+        self.assertEqual(notification_kwargs["title"], "Test Title")
+        self.assertEqual(notification_kwargs["body"], "Test Message")
 
     def test_multiple_successful_devices(self):
         fake_app = SimpleNamespace(name="[DEFAULT]")

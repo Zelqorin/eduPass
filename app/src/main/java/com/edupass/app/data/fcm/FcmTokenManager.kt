@@ -8,6 +8,7 @@ import com.google.android.gms.tasks.Tasks
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicLong
 
@@ -146,13 +147,17 @@ class FcmTokenManager internal constructor(
     /**
      * Sets a new FCM token (called by [EdupassFirebaseMessagingService.onNewToken]).
      * If an access token is available, registers immediately; otherwise retains
-     * the token for later registration.
+     * the token for later registration via [registerAfterLogin].
      */
     fun onNewToken(token: String) {
         fcmToken = token
-        // If we have an active session, register the refreshed token immediately.
-        // This runs outside a coroutine; registration will be triggered lazily
-        // on the next [registerAfterLogin] call or app restart.
+        val currentAccessToken = this.accessToken
+        if (currentAccessToken != null && currentAccessToken.isNotBlank()) {
+            val currentId = registrationCounter.incrementAndGet()
+            scope.launch {
+                registerToken(token, currentAccessToken, currentId)
+            }
+        }
     }
 
     /**

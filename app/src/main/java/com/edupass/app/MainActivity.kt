@@ -15,6 +15,7 @@ import android.Manifest
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
@@ -146,11 +147,39 @@ class MainActivity : ComponentActivity() {
     // Callback set from Compose side to handle notification taps on warm start
     var onNotificationTapReceived: (() -> Unit)? = null
 
+    // Notification permission launcher (Android 13+). Registered in onCreate
+    // before setContent so registration happens while the Activity is CREATED
+    // (before STARTED). Calling registerForActivityResult from inside Compose
+    // content after the Activity has started throws IllegalStateException.
+    private lateinit var notificationPermissionLauncher: ActivityResultLauncher<String>
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // Register the notification permission ActivityResult launcher here,
+        // before setContent. registerForActivityResult must be called while the
+        // Activity is still CREATED (before STARTED). Registering it from
+        // inside Compose content (after the Activity has reached RESUMED)
+        // throws IllegalStateException: LifecycleOwners must call register
+        // before they are STARTED.
+        notificationPermissionLauncher = registerForActivityResult(
+            ActivityResultContracts.RequestPermission()
+        ) { granted ->
+            val prefs = getSharedPreferences("edupass_notifications", Context.MODE_PRIVATE)
+            if (!granted) {
+                prefs.edit().putBoolean("permission_denied", true).apply()
+                Log.d(TAG_FCM, "Notification permission denied; notifications will not be displayed.")
+            } else {
+                prefs.edit().putBoolean("permission_denied", false).apply()
+            }
+        }
+
         enableEdgeToEdge()
 
+        val intent = intent
         val fromNotification = intent.getBooleanExtra("from_notification", false)
+        val clickAction = intent.getStringExtra("click_action")
+        val navigateFromNotification = fromNotification || clickAction == "NOTIFICATIONS"
 
         setContent {
 
@@ -169,18 +198,9 @@ class MainActivity : ComponentActivity() {
                 // FCM token manager
                 val fcmTokenManager = remember { FcmTokenManager.get(this) }
 
-                // Notification permission launcher (Android 13+)
-                val notificationPermissionLauncher = remember {
-                    registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-                        val prefs = getSharedPreferences("edupass_notifications", Context.MODE_PRIVATE)
-                        if (!granted) {
-                            prefs.edit().putBoolean("permission_denied", true).apply()
-                            Log.d(TAG_FCM, "Notification permission denied; notifications will not be displayed.")
-                        } else {
-                            prefs.edit().putBoolean("permission_denied", false).apply()
-                        }
-                    }
-                }
+                // Notification permission launcher is registered as an
+                // Activity property in onCreate (before setContent) and reused
+                // here via the notificationPermissionLauncher property.
 
                 var isAuthLoading by remember {
                     mutableStateOf(false)
@@ -195,7 +215,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 var navigateToNotifications by remember {
-                    mutableStateOf(fromNotification)
+                    mutableStateOf(navigateFromNotification)
                 }
 
                 var currentScreen by remember {
@@ -1630,6 +1650,7 @@ class MainActivity : ComponentActivity() {
                     // -----------------------------------------
                     Screen.Notifications -> {
                         NotificationsScreen(
+                            accessToken = accessToken,
                             onBackClick = {
                                 currentScreen = Screen.StudentDashBoard
                             }
@@ -2267,6 +2288,7 @@ class MainActivity : ComponentActivity() {
                     // -----------------------------------------
                     Screen.PrincipalNotifications -> {
                         PrincipalNotificationsScreen(
+                            accessToken = accessToken,
                             onHomeNavClick = {
                                 currentScreen = Screen.PrincipalDashboard
                             },
@@ -2362,7 +2384,7 @@ class MainActivity : ComponentActivity() {
         override fun onNewIntent(intent: Intent) {
             super.onNewIntent(intent)
             setIntent(intent)
-            if (intent.getBooleanExtra("from_notification", false)) {
+            if (intent.getBooleanExtra("from_notification", false) || intent.getStringExtra("click_action") == "NOTIFICATIONS") {
                 onNotificationTapReceived?.invoke()
             }
         }

@@ -59,14 +59,15 @@ class FakeQuery:
     def __init__(self, rows=None, should_fail=False, raise_on_insert=None,
                  insert_result=None, select_result=None, is_delete=False,
                  insert_stored=None, maybe_single=False,
-                 raise_on_update=None, update_data=None):
+                 raise_on_update=None, update_data=None,
+                 filters=None):
         self._rows = rows or []
         self._should_fail = should_fail
         self._raise_on_insert = raise_on_insert
         self._raise_on_update = raise_on_update
         self._insert_result = insert_result
         self._select_result = select_result
-        self._filters = {}
+        self._filters = filters or {}
         self._update_data = update_data
         self._is_delete = is_delete
         self._insert_stored = insert_stored
@@ -84,6 +85,7 @@ class FakeQuery:
             insert_stored=overrides.get("insert_stored", self._insert_stored),
             maybe_single=overrides.get("maybe_single", self._maybe_single),
             update_data=overrides.get("update_data", self._update_data),
+            filters=overrides.get("filters", self._filters),
         )
 
     def select(self, *args, **kwargs):
@@ -179,7 +181,8 @@ class FakeQuery:
 
         # Override select result
         if self._select_result is not None:
-            return SimpleNamespace(data=self._select_result)
+            matched = [r for r in self._select_result if self._matches(r)]
+            return SimpleNamespace(data=matched)
 
         matched = [r for r in self._rows if self._matches(r)]
 
@@ -1194,7 +1197,13 @@ class NotificationIdempotencyTests(unittest.TestCase):
         fake_sb.set_table(
             "notifications",
             FakeQuery(
-                select_result=[{"user_id": existing_user_id}],
+                select_result=[
+                    {
+                        "user_id": existing_user_id,
+                        "title": "Test",
+                        "message": "Hello",
+                    }
+                ],
                 insert_result={"id": new_notification_id},
             ),
         )
@@ -1355,6 +1364,312 @@ class NotificationListTests(unittest.TestCase):
                 "must_change_password": False,
                 "is_active": True,
             }
+
+
+class NotificationUserIsolationTests(unittest.TestCase):
+    """User isolation and authorization tests for the notification list endpoint.
+
+    Tests GET /api/v1/notifications (the notifications router endpoint,
+    distinct from /api/v1/admin/notifications which is admin-only).
+    """
+
+    def setUp(self):
+        self.admin_id = str(uuid4())
+        self.student_a_id = str(uuid4())
+        self.student_b_id = str(uuid4())
+        self.student_a_notification_id = str(uuid4())
+        self.student_b_notification_id = str(uuid4())
+        self.client = TestClient(app)
+        app.dependency_overrides[get_current_user] = lambda: {
+            "id": self.admin_id,
+            "role": "admin",
+            "must_change_password": False,
+            "is_active": True,
+        }
+
+    def tearDown(self):
+        app.dependency_overrides.clear()
+
+    def test_user_isolation_sees_only_own_notifications(self):
+        """User A only sees their own notification records, not user B's."""
+        fake_sb = FakeSupabase()
+        fake_sb.set_table("notifications", FakeQuery(
+            select_result=[
+                {
+                    "id": self.student_a_notification_id,
+                    "user_id": self.student_a_id,
+                    "title": "Notice for A",
+                    "message": "Hello A",
+                    "is_read": False,
+                    "created_at": "2026-01-01T00:00:00Z",
+                    "profiles": {"full_name": "Student A", "role": "student"},
+                },
+                {
+                    "id": self.student_b_notification_id,
+                    "user_id": self.student_b_id,
+                    "title": "Notice for B",
+                    "message": "Hello B",
+                    "is_read": False,
+                    "created_at": "2026-01-01T00:00:00Z",
+                    "profiles": {"full_name": "Student B", "role": "student"},
+                },
+            ]
+        ))
+        with patch("app.routers.notifications.admin_supabase", fake_sb):
+            app.dependency_overrides[get_current_user] = lambda: {
+                "id": self.student_a_id,
+                "role": "student",
+                "must_change_password": False,
+                "is_active": True,
+            }
+            try:
+                response = self.client.get("/api/v1/notifications")
+                self.assertEqual(response.status_code, 200)
+                body = response.json()
+                self.assertEqual(len(body), 1)
+                self.assertEqual(body[0]["id"], self.student_a_notification_id)
+                self.assertEqual(body[0]["title"], "Notice for A")
+                self.assertNotEqual(body[0]["id"], self.student_b_notification_id)
+            finally:
+                app.dependency_overrides[get_current_user] = lambda: {
+                    "id": self.admin_id,
+                    "role": "admin",
+                    "must_change_password": False,
+                    "is_active": True,
+                }
+
+    def test_unauthenticated_user_rejected(self):
+        """Request without authentication returns 401 (missing auth header)."""
+        app.dependency_overrides.pop(get_current_user, None)
+        try:
+            response = self.client.get("/api/v1/notifications")
+            self.assertEqual(response.status_code, 401)
+        finally:
+            app.dependency_overrides[get_current_user] = lambda: {
+                "id": self.admin_id,
+                "role": "admin",
+                "must_change_password": False,
+                "is_active": True,
+            }
+
+    def test_student_b_sees_only_own_notifications(self):
+        """User B only sees their own notification records."""
+        fake_sb = FakeSupabase()
+        fake_sb.set_table("notifications", FakeQuery(
+            select_result=[
+                {
+                    "id": self.student_b_notification_id,
+                    "user_id": self.student_b_id,
+                    "title": "Notice for B",
+                    "message": "Hello B",
+                    "is_read": True,
+                    "created_at": "2026-01-02T00:00:00Z",
+                    "profiles": {"full_name": "Student B", "role": "student"},
+                },
+            ]
+        ))
+        with patch("app.routers.notifications.admin_supabase", fake_sb):
+            app.dependency_overrides[get_current_user] = lambda: {
+                "id": self.student_b_id,
+                "role": "student",
+                "must_change_password": False,
+                "is_active": True,
+            }
+            try:
+                response = self.client.get("/api/v1/notifications")
+                self.assertEqual(response.status_code, 200)
+                body = response.json()
+                self.assertEqual(len(body), 1)
+                self.assertEqual(body[0]["id"], self.student_b_notification_id)
+                self.assertEqual(body[0]["title"], "Notice for B")
+                self.assertNotEqual(body[0]["id"], self.student_a_notification_id)
+            finally:
+                app.dependency_overrides[get_current_user] = lambda: {
+                    "id": self.admin_id,
+                    "role": "admin",
+                    "must_change_password": False,
+                    "is_active": True,
+                }
+
+
+    def test_student_b_sees_only_own_notifications(self):
+        """User B only sees their own notification records."""
+        fake_sb = FakeSupabase()
+        fake_sb.set_table("notifications", FakeQuery(
+            select_result=[
+                {
+                    "id": self.student_b_notification_id,
+                    "user_id": self.student_b_id,
+                    "title": "Notice for B",
+                    "message": "Hello B",
+                    "is_read": True,
+                    "created_at": "2026-01-02T00:00:00Z",
+                    "profiles": {"full_name": "Student B", "role": "student"},
+                },
+            ]
+        ))
+        with patch("app.routers.notifications.admin_supabase", fake_sb):
+            app.dependency_overrides[get_current_user] = lambda: {
+                "id": self.student_b_id,
+                "role": "student",
+                "must_change_password": False,
+                "is_active": True,
+            }
+            try:
+                response = self.client.get("/api/v1/notifications")
+                self.assertEqual(response.status_code, 200)
+                body = response.json()
+                self.assertEqual(len(body), 1)
+                self.assertEqual(body[0]["id"], self.student_b_notification_id)
+                self.assertEqual(body[0]["title"], "Notice for B")
+                self.assertNotEqual(body[0]["id"], self.student_a_notification_id)
+            finally:
+                app.dependency_overrides[get_current_user] = lambda: {
+                    "id": self.admin_id,
+                    "role": "admin",
+                    "must_change_password": False,
+                    "is_active": True,
+                }
+
+    def test_mark_notification_read_as_owner(self):
+        """Owner can mark their own notification as read."""
+        fake_sb = FakeSupabase()
+        fake_sb.set_table("notifications", FakeQuery(
+            rows=[
+                {
+                    "id": self.student_a_notification_id,
+                    "user_id": self.student_a_id,
+                    "title": "Notice for A",
+                    "message": "Hello A",
+                    "is_read": False,
+                    "created_at": "2026-01-01T00:00:00Z",
+                    "profiles": {"full_name": "Student A", "role": "student"},
+                },
+            ]
+        ))
+        with patch("app.routers.notifications.admin_supabase", fake_sb):
+            app.dependency_overrides[get_current_user] = lambda: {
+                "id": self.student_a_id,
+                "role": "student",
+                "must_change_password": False,
+                "is_active": True,
+            }
+            try:
+                response = self.client.patch(
+                    f"/api/v1/notifications/{self.student_a_notification_id}/read"
+                )
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json()["message"], "Notification marked as read")
+            finally:
+                app.dependency_overrides[get_current_user] = lambda: {
+                    "id": self.admin_id,
+                    "role": "admin",
+                    "must_change_password": False,
+                    "is_active": True,
+                }
+
+    def test_mark_notification_read_not_owner_rejected(self):
+        """User B cannot mark user A's notification as read."""
+        fake_sb = FakeSupabase()
+        fake_sb.set_table("notifications", FakeQuery(
+            rows=[
+                {
+                    "id": self.student_a_notification_id,
+                    "user_id": self.student_a_id,
+                    "title": "Notice for A",
+                    "message": "Hello A",
+                    "is_read": False,
+                    "created_at": "2026-01-01T00:00:00Z",
+                    "profiles": {"full_name": "Student A", "role": "student"},
+                },
+            ]
+        ))
+        with patch("app.routers.notifications.admin_supabase", fake_sb):
+            app.dependency_overrides[get_current_user] = lambda: {
+                "id": self.student_b_id,
+                "role": "student",
+                "must_change_password": False,
+                "is_active": True,
+            }
+            try:
+                response = self.client.patch(
+                    f"/api/v1/notifications/{self.student_a_notification_id}/read"
+                )
+                self.assertEqual(response.status_code, 404)
+            finally:
+                app.dependency_overrides[get_current_user] = lambda: {
+                    "id": self.admin_id,
+                    "role": "admin",
+                    "must_change_password": False,
+                    "is_active": True,
+                }
+
+    def test_mark_nonexistent_notification_read_returns_404(self):
+        """Marking a nonexistent notification returns 404."""
+        fake_sb = FakeSupabase()
+        fake_sb.set_table("notifications", FakeQuery(rows=[]))
+        with patch("app.routers.notifications.admin_supabase", fake_sb):
+            app.dependency_overrides[get_current_user] = lambda: {
+                "id": self.student_a_id,
+                "role": "student",
+                "must_change_password": False,
+                "is_active": True,
+            }
+            try:
+                response = self.client.patch(
+                    f"/api/v1/notifications/{str(uuid4())}/read"
+                )
+                self.assertEqual(response.status_code, 404)
+            finally:
+                app.dependency_overrides[get_current_user] = lambda: {
+                    "id": self.admin_id,
+                    "role": "admin",
+                    "must_change_password": False,
+                    "is_active": True,
+                }
+
+    def test_mark_notification_read_repeatedly_is_safe(self):
+        """Repeated mark-as-read on the same notification is idempotent."""
+        fake_sb = FakeSupabase()
+        fake_sb.set_table("notifications", FakeQuery(
+            rows=[
+                {
+                    "id": self.student_a_notification_id,
+                    "user_id": self.student_a_id,
+                    "title": "Notice for A",
+                    "message": "Hello A",
+                    "is_read": False,
+                    "created_at": "2026-01-01T00:00:00Z",
+                    "profiles": {"full_name": "Student A", "role": "student"},
+                },
+            ]
+        ))
+        with patch("app.routers.notifications.admin_supabase", fake_sb):
+            app.dependency_overrides[get_current_user] = lambda: {
+                "id": self.student_a_id,
+                "role": "student",
+                "must_change_password": False,
+                "is_active": True,
+            }
+            try:
+                # First mark-as-read
+                resp1 = self.client.patch(
+                    f"/api/v1/notifications/{self.student_a_notification_id}/read"
+                )
+                self.assertEqual(resp1.status_code, 200)
+
+                # Second mark-as-read on same notification
+                resp2 = self.client.patch(
+                    f"/api/v1/notifications/{self.student_a_notification_id}/read"
+                )
+                self.assertEqual(resp2.status_code, 200)
+            finally:
+                app.dependency_overrides[get_current_user] = lambda: {
+                    "id": self.admin_id,
+                    "role": "admin",
+                    "must_change_password": False,
+                    "is_active": True,
+                }
 
 
 if __name__ == "__main__":

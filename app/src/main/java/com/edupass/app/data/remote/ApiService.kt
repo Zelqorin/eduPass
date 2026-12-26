@@ -7,6 +7,7 @@ import com.edupass.app.data.remote.dto.DeviceTokenRequest
 import com.edupass.app.data.remote.dto.DeviceTokenResponse
 import com.edupass.app.data.remote.dto.DeviceTokenUnregisterRequest
 import com.edupass.app.data.remote.dto.DeviceTokenUnregisterResponse
+import com.edupass.app.data.remote.dto.NotificationDto
 import com.edupass.app.data.remote.dto.FacultyDashboardDto
 import com.edupass.app.data.remote.dto.FacultyDecisionRequest
 import com.edupass.app.data.remote.dto.FacultyDecisionResponse
@@ -37,6 +38,7 @@ import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Header
+import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.Path
 import retrofit2.http.Query
@@ -217,4 +219,17 @@ interface ApiService {
         @Header("Authorization") authorization: String,
         @Body request: DeviceTokenUnregisterRequest
     ): DeviceTokenUnregisterResponse
+
+    // Notification list for the authenticated user
+    @GET("api/v1/notifications")
+    suspend fun getNotifications(
+        @Header("Authorization") authorization: String
+    ): List<NotificationDto>
+
+    // Mark a notification as read
+    @PATCH("api/v1/notifications/{notification_id}/read")
+    suspend fun markNotificationRead(
+        @Header("Authorization") authorization: String,
+        @Path("notification_id") notificationId: String
+    )
 }

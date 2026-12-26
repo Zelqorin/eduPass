@@ -108,6 +108,10 @@ def send_push_notification(user_id: str, title: str, message: str):
 
         multicast_message = messaging.MulticastMessage(
             notification=messaging.Notification(title=title, body=message),
+            data={
+                "click_action": "NOTIFICATIONS",
+                "screen": "notifications",
+            },
             tokens=chunk_tokens,
         )
 

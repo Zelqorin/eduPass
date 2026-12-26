@@ -1,5 +1,5 @@
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 
 from app.core.permissions import require_roles
 from app.core.supabase import admin_supabase
@@ -33,3 +33,32 @@ def mark_all_read(
     }).eq("user_id", user["id"]).execute()
 
     return {"message": "Notifications marked as read"}
+
+
+@router.patch("/{notification_id}/read")
+def mark_notification_read(
+    notification_id: str,
+    user: dict = Depends(require_roles(
+        "student", "faculty", "hod", "principal", "admin"
+    )),
+):
+    """Mark a single notification as read.
+
+    Only the authenticated user can mark their own notification as read.
+    The user_id foreign key constraint ensures data isolation.
+    """
+    result = (
+        admin_supabase.table("notifications")
+        .update({"is_read": True})
+        .eq("id", notification_id)
+        .eq("user_id", user["id"])
+        .execute()
+    )
+
+    if not result.data:
+        raise HTTPException(
+            status_code=404,
+            detail="Notification not found or not owned by this user",
+        )
+
+    return {"message": "Notification marked as read"}

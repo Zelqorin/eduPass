@@ -54,10 +54,14 @@ class EdupassFirebaseMessagingService : FirebaseMessagingService() {
         )
         ensureNotificationChannel(channelId)
 
+        // Read FCM data payload for click action destination
+        val clickAction = message.data["click_action"]
+
         // Tap opens the app; MainActivity inspects the intent and navigates to NotificationsScreen
         val openIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra("from_notification", true)
+            clickAction?.let { putExtra("click_action", it) }
         }
         val pendingIntent = PendingIntent.getActivity(
             this,
