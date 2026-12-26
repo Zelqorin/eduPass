@@ -11,7 +11,6 @@ import {
 import { getNavItemsForRole, NAV_SECTIONS } from "@/config/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { cn, formatRoleLabel, getInitials } from "@/lib/utils";
-import { API_BASE_URL } from "@/lib/api-client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -207,11 +206,7 @@ export function AppShell() {
               <h1 className="truncate text-base font-semibold text-foreground">
                 {activeItem?.label ?? "EduPass"}
               </h1>
-              <p className="hidden truncate text-xs text-muted-foreground sm:block">
-                {user.department_name
-                  ? `${user.department_name} \u00B7 ${API_BASE_URL}`
-                  : API_BASE_URL}
-              </p>
+              
             </div>
           </div>
 
