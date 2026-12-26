@@ -43,6 +43,8 @@ import com.edupass.app.ui.faculty.FacultyColors
 import com.edupass.app.ui.faculty.FacultyDimens
 import com.edupass.app.ui.faculty.FacultyIcons
 import com.edupass.app.ui.faculty.FacultyTopHeader
+import com.edupass.app.ui.shared.CrAssignResult
+import com.edupass.app.ui.shared.CrAssignmentStore
 import com.edupass.app.ui.theme.EduPassTheme
 
 @Composable
@@ -60,6 +62,14 @@ fun SectionOverviewScreen(
     onProfileTabClick: () -> Unit = {}
 ) {
     val totalPending = sections.sumOf { it.pending_count }
+
+    // Tab switcher: 0 = My sections (default), 1 = Assign CR
+    var assignTab by remember { mutableIntStateOf(0) }
+    var selectedCrSection by remember {
+        mutableStateOf(CrAssignmentStore.allSections.firstOrNull() ?: CrAssignmentStore.DEFAULT_SECTION)
+    }
+    var crFeedbackMessage by remember { mutableStateOf<String?>(null) }
+    var crFeedbackIsWarning by remember { mutableStateOf(false) }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -167,9 +177,24 @@ fun SectionOverviewScreen(
                 )
 
                 Spacer(modifier = Modifier.height(16.dp))
+
+                // 2-tab switcher: My sections (default) | Assign CR
+                SectionTabSwitcher(
+                    selectedTab = assignTab,
+                    onTabSelected = { newTab ->
+                        assignTab = newTab
+                        if (newTab == 0) {
+                            crFeedbackMessage = null
+                            crFeedbackIsWarning = false
+                        }
+                    }
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
             }
 
-            item(key = "sections_list") {
+            if (assignTab == 0) {
+                item(key = "sections_list") {
                     when {
                         isLoading && sections.isEmpty() -> {
                             Box(
@@ -245,7 +270,101 @@ fun SectionOverviewScreen(
                         }
                     }
                 }
+            } else {
+                crAssignItems(
+                    selectedSection = selectedCrSection,
+                    feedbackMessage = crFeedbackMessage,
+                    feedbackIsWarning = crFeedbackIsWarning,
+                    onSectionSelected = { section ->
+                        selectedCrSection = section
+                        crFeedbackMessage = null
+                        crFeedbackIsWarning = false
+                    },
+                    onAssignCr = { section, student ->
+                        when (CrAssignmentStore.assignCr(section, student.rollNumber)) {
+                            CrAssignResult.ASSIGNED -> {
+                                val count = CrAssignmentStore.getCrRollsForSection(section).size
+                                crFeedbackMessage = "${student.name} assigned as CR ($count/${CrAssignmentStore.MAX_CRS_PER_SECTION})"
+                                crFeedbackIsWarning = false
+                            }
+                            CrAssignResult.ALREADY_ASSIGNED -> {
+                                crFeedbackMessage = "${student.name} is already a CR for Section $section"
+                                crFeedbackIsWarning = false
+                            }
+                            CrAssignResult.LIMIT_REACHED -> {
+                                crFeedbackMessage = "Maximum ${CrAssignmentStore.MAX_CRS_PER_SECTION} CRs allowed per section. Remove one first."
+                                crFeedbackIsWarning = true
+                            }
+                        }
+                    },
+                    onRemoveCr = { section, student ->
+                        CrAssignmentStore.removeCr(section, student.rollNumber)
+                        crFeedbackMessage = "${student.name} removed from CRs"
+                        crFeedbackIsWarning = false
+                    },
+                    onLimitHit = {
+                        crFeedbackMessage = "Maximum ${CrAssignmentStore.MAX_CRS_PER_SECTION} CRs allowed per section. Remove one first."
+                        crFeedbackIsWarning = true
+                    }
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun SectionTabSwitcher(
+    selectedTab: Int,
+    onTabSelected: (Int) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(42.dp)
+            .background(FacultyColors.BlueSoft, RoundedCornerShape(12.dp))
+            .padding(4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SectionTabItem(
+            label = "My sections",
+            selected = selectedTab == 0,
+            onClick = { onTabSelected(0) },
+            modifier = Modifier.weight(1f)
+        )
+        Spacer(modifier = Modifier.width(4.dp))
+        SectionTabItem(
+            label = "Assign CR",
+            selected = selectedTab == 1,
+            onClick = { onTabSelected(1) },
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun SectionTabItem(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .height(34.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(if (selected) FacultyColors.White else Color.Transparent)
+            .clickable { onClick() }
+            .padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            color = if (selected) FacultyColors.Navy else FacultyColors.Slate,
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 

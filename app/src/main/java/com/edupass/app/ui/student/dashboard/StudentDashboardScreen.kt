@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import com.edupass.app.ui.components.EduPassBottomNavBar
 import com.edupass.app.ui.components.EduPassTopHeader
 import com.edupass.app.ui.faculty.FacultyColors
+import com.edupass.app.ui.shared.CrAssignmentStore
 import com.edupass.app.ui.theme.EduPassBlue
 import com.edupass.app.ui.theme.EduPassCardBorder
 import com.edupass.app.ui.theme.EduPassInfoBg
@@ -115,7 +116,9 @@ fun StudentDashboardScreen(
     onEventItemClick: (CollegeEvent) -> Unit = {},
     onRequestsTabClick: () -> Unit = {},
     onPassesTabClick: () -> Unit = {},
-    onProfileTabClick: () -> Unit = {}
+    onProfileTabClick: () -> Unit = {},
+    assignedCrSection: String? = null,
+    onOpenCrPanelClick: () -> Unit = {}
 ) {
     var selectedTab by remember { mutableIntStateOf(StudentNavTab.HOME.ordinal) }
 
@@ -169,13 +172,35 @@ fun StudentDashboardScreen(
             Spacer(modifier = Modifier.height(20.dp))
 
             // 2. Greeting Section
-            Text(
-                text = "STUDENT HOME",
-                color = EduPassTextSecondary,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.8.sp
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "STUDENT HOME",
+                    color = EduPassTextSecondary,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.8.sp
+                )
+                if (assignedCrSection != null) {
+                    Box(
+                        modifier = Modifier
+                            .background(FacultyColors.TealSoft, CircleShape)
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "CR",
+                            color = FacultyColors.TealDeep,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = "Good morning, $studentName",
@@ -200,6 +225,15 @@ fun StudentDashboardScreen(
                 onMyActivePassClick = onMyActivePassClick,
                 onPermissionHistoryClick = onPermissionHistoryClick
             )
+
+            // 3b. Dynamic CR Extension Entry Card (only shown when student is assigned as CR)
+            if (assignedCrSection != null) {
+                Spacer(modifier = Modifier.height(14.dp))
+                StudentCrPanelEntryCard(
+                    sectionLetter = assignedCrSection,
+                    onClick = onOpenCrPanelClick
+                )
+            }
 
             Spacer(modifier = Modifier.height(26.dp))
 
@@ -357,6 +391,94 @@ fun StudentDashboardScreen(
 // ---------------------------------------------------------------------------
 // Header Components
 // ---------------------------------------------------------------------------
+
+@Composable
+private fun StudentCrPanelEntryCard(
+    sectionLetter: String,
+    onClick: () -> Unit
+) {
+    val studentCount = CrAssignmentStore.getStudentsForSection(sectionLetter).size
+    val permissionCount = CrAssignmentStore.getPermissionsForSection(sectionLetter).size
+
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = EduPassWhite),
+        border = BorderStroke(1.dp, FacultyColors.Teal.copy(alpha = 0.4f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(FacultyColors.TealSoft, RoundedCornerShape(12.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "CR",
+                    color = FacultyColors.TealDeep,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "CR Panel \u00B7 View section permissions",
+                    color = EduPassNavy,
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "${CrAssignmentStore.DEFAULT_DEPARTMENT} \u00B7 Section $sectionLetter \u00B7 $studentCount students \u00B7 $permissionCount passes",
+                    color = EduPassTextSecondary,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            Box(
+                modifier = Modifier
+                    .background(EduPassInfoBg, CircleShape)
+                    .border(1.dp, EduPassInfoBorder, CircleShape)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "View only",
+                    color = EduPassBlue,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+            }
+
+            Spacer(modifier = Modifier.width(6.dp))
+
+            Text(
+                text = "\u203A",
+                color = EduPassNavy,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
 
 @Composable
 private fun SectionHeader(
