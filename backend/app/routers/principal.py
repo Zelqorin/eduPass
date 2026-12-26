@@ -465,8 +465,19 @@ def get_principal_currently_outside(
 def get_department_activity_report(
     department_id: UUID | None = Query(default=None),
     month: str | None = Query(default=None),
-    user: dict = Depends(require_roles("principal")),
+    user: dict = Depends(require_roles("principal", "hod")),
 ):
+    # HOD is strictly scoped to their own department; ignore any client-supplied
+    # department_id and force the server-side value.
+    if user["role"] == "hod":
+        hod_dept_id = user.get("department_id")
+        if not hod_dept_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="No department assigned to this HOD account.",
+            )
+        department_id = hod_dept_id
+
     departments = (
         admin_supabase.table("departments")
         .select("id, name, code")

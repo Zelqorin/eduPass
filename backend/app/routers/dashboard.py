@@ -56,12 +56,27 @@ def hod_dashboard(
 
     section_ids = [item["id"] for item in sections]
 
+    # Look up department name for the HOD's department
+    department_name = None
+    dept_id = user.get("department_id")
+    if dept_id:
+        dept = (
+            admin_supabase.table("departments")
+            .select("name")
+            .eq("id", dept_id)
+            .maybe_single()
+            .execute()
+        ).data
+        if dept:
+            department_name = dept["name"]
+
     if not section_ids:
         return {
             "department_sections": 0,
             "pending_requests": 0,
             "approved_requests": 0,
             "rejected_requests": 0,
+            "department_name": department_name,
         }
 
     requests = (
@@ -76,6 +91,7 @@ def hod_dashboard(
         "pending_requests": sum(r["status"] == "pending" for r in requests),
         "approved_requests": sum(r["status"] == "approved" for r in requests),
         "rejected_requests": sum(r["status"] == "rejected" for r in requests),
+        "department_name": department_name,
     }
 
 
