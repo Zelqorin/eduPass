@@ -1,4 +1,4 @@
-import { Navigate, useLocation } from "react-router-dom";
+import { Link, Navigate, useLocation } from "react-router-dom";
 import { ShieldAlert } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import type { WebRole } from "@/types/api";
@@ -45,7 +45,7 @@ export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) 
               also enforced server-side by the EduPass FastAPI backend.
             </p>
             <Button asChild variant="outline" size="sm">
-              <a href="/dashboard">Return to Dashboard</a>
+              <Link to="/dashboard">Return to Dashboard</Link>
             </Button>
           </CardContent>
         </Card>
