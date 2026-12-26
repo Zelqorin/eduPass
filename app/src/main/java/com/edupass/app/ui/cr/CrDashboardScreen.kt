@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import com.edupass.app.ui.shared.CrAssignmentStore
 import com.edupass.app.ui.shared.CrPermissionRecord
 import com.edupass.app.ui.shared.CrPermissionStatus
+import com.edupass.app.ui.components.EduPassTopHeader
 import com.edupass.app.ui.theme.EduPassTheme
 
 /**
@@ -72,6 +73,12 @@ fun CrDashboardScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = CrColors.Background,
+        topBar = {
+            EduPassTopHeader(
+                showNotificationBell = false,
+                trailingContent = { CrSignOutPill(onClick = onSignOutClick) }
+            )
+        },
         bottomBar = {
             CrBottomNavBar(
                 selectedTabIndex = 0,
@@ -90,12 +97,8 @@ fun CrDashboardScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .statusBarsPadding()
                 .padding(horizontal = CrDimens.ScreenPadding, vertical = 12.dp)
         ) {
-            // 1. Top Bar: EduPass branding + high-contrast "Sign out" pill
-            CrTopHeader(onSignOutClick = onSignOutClick)
-
             Spacer(modifier = Modifier.height(20.dp))
 
             // 2. Greeting Section (mirrors StudentDashboardScreen)

@@ -29,6 +29,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -52,6 +53,7 @@ import androidx.compose.ui.unit.sp
 import com.edupass.app.R
 import com.edupass.app.data.remote.dto.DepartmentDto
 import com.edupass.app.data.remote.dto.PrincipalDepartmentActivityDto
+import com.edupass.app.ui.components.EduPassTopHeader
 import com.edupass.app.ui.theme.EduPassBlue
 import com.edupass.app.ui.theme.EduPassCardBorder
 import com.edupass.app.ui.theme.EduPassNavy
@@ -88,20 +90,24 @@ fun PrincipalDepartmentActivityScreen(
         else -> selectedMonth
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(EduPassScreenBg)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = EduPassScreenBg,
+        topBar = {
+            EduPassTopHeader(showNotificationBell = false)
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.Start
-    ) {
-        // 1. Top Header: Logo, App Name, Principal Role
-        PrincipalHeader()
+        ) {
 
-        Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
         // 2. Eyebrow, Title & Subtitle
         Row(
@@ -300,6 +306,7 @@ fun PrincipalDepartmentActivityScreen(
 
         Spacer(modifier = Modifier.height(24.dp))
     }
+}
 }
 
 // ---------------------------------------------------------------------------

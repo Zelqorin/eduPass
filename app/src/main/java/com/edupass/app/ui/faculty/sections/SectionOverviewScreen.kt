@@ -42,7 +42,7 @@ import com.edupass.app.ui.faculty.FacultyBottomNavBar
 import com.edupass.app.ui.faculty.FacultyColors
 import com.edupass.app.ui.faculty.FacultyDimens
 import com.edupass.app.ui.faculty.FacultyIcons
-import com.edupass.app.ui.faculty.FacultyTopHeader
+import com.edupass.app.ui.components.EduPassTopHeader
 import com.edupass.app.ui.shared.CrAssignResult
 import com.edupass.app.ui.shared.CrAssignmentStore
 import com.edupass.app.ui.theme.EduPassTheme
@@ -74,6 +74,9 @@ fun SectionOverviewScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = FacultyColors.Background,
+        topBar = {
+            EduPassTopHeader(onNotificationClick = onNotificationClick)
+        },
         bottomBar = {
             FacultyBottomNavBar(
                 selectedTabIndex = 1,
@@ -92,8 +95,7 @@ fun SectionOverviewScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .statusBarsPadding(),
+                .padding(innerPadding),
             contentPadding = PaddingValues(
                 start = FacultyDimens.ScreenPadding,
                 end = FacultyDimens.ScreenPadding,
@@ -102,7 +104,6 @@ fun SectionOverviewScreen(
             )
         ) {
             item(key = "header") {
-                FacultyTopHeader(spacedSubtitle = true, onNotificationClick = onNotificationClick)
 
                 Spacer(modifier = Modifier.height(25.dp))
 

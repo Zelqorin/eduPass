@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import com.edupass.app.ui.shared.CrAssignmentStore
 import com.edupass.app.ui.shared.CrPermissionRecord
 import com.edupass.app.ui.shared.CrPermissionStatus
+import com.edupass.app.ui.components.EduPassTopHeader
 import com.edupass.app.ui.theme.EduPassTheme
 
 /**
@@ -183,6 +184,12 @@ fun CrMySectionScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = CrColors.Background,
+        topBar = {
+            EduPassTopHeader(
+                showNotificationBell = false,
+                trailingContent = { CrViewOnlyPill() }
+            )
+        },
         bottomBar = {
             CrBottomNavBar(
                 selectedTabIndex = 1,
@@ -199,8 +206,7 @@ fun CrMySectionScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .statusBarsPadding(),
+                .padding(innerPadding),
             contentPadding = PaddingValues(
                 start = CrDimens.ScreenPadding,
                 end = CrDimens.ScreenPadding,
@@ -211,7 +217,6 @@ fun CrMySectionScreen(
         ) {
             item(key = "section_header") {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    CrTopHeader()
                     Spacer(modifier = Modifier.height(22.dp))
                     Text(
                         text = "SECTION ROSTER",

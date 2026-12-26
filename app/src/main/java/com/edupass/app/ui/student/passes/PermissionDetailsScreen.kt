@@ -27,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -90,22 +91,26 @@ fun PermissionDetailsScreen(
     onNotificationClick: () -> Unit = {},
     onBackClick: () -> Unit = {}
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(EduPassScreenBg)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = EduPassScreenBg,
+        topBar = {
+            EduPassTopHeader(
+                showBackButton = true,
+                onBackClick = onBackClick,
+                onNotificationClick = onNotificationClick
+            )
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        // 1. Top Header: College Crest + App Title + Notification Button
-        EduPassTopHeader(
-            showBackButton = true,
-            onBackClick = onBackClick,
-            onNotificationClick = onNotificationClick
-        )
+        ) {
 
         Spacer(modifier = Modifier.height(18.dp))
 
@@ -137,6 +142,7 @@ fun PermissionDetailsScreen(
 
         Spacer(modifier = Modifier.height(20.dp))
     }
+}
 }
 
 // ---------------------------------------------------------------------------

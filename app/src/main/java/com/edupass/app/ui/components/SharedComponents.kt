@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
@@ -28,6 +29,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.edupass.app.R
@@ -35,6 +37,7 @@ import com.edupass.app.ui.theme.EduPassBlue
 import com.edupass.app.ui.theme.EduPassCardBorder
 import com.edupass.app.ui.theme.EduPassNavy
 import com.edupass.app.ui.theme.EduPassTextMuted
+import com.edupass.app.ui.theme.EduPassTextSecondary
 import com.edupass.app.ui.theme.EduPassWhite
 
 data class EduPassNavItem(
@@ -45,17 +48,27 @@ data class EduPassNavItem(
 )
 
 /**
- * Shared top header component used across Student screens.
+ * Shared sticky top header component used across all EduPass screens.
+ * Uses the primary theme color with legible contrast and never renders a back arrow.
  */
 @Composable
 fun EduPassTopHeader(
     modifier: Modifier = Modifier,
+    title: String = "eduPass",
+    subtitle: String? = null,
     showBackButton: Boolean = false,
     onBackClick: () -> Unit = {},
+    showNotificationBell: Boolean = true,
+    trailingLabel: String? = null,
+    trailingContent: (@Composable () -> Unit)? = null,
     onNotificationClick: () -> Unit = {}
 ) {
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 20.dp)
+            .height(60.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -65,9 +78,7 @@ fun EduPassTopHeader(
                     shape = RoundedCornerShape(11.dp),
                     color = EduPassWhite,
                     border = BorderStroke(1.dp, EduPassCardBorder),
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clickable { onBackClick() }
+                    modifier = Modifier.size(36.dp).clickable { onBackClick() }
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Image(
@@ -86,28 +97,52 @@ fun EduPassTopHeader(
                 modifier = Modifier.size(36.dp)
             )
             Spacer(modifier = Modifier.width(10.dp))
-            Text(
-                text = "EduPass",
-                color = EduPassNavy,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold
-            )
+            Column {
+                Text(
+                    text = title,
+                    color = EduPassNavy,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        color = EduPassTextSecondary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
         }
 
-        Surface(
-            shape = RoundedCornerShape(11.dp),
-            color = EduPassWhite,
-            border = BorderStroke(1.dp, EduPassCardBorder),
-            modifier = Modifier
-                .size(36.dp)
-                .clickable { onNotificationClick() }
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Image(
-                    imageVector = SharedIcons.NotificationBell,
-                    contentDescription = "Notifications",
-                    modifier = Modifier.size(18.dp)
-                )
+        Spacer(modifier = Modifier.width(10.dp))
+
+        when {
+            trailingContent != null -> trailingContent()
+            !trailingLabel.isNullOrBlank() -> Text(
+                text = trailingLabel,
+                color = EduPassNavy,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1
+            )
+            showNotificationBell -> Surface(
+                shape = RoundedCornerShape(11.dp),
+                color = EduPassWhite,
+                border = BorderStroke(1.dp, EduPassCardBorder),
+                modifier = Modifier.size(36.dp).clickable { onNotificationClick() }
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Image(
+                        imageVector = SharedIcons.NotificationBell,
+                        contentDescription = "Notifications",
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
     }
