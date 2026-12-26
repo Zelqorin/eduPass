@@ -152,14 +152,6 @@ export function LoginPage() {
             </form>
           </CardContent>
         </Card>
-
-        <div className="flex items-start gap-2.5 rounded-xl border border-blue-100 bg-blue-50/70 px-4 py-3 text-xs text-muted-foreground">
-          <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
-          <p className="break-all">
-            Connected API: <span className="font-medium text-foreground">{API_BASE_URL}</span>
-            . Student accounts must sign in using the EduPass Android app.
-          </p>
-        </div>
       </div>
     </div>
   );

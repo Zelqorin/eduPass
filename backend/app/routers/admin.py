@@ -1,11 +1,95 @@
+from datetime import datetime, timezone
+from enum import Enum
+from typing import Literal
+from uuid import UUID
 
-from fastapi import APIRouter, Depends
+import hashlib
+import json
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from postgrest.exceptions import APIError
+from pydantic import BaseModel, Field
 
 from app.core.permissions import require_roles
+from app.core.security import get_current_user
+from app.core.supabase import admin_supabase
+from app.schemas.faculty import UpdateFacultyRequest
+from app.schemas.students import CreateStudentRequest, UpdateStudentRequest
 from app.schemas.users import CreateUserRequest
+from app.services.notification_service import send_push_notification
+from app.services.user_service import create_student as provision_student
 from app.services.user_service import create_user
+from app.services.user_service import update_student_without_rpc
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
+
+
+class NotificationAudienceType(str, Enum):
+    ALL_STUDENTS = "all_students"
+    FACULTY = "faculty"
+    DEPARTMENT = "department"
+    ACADEMIC_YEAR = "academic_year"
+    SECTION = "section"
+    INDIVIDUAL_USER = "individual_user"
+
+
+class NotificationCreateRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    message: str = Field(min_length=1, max_length=1000)
+    audience_type: NotificationAudienceType
+    audience_value: str | None = None
+    idempotency_key: str
+
+
+class NotificationCreateResponse(BaseModel):
+    id: str
+    sent: int
+    failed: int
+    skipped: bool
+    reason: str | None
+    recipient_count: int
+    device_count: int = 0
+
+
+class NotificationListItem(BaseModel):
+    id: str
+    user_id: str
+    user_name: str | None
+    user_role: str | None
+    title: str
+    message: str
+    is_read: bool
+    created_at: str
+
+
+def _related_record(value):
+    if isinstance(value, list):
+        return value[0] if value else {}
+    return value or {}
+
+
+def _nullable_filter(query, column: str, value):
+    if value is None:
+        return query.is_(column, "null")
+    return query.eq(column, value)
+
+
+def _faculty_response(profile, faculty_profile=None):
+    faculty_profile = faculty_profile or _related_record(
+        profile.get("faculty_profiles")
+    )
+    department = _related_record(profile.get("departments"))
+    return {
+        "faculty_id": profile["id"],
+        "college_id": profile["college_id"],
+        "full_name": profile["full_name"],
+        "role": profile["role"],
+        "employee_id": faculty_profile.get("employee_id"),
+        "designation": faculty_profile.get("designation"),
+        "is_active": profile["is_active"],
+        "department_id": profile["department_id"],
+        "department_name": department.get("name"),
+    }
 
 
 @router.post("/users")
@@ -14,3 +98,984 @@ def provision_user(
     admin: dict = Depends(require_roles("admin")),
 ):
     return create_user(data)
+
+
+@router.get("/students")
+def list_students(
+    department_id: UUID | None = Query(default=None),
+    academic_year_id: UUID | None = Query(default=None),
+    section_id: UUID | None = Query(default=None),
+    admin: dict = Depends(require_roles("admin")),
+):
+    if department_id is None and section_id is None:
+        raise HTTPException(
+            400,
+            "Provide a department_id or section_id filter",
+        )
+
+    section_query = (
+        admin_supabase.table("sections")
+        .select(
+            "id, name, department_id, academic_year_id, "
+            "departments!inner(name), academic_years(name)"
+        )
+    )
+    if department_id is not None:
+        section_query = section_query.eq("department_id", str(department_id))
+    if academic_year_id is not None:
+        section_query = section_query.eq(
+            "academic_year_id",
+            str(academic_year_id),
+        )
+    if section_id is not None:
+        section_query = section_query.eq("id", str(section_id))
+
+    sections = section_query.order("name").execute().data or []
+    if not sections:
+        return []
+
+    section_by_id = {section["id"]: section for section in sections}
+    students = (
+        admin_supabase.table("students")
+        .select(
+            "profile_id, roll_number, section_id, semester, "
+            "profiles!inner(id, college_id, full_name, is_active)"
+        )
+        .in_("section_id", list(section_by_id))
+        .order("roll_number")
+        .execute()
+        .data
+        or []
+    )
+
+    result = []
+    for student in students:
+        section = section_by_id.get(student["section_id"])
+        if section is None:
+            continue
+        profile = _related_record(student.get("profiles"))
+        department = _related_record(section.get("departments"))
+        academic_year = _related_record(section.get("academic_years"))
+        result.append({
+            "student_id": student["profile_id"],
+            "college_id": profile.get("college_id"),
+            "full_name": profile.get("full_name"),
+            "is_active": profile.get("is_active"),
+            "roll_number": student["roll_number"],
+            "section_id": section["id"],
+            "section_name": section["name"],
+            "department_id": section["department_id"],
+            "department_name": department.get("name"),
+            "academic_year_id": section["academic_year_id"],
+            "academic_year_name": academic_year.get("name"),
+            "semester": student["semester"],
+        })
+    return result
+
+
+@router.get("/permission-requests/latest-pending")
+def list_latest_pending_permission_requests(
+    admin: dict = Depends(require_roles("admin")),
+):
+    requests = (
+        admin_supabase.table("permission_requests")
+        .select(
+            "id, student_id, section_id, reason, destination, organization_name, "
+            "start_at, end_at, status, submitted_at, "
+            "permission_types(name), "
+            "students!inner(roll_number, semester, profiles!inner(full_name)), "
+            "sections!inner(name, departments(name, code), academic_years(name))"
+        )
+        .eq("status", "pending")
+        .order("submitted_at", desc=True)
+        .limit(10)
+        .execute()
+        .data
+        or []
+    )
+
+    result = []
+    for request in requests:
+        student = _related_record(request.get("students"))
+        profile = _related_record(student.get("profiles"))
+        section = _related_record(request.get("sections"))
+        department = _related_record(section.get("departments"))
+        academic_year = _related_record(section.get("academic_years"))
+        permission_type = _related_record(request.get("permission_types"))
+        result.append({
+            "id": request["id"],
+            "student_id": request["student_id"],
+            "student_name": profile.get("full_name") or "Student",
+            "roll_number": student.get("roll_number") or "",
+            "semester": student.get("semester"),
+            "department_name": department.get("name") or "",
+            "department_code": department.get("code") or "",
+            "section_name": section.get("name") or "",
+            "academic_year": academic_year.get("name") or "",
+            "permission_type_name": permission_type.get("name") or "Permission",
+            "reason": request.get("reason") or "",
+            "destination": (
+                request.get("destination") or request.get("organization_name")
+            ),
+            "start_at": request["start_at"],
+            "end_at": request["end_at"],
+            "status": request["status"],
+            "submitted_at": request["submitted_at"],
+        })
+    return result
+
+
+@router.post("/students", status_code=201)
+def create_student(
+    data: CreateStudentRequest,
+    admin: dict = Depends(require_roles("admin")),
+):
+    return provision_student(data)
+
+
+@router.put("/students/{student_id}")
+def update_student(
+    student_id: UUID,
+    data: UpdateStudentRequest,
+    admin: dict = Depends(require_roles("admin")),
+):
+    try:
+        result = admin_supabase.rpc(
+            "update_student_details",
+            {
+                "p_student_id": str(student_id),
+                "p_full_name": data.full_name,
+                "p_roll_number": data.roll_number,
+                "p_section_id": str(data.section_id),
+                "p_semester": data.semester,
+                "p_is_active": data.is_active,
+            },
+        ).execute()
+    except APIError as error:
+        if error.code == "PGRST202":
+            return update_student_without_rpc(str(student_id), data)
+        if error.code == "23505":
+            raise HTTPException(409, "Roll number already exists")
+        if error.code == "23503":
+            raise HTTPException(404, "Section not found")
+        if error.code == "P0002":
+            raise HTTPException(404, "Student not found")
+        if error.code == "P0001":
+            raise HTTPException(
+                409,
+                error.message or "Student update conflicts with related records",
+            )
+        raise
+    return result.data
+
+
+@router.delete("/students/{student_id}")
+def delete_student(
+    student_id: UUID,
+    admin: dict = Depends(require_roles("admin")),
+):
+    student = (
+        admin_supabase.table("students")
+        .select("profile_id")
+        .eq("profile_id", str(student_id))
+        .maybe_single()
+        .execute()
+    ).data
+    if not student:
+        raise HTTPException(404, "Student not found")
+
+    result = (
+        admin_supabase.table("profiles")
+        .update({"is_active": False})
+        .eq("id", str(student_id))
+        .eq("role", "student")
+        .select("id")
+        .execute()
+    )
+    if not result.data:
+        raise HTTPException(404, "Student not found")
+    return {"message": "Student deactivated successfully"}
+
+
+@router.get("/faculty")
+def list_faculty(
+    department_id: UUID = Query(...),
+    role: Literal["faculty", "hod"] = Query(...),
+    admin: dict = Depends(require_roles("admin")),
+):
+    profiles = (
+        admin_supabase.table("profiles")
+        .select(
+            "id, college_id, full_name, role, department_id, is_active, "
+            "faculty_profiles(employee_id, designation), departments(name)"
+        )
+        .eq("department_id", str(department_id))
+        .eq("role", role)
+        .order("full_name")
+        .execute()
+        .data
+        or []
+    )
+    return [_faculty_response(profile) for profile in profiles]
+
+
+@router.put("/faculty/{faculty_id}")
+def update_faculty(
+    faculty_id: UUID,
+    data: UpdateFacultyRequest,
+    admin: dict = Depends(require_roles("admin")),
+):
+    current_response = (
+        admin_supabase.table("profiles")
+        .select(
+            "id, college_id, full_name, role, department_id, is_active, "
+            "faculty_profiles(employee_id, designation), departments(name)"
+        )
+        .eq("id", str(faculty_id))
+        .in_("role", ["faculty", "hod"])
+        .maybe_single()
+        .execute()
+    )
+    current = current_response.data if current_response is not None else None
+    if not current:
+        raise HTTPException(404, "Faculty record not found")
+
+    current_faculty = _related_record(current.get("faculty_profiles"))
+    full_name = data.full_name.strip()
+    employee_id = (
+        data.employee_id.strip()
+        if data.employee_id is not None
+        else current_faculty.get("employee_id")
+    )
+    designation = data.designation.strip() if data.designation else None
+    if len(full_name) < 2:
+        raise HTTPException(422, "Name must contain at least 2 characters")
+    if current["role"] == "faculty" and (
+        employee_id is None or len(employee_id) < 2
+    ):
+        raise HTTPException(422, "Faculty employee ID is required")
+    if employee_id is not None and len(employee_id) < 2:
+        raise HTTPException(422, "Employee ID must contain at least 2 characters")
+    if employee_id is None and designation is not None:
+        raise HTTPException(422, "Employee ID is required to save a designation")
+
+    faculty_updated = False
+    faculty_inserted = False
+
+    def rollback_faculty_update():
+        try:
+            if faculty_inserted:
+                rollback = (
+                    admin_supabase.table("faculty_profiles")
+                    .delete()
+                    .eq("profile_id", str(faculty_id))
+                    .eq("employee_id", employee_id)
+                )
+                rollback = _nullable_filter(
+                    rollback,
+                    "designation",
+                    designation,
+                )
+                result = rollback.select("profile_id").execute()
+            else:
+                rollback = (
+                    admin_supabase.table("faculty_profiles")
+                    .update({
+                        "employee_id": current_faculty["employee_id"],
+                        "designation": current_faculty.get("designation"),
+                    })
+                    .eq("profile_id", str(faculty_id))
+                    .eq("employee_id", employee_id)
+                )
+                rollback = _nullable_filter(
+                    rollback,
+                    "designation",
+                    designation,
+                )
+                result = rollback.select("profile_id").execute()
+            if result.data:
+                return
+        except Exception as error:
+            raise HTTPException(
+                500,
+                "Faculty update failed and rollback was incomplete; contact an administrator",
+            ) from error
+        raise HTTPException(
+            500,
+            "Faculty update failed and rollback was incomplete; contact an administrator",
+        )
+
+    try:
+        if current_faculty:
+            faculty_update = (
+                admin_supabase.table("faculty_profiles")
+                .update({
+                    "employee_id": employee_id,
+                    "designation": designation,
+                })
+                .eq("profile_id", str(faculty_id))
+                .eq("employee_id", current_faculty["employee_id"])
+            )
+            faculty_update = _nullable_filter(
+                faculty_update,
+                "designation",
+                current_faculty.get("designation"),
+            )
+            faculty_result = faculty_update.select("profile_id").execute()
+            if not faculty_result.data:
+                raise HTTPException(409, "Faculty record changed; reload and retry")
+            faculty_updated = True
+        elif employee_id is not None:
+            faculty_result = (
+                admin_supabase.table("faculty_profiles")
+                .insert({
+                    "profile_id": str(faculty_id),
+                    "employee_id": employee_id,
+                    "designation": designation,
+                })
+                .select("profile_id")
+                .execute()
+            )
+            if not faculty_result.data:
+                raise HTTPException(409, "Faculty details could not be created")
+            faculty_inserted = True
+
+        profile_update = (
+            admin_supabase.table("profiles")
+            .update({
+                "full_name": full_name,
+                "is_active": data.is_active,
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            })
+            .eq("id", str(faculty_id))
+            .eq("role", current["role"])
+            .eq("full_name", current["full_name"])
+            .eq("is_active", current["is_active"])
+        )
+        profile_update = _nullable_filter(
+            profile_update,
+            "department_id",
+            current.get("department_id"),
+        )
+        profile_result = profile_update.select("id").execute()
+        if not profile_result.data:
+            raise HTTPException(409, "Faculty profile changed; reload and retry")
+    except HTTPException:
+        if faculty_updated or faculty_inserted:
+            rollback_faculty_update()
+        raise
+    except APIError as error:
+        if faculty_updated or faculty_inserted:
+            rollback_faculty_update()
+        if error.code == "23505":
+            raise HTTPException(409, "Employee ID already exists") from error
+        raise HTTPException(500, "Faculty update failed") from error
+    except Exception as error:
+        if faculty_updated or faculty_inserted:
+            rollback_faculty_update()
+        raise HTTPException(500, "Faculty update failed") from error
+
+    updated_profile = {
+        **current,
+        "full_name": full_name,
+        "is_active": data.is_active,
+    }
+    return _faculty_response(
+        updated_profile,
+        {"employee_id": employee_id, "designation": designation},
+    )
+
+
+@router.delete("/faculty/{faculty_id}")
+def delete_faculty(
+    faculty_id: UUID,
+    admin: dict = Depends(require_roles("admin")),
+):
+    result = (
+        admin_supabase.table("profiles")
+        .update({
+            "is_active": False,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        })
+        .eq("id", str(faculty_id))
+        .in_("role", ["faculty", "hod"])
+        .select("id")
+        .execute()
+    )
+    if not result.data:
+        raise HTTPException(404, "Faculty record not found")
+    return {"message": "Staff account deactivated successfully"}
+
+
+def _resolve_audience_targets(
+    audience_type: NotificationAudienceType,
+    audience_value: str | None,
+) -> list[dict]:
+    """Resolve audience criteria to a list of target user profiles.
+
+    Only dimensions backed by the existing Supabase schema are supported:
+    - all_students: profiles with role='student' and is_active=true
+    - faculty: profiles with role in ('faculty','hod') and is_active=true
+    - department: profiles with department_id = audience_value and is_active=true
+    - academic_year: profiles joined through students→sections→academic_years
+    - section: profiles joined through students→sections where sections.id = audience_value
+    - individual_user: profiles with id = audience_value and is_active=true
+
+    Duplicate profiles are removed so each user receives at most one
+    notification per request. Empty or invalid targeting never becomes an
+    institution-wide broadcast; it returns zero recipients.
+    """
+    if audience_type == NotificationAudienceType.ALL_STUDENTS:
+        response = (
+            admin_supabase.table("profiles")
+            .select("id, college_id, full_name, role, department_id")
+            .eq("role", "student")
+            .eq("is_active", True)
+            .execute()
+        )
+        return _dedupe_profiles(response.data or [])
+
+    if audience_type == NotificationAudienceType.FACULTY:
+        response = (
+            admin_supabase.table("profiles")
+            .select("id, college_id, full_name, role, department_id")
+            .in_("role", ["faculty", "hod"])
+            .eq("is_active", True)
+            .execute()
+        )
+        return _dedupe_profiles(response.data or [])
+
+    if audience_type == NotificationAudienceType.DEPARTMENT:
+        if not audience_value:
+            raise HTTPException(
+                400, "department audience requires audience_value (department_id)"
+            )
+        # Validate the department exists before targeting
+        dept = (
+            admin_supabase.table("departments")
+            .select("id")
+            .eq("id", audience_value)
+            .maybe_single()
+            .execute()
+        )
+        if not dept.data:
+            raise HTTPException(404, f"Department {audience_value} not found")
+        response = (
+            admin_supabase.table("profiles")
+            .select("id, college_id, full_name, role, department_id")
+            .eq("department_id", audience_value)
+            .eq("is_active", True)
+            .execute()
+        )
+        return _dedupe_profiles(response.data or [])
+
+    if audience_type == NotificationAudienceType.SECTION:
+        if not audience_value:
+            raise HTTPException(
+                400, "section audience requires audience_value (section_id)"
+            )
+        section = (
+            admin_supabase.table("sections")
+            .select("id")
+            .eq("id", audience_value)
+            .maybe_single()
+            .execute()
+        )
+        if not section.data:
+            raise HTTPException(404, f"Section {audience_value} not found")
+        students = (
+            admin_supabase.table("students")
+            .select("profile_id")
+            .eq("section_id", audience_value)
+            .execute()
+        ).data or []
+        if not students:
+            return []
+        profile_ids = [s["profile_id"] for s in students]
+        response = (
+            admin_supabase.table("profiles")
+            .select("id, college_id, full_name, role, department_id")
+            .in_("id", profile_ids)
+            .eq("is_active", True)
+            .execute()
+        )
+        return _dedupe_profiles(response.data or [])
+
+    if audience_type == NotificationAudienceType.ACADEMIC_YEAR:
+        if not audience_value:
+            raise HTTPException(
+                400, "academic_year audience requires audience_value (academic_year_id)"
+            )
+        year = (
+            admin_supabase.table("academic_years")
+            .select("id")
+            .eq("id", audience_value)
+            .maybe_single()
+            .execute()
+        )
+        if not year.data:
+            raise HTTPException(404, f"Academic year {audience_value} not found")
+        sections = (
+            admin_supabase.table("sections")
+            .select("id")
+            .eq("academic_year_id", audience_value)
+            .execute()
+        ).data or []
+        if not sections:
+            return []
+        section_ids = [s["id"] for s in sections]
+        students = (
+            admin_supabase.table("students")
+            .select("profile_id")
+            .in_("section_id", section_ids)
+            .execute()
+        ).data or []
+        if not students:
+            return []
+        profile_ids = [s["profile_id"] for s in students]
+        response = (
+            admin_supabase.table("profiles")
+            .select("id, college_id, full_name, role, department_id")
+            .in_("id", profile_ids)
+            .eq("is_active", True)
+            .execute()
+        )
+        return _dedupe_profiles(response.data or [])
+
+    if audience_type == NotificationAudienceType.INDIVIDUAL_USER:
+        if not audience_value:
+            raise HTTPException(
+                400, "individual_user audience requires audience_value (user_id)"
+            )
+        profile = (
+            admin_supabase.table("profiles")
+            .select("id, college_id, full_name, role, department_id, is_active")
+            .eq("id", audience_value)
+            .maybe_single()
+            .execute()
+        )
+        if not profile.data:
+            raise HTTPException(
+                404, f"Individual user {audience_value} not found"
+            )
+        target_profile = profile.data
+        if not target_profile.get("is_active"):
+            raise HTTPException(
+                404, f"Individual user {audience_value} is not active"
+            )
+        # Any active user is eligible as a notification recipient
+        return [target_profile]
+
+    raise HTTPException(400, f"Unsupported audience type: {audience_type}")
+
+
+def _dedupe_profiles(profiles: list[dict]) -> list[dict]:
+    """Remove duplicate profiles by user id, keeping the first occurrence."""
+    seen: set[str] = set()
+    unique: list[dict] = []
+    for p in profiles:
+        pid = p.get("id")
+        if pid and pid not in seen:
+            seen.add(pid)
+            unique.append(p)
+    return unique
+
+
+def _get_existing_notification_user_ids(
+    title: str, message: str, target_user_ids: list[str]
+) -> set[str]:
+    """Query existing notification records to find users who already have
+    notification records for this title+message combination.
+
+    Used during safe retry from a "failed" idempotency state to avoid
+    duplicate FCM sends to recipients who already have a notification
+    record. Their delivery outcome is uncertain (record exists but FCM
+    result unknown), so they are skipped rather than re-sent.
+    """
+    if not target_user_ids:
+        return set()
+    existing = (
+        admin_supabase.table("notifications")
+        .select("user_id")
+        .eq("title", title)
+        .eq("message", message)
+        .in_("user_id", target_user_ids)
+        .execute()
+    ).data or []
+    return {row["user_id"] for row in existing if row.get("user_id")}
+
+
+@router.post("/notifications", response_model=NotificationCreateResponse)
+def create_notification(
+    data: NotificationCreateRequest,
+    admin: dict = Depends(require_roles("admin")),
+):
+    """Create and send a notification broadcast to a targeted audience.
+
+    Resolves the audience criteria to target user profiles, stores one
+    notification record per target user in Supabase, and triggers push
+    delivery via the existing Firebase Cloud Messaging service.
+
+    Delivery statistics reflect actual FCM delivery outcomes, not merely
+    database persistence. A notification is only counted as "sent" when
+    Firebase confirms delivery to at least one device.
+
+    Idempotency:
+    - Provide an idempotency_key header to make requests idempotent.
+    - Same key + same payload returns the cached result.
+    - Same key + different payload returns HTTP 409.
+    - Without a key, each request is processed independently.
+
+    Idempotency state transitions:
+    - claimed:  key row inserted, processing not yet started
+    - in_progress:  notification records and FCM delivery in progress
+    - completed:  all delivery finished, results persisted
+    - failed:     processing encountered an error before completion
+    - uncertain:  delivery may have completed but result persistence failed;
+                  exact outcome is unknown, do not claim exactly-once delivery
+
+    Concurrent requests: only the request that successfully inserts the
+    idempotency key row proceeds to FCM delivery. All others receive
+    409 (different payload), 423 (uncertain / in-progress), or the cached
+    result (completed).
+
+    Safe retry from "failed":
+    - Recipients who already have notification records are skipped to avoid
+      duplicate FCM sends.
+    - Recipients without records are processed normally.
+    - Exactly-once delivery is NOT claimed for uncertain recipients.
+
+    recipient_count = number of unique user profiles targeted
+    device_count    = number of FCM registration tokens across all targets
+    """
+    # Compute a deterministic hash of the request payload for idempotency
+    request_hash = hashlib.sha256(
+        json.dumps(
+            {
+                "title": data.title,
+                "message": data.message,
+                "audience_type": data.audience_type,
+                "audience_value": data.audience_value,
+            },
+            sort_keys=True,
+        ).encode()
+    ).hexdigest()
+
+    key_claimed = False
+    existing_row = None
+    is_retry_from_failed = False
+
+    if data.idempotency_key:
+        # Atomic idempotency: try to CLAIM the key first by inserting it.
+        # The UNIQUE constraint on (admin_user_id, idempotency_key) ensures
+        # only one request can claim a given key. All other concurrent
+        # requests will receive a unique-violation exception and fall
+        # through to the existing-key lookup below.
+        try:
+            key_insert_result = (
+                admin_supabase.table("notification_idempotency_keys")
+                .insert({
+                    "idempotency_key": data.idempotency_key,
+                    "admin_user_id": admin["id"],
+                    "request_hash": request_hash,
+                    "status": "in_progress",
+                    "sent_count": 0,
+                    "failed_count": 0,
+                    "skipped_count": 0,
+                    "recipient_count": 0,
+                    "device_count": 0,
+                })
+                .execute()
+            )
+            key_claimed = bool(key_insert_result.data)
+        except Exception as error:
+            # Unique violation (PostgreSQL code 23505): another request
+            # already claimed this idempotency key. We catch Exception
+            # (not just APIError) so that both real Supabase errors and
+            # test mocks with a ``code`` attribute are handled.
+            if getattr(error, "code", None) == "23505":
+                key_claimed = False
+            else:
+                raise
+
+        if not key_claimed:
+            # Another request claimed this key first. Look it up.
+            existing = (
+                admin_supabase.table("notification_idempotency_keys")
+                .select("*")
+                .eq("admin_user_id", admin["id"])
+                .eq("idempotency_key", data.idempotency_key)
+                .maybe_single()
+                .execute()
+            )
+            if not existing.data:
+                # Should not happen: insert failed but no row found.
+                raise HTTPException(
+                    500, "Idempotency key claim failed unexpectedly"
+                )
+            existing_row = existing.data
+
+            # Same key, different payload -> conflict
+            if existing_row["request_hash"] != request_hash:
+                raise HTTPException(
+                    409,
+                    "Idempotency key already used with a different request payload",
+                )
+
+            # Same key, same payload -> inspect processing status
+            status = existing_row.get("status", "completed")
+
+            if status == "completed":
+                # Return cached actual results (not zeros).
+                return NotificationCreateResponse(
+                    id=existing_row.get("notification_id") or "",
+                    sent=existing_row.get("sent_count", 0),
+                    failed=existing_row.get("failed_count", 0),
+                    skipped=existing_row.get("skipped_count", 0) > 0,
+                    reason=existing_row.get("skipped_reason"),
+                    recipient_count=existing_row.get("recipient_count", 0),
+                    device_count=existing_row.get("device_count", 0),
+                )
+
+            if status in ("in_progress", "uncertain"):
+                # Uncertain or incomplete outcome: do not claim exactly-once
+                # delivery, do not start a second FCM delivery, do not
+                # silently treat as completed.
+                raise HTTPException(
+                    423,
+                    "Notification with this idempotency key has an uncertain "
+                    "delivery status. Please check notification history or "
+                    "retry later.",
+                )
+
+            if status == "failed":
+                # Safe retry: preserve partial results, skip recipients who
+                # already have notification records to avoid duplicate FCM
+                # sends. Exactly-once delivery is not claimed for uncertain
+                # recipients.
+                is_retry_from_failed = True
+                try:
+                    admin_supabase.table("notification_idempotency_keys").update({
+                        "status": "in_progress",
+                        "request_hash": request_hash,
+                    }).eq("idempotency_key", data.idempotency_key).eq(
+                        "admin_user_id", admin["id"]
+                    ).execute()
+                    key_claimed = True
+                except APIError:
+                    # Another request beat us to the retry.
+                    raise HTTPException(
+                        423,
+                        "Notification with this idempotency key has an uncertain "
+                        "delivery status. Please check notification history or "
+                        "retry later.",
+                    )
+
+    targets = _resolve_audience_targets(data.audience_type, data.audience_value)
+
+    # On retry from "failed", skip recipients who already have notification
+    # records to avoid duplicate FCM pushes. Their outcome is uncertain.
+    if is_retry_from_failed and targets:
+        existing_user_ids = _get_existing_notification_user_ids(
+            data.title, data.message, [t["id"] for t in targets]
+        )
+        if existing_user_ids:
+            targets = [
+                t for t in targets if t["id"] not in existing_user_ids
+            ]
+
+    if not targets:
+        # Persist the no-recipients outcome for idempotent retries.
+        if data.idempotency_key and key_claimed:
+            try:
+                admin_supabase.table("notification_idempotency_keys").update({
+                    "status": "completed",
+                    "sent_count": 0,
+                    "failed_count": 0,
+                    "skipped_count": 1,
+                    "skipped_reason": "no_recipients",
+                    "recipient_count": 0,
+                    "device_count": 0,
+                }).eq("idempotency_key", data.idempotency_key).eq(
+                    "admin_user_id", admin["id"]
+                ).execute()
+            except Exception:
+                # Best-effort persistence; do not mask the response.
+                pass
+        return NotificationCreateResponse(
+            id="",
+            sent=0,
+            failed=0,
+            skipped=True,
+            reason="no_recipients",
+            recipient_count=0,
+            device_count=0,
+        )
+
+    total_sent = 0
+    total_failed = 0
+    total_skipped = False
+    total_reason: str | None = None
+    total_device_count = 0
+    first_notification_id: str | None = None
+
+    for target in targets:
+        user_id = target["id"]
+
+        insert_result = (
+            admin_supabase.table("notifications")
+            .insert({
+                "user_id": user_id,
+                "title": data.title,
+                "message": data.message,
+                "is_read": False,
+            })
+            .select("id")
+            .execute()
+        )
+        if not insert_result.data:
+            total_failed += 1
+            total_skipped = True
+            total_reason = "database_insert_failed"
+            continue
+
+        notification_id = insert_result.data[0]["id"]
+        if first_notification_id is None:
+            first_notification_id = notification_id
+
+        # Count this user's FCM tokens for device_count reporting
+        device_tokens = (
+            admin_supabase.table("device_tokens")
+            .select("fcm_token")
+            .eq("user_id", user_id)
+            .execute()
+        ).data or []
+        total_device_count += len(device_tokens)
+
+        delivery = send_push_notification(user_id, data.title, data.message)
+
+        total_sent += delivery.get("sent", 0)
+        total_failed += delivery.get("failed", 0)
+
+        if delivery.get("skipped"):
+            total_skipped = True
+            total_reason = delivery.get("reason")
+
+    # Persist actual delivery results to the idempotency key row so that
+    # duplicate requests with the same key receive real counts, not zeros.
+    if data.idempotency_key and key_claimed:
+        try:
+            admin_supabase.table("notification_idempotency_keys").update({
+                "status": "completed",
+                "notification_id": first_notification_id,
+                "sent_count": total_sent,
+                "failed_count": total_failed,
+                "skipped_count": 1 if total_skipped else 0,
+                "skipped_reason": total_reason,
+                "recipient_count": len(targets),
+                "device_count": total_device_count,
+            }).eq("idempotency_key", data.idempotency_key).eq(
+                "admin_user_id", admin["id"]
+            ).execute()
+        except Exception:
+            try:
+                admin_supabase.table("notification_idempotency_keys").update({
+                    "status": "uncertain",
+                    "notification_id": first_notification_id,
+                    "sent_count": total_sent,
+                    "failed_count": total_failed,
+                    "skipped_count": 1 if total_skipped else 0,
+                    "skipped_reason": total_reason,
+                    "recipient_count": len(targets),
+                    "device_count": total_device_count,
+                }).eq("idempotency_key", data.idempotency_key).eq(
+                    "admin_user_id", admin["id"]
+                ).execute()
+            except Exception:
+                pass
+            raise HTTPException(
+                500,
+                "Notification delivery completed but result persistence "
+                "failed. Please check notification history before retrying.",
+            )
+
+    return NotificationCreateResponse(
+        id=first_notification_id or "",
+        sent=total_sent,
+        failed=total_failed,
+        skipped=total_skipped,
+        reason=total_reason,
+        recipient_count=len(targets),
+        device_count=total_device_count,
+    )
+
+
+@router.get("/notifications", response_model=list[NotificationListItem])
+def list_notifications(
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    search: str | None = Query(default=None),
+    admin: dict = Depends(require_roles("admin", "principal", "hod")),
+):
+    """List notification records for admin review.
+
+    Returns individual notification records (one per recipient) stored in
+    Supabase. Delivery statistics (sent/failed) are captured at creation
+    time and returned in the create response; they are not persistently
+    stored per notification in the current schema.
+
+    Data isolation:
+    - admin: sees all notification records institution-wide.
+    - principal: sees all notification records institution-wide.
+    - hod: sees only notification records for users in their own
+      department. A hod without an assigned department sees no records.
+    """
+    admin_user_id = admin["id"]
+    admin_role = admin["role"]
+    admin_dept_id = admin.get("department_id")
+
+    query = (
+        admin_supabase.table("notifications")
+        .select(
+            "id, user_id, title, message, is_read, created_at, "
+            "profiles!inner(full_name, role, department_id)"
+        )
+        .order("created_at", desc=True)
+    )
+
+    # Data isolation: non-admin users see notifications only for users
+    # in their own department. Principals see all records
+    # (institution-wide). HODs see only their department's records.
+    if admin_role == "hod":
+        if admin_dept_id:
+            query = query.eq("profiles.department_id", admin_dept_id)
+        else:
+            # No department assigned: cannot determine scope, return empty
+            query = query.eq("user_id", "00000000-0000-0000-0000-000000000000")
+    # principal and admin see all records (no filter)
+
+    if search:
+        query = query.ilike("title", f"%{search}%")
+
+    offset = (page - 1) * page_size
+    query = query.range(offset, offset + page_size - 1)
+
+    response = query.execute()
+    data = response.data or []
+
+    result = []
+    for row in data:
+        profile = _related_record(row.get("profiles"))
+        result.append(
+            NotificationListItem(
+                id=row["id"],
+                user_id=row["user_id"],
+                user_name=profile.get("full_name"),
+                user_role=profile.get("role"),
+                title=row["title"],
+                message=row["message"],
+                is_read=row.get("is_read", False),
+                created_at=row["created_at"],
+            )
+        )
+    return result

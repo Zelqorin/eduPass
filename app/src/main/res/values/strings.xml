@@ -1,3 +1,8 @@
 <resources>
     <string name="app_name">EduPass</string>
+
+    <!-- Firebase Cloud Messaging notification channel -->
+    <string name="edupass_notification_channel_id">edupass_default</string>
+    <string name="edupass_notification_channel_name">EduPass Notifications</string>
+    <string name="edupass_notification_channel_description">EduPass push notifications for permission requests and updates</string>
 </resources>

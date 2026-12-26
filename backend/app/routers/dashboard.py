@@ -1,10 +1,108 @@
 
+from datetime import datetime, time, timedelta, timezone
+
 from fastapi import APIRouter, Depends
 
 from app.core.permissions import require_roles
 from app.core.supabase import admin_supabase
 
 router = APIRouter(prefix="/dashboard", tags=["Dashboards"])
+
+REPORTING_TIMEZONE = timezone(timedelta(hours=5, minutes=30), "Asia/Kolkata")
+
+
+@router.get("/admin")
+def admin_dashboard(
+    user: dict = Depends(require_roles("admin")),
+):
+    today = datetime.now(REPORTING_TIMEZONE).date()
+    start_local = datetime.combine(today, time.min, tzinfo=REPORTING_TIMEZONE)
+    end_local = start_local + timedelta(days=1)
+
+    departments = (
+        admin_supabase.table("departments")
+        .select("id, name, code")
+        .order("name")
+        .execute()
+        .data
+        or []
+    )
+    academic_years = (
+        admin_supabase.table("academic_years")
+        .select("id, name")
+        .order("start_date", desc=True)
+        .execute()
+        .data
+        or []
+    )
+    sections = (
+        admin_supabase.table("sections")
+        .select("id, department_id, academic_year_id")
+        .execute()
+        .data
+        or []
+    )
+
+    section_groups = {
+        section["id"]: (
+            section["department_id"],
+            section["academic_year_id"],
+        )
+        for section in sections
+    }
+    counts = {
+        (department["id"], year["id"]): {
+            "pending_requests": 0,
+            "approved_requests": 0,
+        }
+        for department in departments
+        for year in academic_years
+    }
+
+    if section_groups:
+        requests = (
+            admin_supabase.table("permission_requests")
+            .select("section_id, status")
+            .gte("submitted_at", start_local.astimezone(timezone.utc).isoformat())
+            .lt("submitted_at", end_local.astimezone(timezone.utc).isoformat())
+            .in_("status", ["pending", "approved"])
+            .execute()
+            .data
+            or []
+        )
+        for request in requests:
+            group = section_groups.get(request["section_id"])
+            if group in counts and request["status"] in ("pending", "approved"):
+                counts[group][f'{request["status"]}_requests'] += 1
+
+    department_rows = []
+    for department in departments:
+        year_rows = [
+            {
+                "academic_year_id": year["id"],
+                "academic_year_name": year["name"],
+                **counts[(department["id"], year["id"])],
+            }
+            for year in academic_years
+        ]
+        department_rows.append({
+            "department_id": department["id"],
+            "department_name": department["name"],
+            "department_code": department["code"],
+            "pending_requests": sum(
+                year["pending_requests"] for year in year_rows
+            ),
+            "approved_requests": sum(
+                year["approved_requests"] for year in year_rows
+            ),
+            "academic_years": year_rows,
+        })
+
+    return {
+        "report_date": today.isoformat(),
+        "timezone": "Asia/Kolkata",
+        "departments": department_rows,
+    }
 
 
 @router.get("/faculty")

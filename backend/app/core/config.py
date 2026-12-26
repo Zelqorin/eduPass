@@ -9,7 +9,7 @@ class Settings(BaseSettings):
     SUPABASE_URL: str
     SUPABASE_ANON_KEY: str
     SUPABASE_SERVICE_ROLE_KEY: str
-    FIREBASE_PROJECT_ID: str
+    FIREBASE_PROJECT_ID: str | None = None
     WEBHOOK_SECRET: str
 
     model_config = SettingsConfigDict(

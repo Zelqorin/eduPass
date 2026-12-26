@@ -1,4 +1,4 @@
-package com.edupass.app.ui.student.notifications
+﻿package com.edupass.app.ui.student.notifications
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -75,6 +75,7 @@ data class NotificationItem(
 
 @Composable
 fun NotificationsScreen(
+    accessToken: String? = null,
     modifier: Modifier = Modifier,
     onBackClick: () -> Unit = {},
     onNotificationHeaderClick: () -> Unit = {},
@@ -95,7 +96,7 @@ fun NotificationsScreen(
                 NotificationItem(
                     id = "2",
                     title = "Faculty Approved your request",
-                    message = "Cloud Foundations Workshop · 12 Jun 2025",
+                    message = "Cloud Foundations Workshop ┬╖ 12 Jun 2025",
                     timestamp = "9:40 AM",
                     hasClockIcon = true,
                     isToday = true
@@ -458,3 +459,5 @@ fun NotificationsScreenPreview() {
         NotificationsScreen()
     }
 }
+
+
