@@ -18,8 +18,8 @@ import androidx.compose.ui.unit.sp
 import com.edupass.app.data.remote.dto.FacultyRequestDetailDto
 import com.edupass.app.data.remote.dto.FacultyRequestSummaryDto
 import com.edupass.app.data.remote.dto.HodDashboardDto
+import com.edupass.app.data.remote.dto.PrincipalDepartmentActivityDto
 import com.edupass.app.ui.components.EduPassTopHeader
-import com.edupass.app.ui.faculty.FacultyBottomNavBar
 import com.edupass.app.ui.faculty.FacultyColors
 import com.edupass.app.ui.faculty.FacultyTypography
 import com.edupass.app.ui.faculty.live.CurrentlyOutsideScreen
@@ -27,7 +27,8 @@ import com.edupass.app.ui.faculty.profile.FacultyProfileScreen
 import com.edupass.app.ui.faculty.requests.FacultyRequestFilter
 import com.edupass.app.ui.faculty.requests.PermissionRequestsScreen
 import com.edupass.app.ui.faculty.requests.ReviewRequestScreen
-import com.edupass.app.ui.faculty.sections.SectionOverviewScreen
+import com.edupass.app.ui.hod.HodBottomNavBar
+import com.edupass.app.ui.hod.HodDepartmentReportsScreen
 import com.edupass.app.ui.hod.resolveHodDepartmentName
 import com.edupass.app.ui.student.notifications.NotificationsScreen
 import com.edupass.app.ui.theme.EduPassTheme
@@ -43,7 +44,7 @@ fun HodPortal(
     errorMessage: String? = null,
     onRetryClick: () -> Unit = {},
     onHomeTabClick: () -> Unit = {},
-    onSectionsTabClick: () -> Unit = {},
+    onDeptReportsTabClick: () -> Unit = {},
     onLiveTabClick: () -> Unit = {},
     onProfileTabClick: () -> Unit = {},
     // HOD requests state
@@ -55,12 +56,17 @@ fun HodPortal(
     hodDetailError: String? = null,
     isSubmittingHodDecision: Boolean = false,
     hodDecisionError: String? = null,
+    // HOD department activity state
+    hodDeptActivity: PrincipalDepartmentActivityDto? = null,
+    isLoadingHodDeptActivity: Boolean = false,
+    hodDeptActivityError: String? = null,
     // HOD requests callbacks
     onLoadHodRequests: () -> Unit = {},
     onLoadHodRequestDetail: (String) -> Unit = {},
     onHodApproveClick: (String, String?) -> Unit = { _, _ -> },
     onHodRejectClick: (String, String?) -> Unit = { _, _ -> },
     onLoadHodDashboard: () -> Unit = {},
+    onLoadHodDepartmentActivity: () -> Unit = {},
     onOpenDocumentClick: (String) -> Unit = {},
 ) {
     var activeTab by remember { mutableStateOf(HodTab.HOME) }
@@ -141,22 +147,10 @@ fun HodPortal(
                     selectedRequest = null
                     onLoadHodRequestDetail(requestId)
                 },
-                onHomeTabClick = {
-                    showRequests = false
-                    activeTab = HodTab.HOME
-                },
-                onSectionsTabClick = {
-                    showRequests = false
-                    activeTab = HodTab.SECTIONS
-                },
-                onLiveTabClick = {
-                    showRequests = false
-                    activeTab = HodTab.LIVE
-                },
-                onProfileTabClick = {
-                    showRequests = false
-                    activeTab = HodTab.PROFILE
-                }
+                onHomeTabClick = { showRequests = false; activeTab = HodTab.HOME },
+                onSectionsTabClick = { showRequests = false; activeTab = HodTab.HOME },
+                onLiveTabClick = { showRequests = false; activeTab = HodTab.HOME },
+                onProfileTabClick = { showRequests = false; activeTab = HodTab.HOME },
             )
         } else {
             Scaffold(
@@ -166,17 +160,17 @@ fun HodPortal(
                     EduPassTopHeader(onNotificationClick = { showNotifications = true })
                 },
                 bottomBar = {
-                    FacultyBottomNavBar(
+                    HodBottomNavBar(
                         selectedTabIndex = when (activeTab) {
                             HodTab.HOME -> 0
-                            HodTab.SECTIONS -> 1
+                            HodTab.DEPT_REPORTS -> 1
                             HodTab.LIVE -> 2
                             HodTab.PROFILE -> 3
                         },
                         onTabSelected = { index ->
                             when (index) {
                                 0 -> { activeTab = HodTab.HOME; onHomeTabClick() }
-                                1 -> { activeTab = HodTab.SECTIONS; onSectionsTabClick() }
+                                1 -> { activeTab = HodTab.DEPT_REPORTS; onDeptReportsTabClick(); onLoadHodDepartmentActivity() }
                                 2 -> { activeTab = HodTab.LIVE; onLiveTabClick() }
                                 3 -> { activeTab = HodTab.PROFILE; onProfileTabClick() }
                             }
@@ -203,16 +197,22 @@ fun HodPortal(
                                 onQueueClick = { showRequests = true }
                             )
                         }
-                        HodTab.SECTIONS -> {
-                            SectionOverviewScreen(
-                                sections = emptyList(),
-                                isLoading = false,
-                                errorMessage = null,
-                                showBottomBar = false,
-                                onHomeTabClick = { activeTab = HodTab.HOME },
-                                onSectionsTabClick = { activeTab = HodTab.SECTIONS },
-                                onLiveTabClick = { activeTab = HodTab.LIVE },
-                                onProfileTabClick = { activeTab = HodTab.PROFILE }
+                        HodTab.DEPT_REPORTS -> {
+                            HodDepartmentReportsScreen(
+                                activity = hodDeptActivity,
+                                departmentName = resolveHodDepartmentName(hodName, dashboard?.department_name),
+                                selectedMonth = null,
+                                isLoading = isLoadingHodDeptActivity,
+                                errorMessage = hodDeptActivityError,
+                                onRetryClick = onLoadHodDepartmentActivity,
+                                onBackClick = {
+                                    activeTab = HodTab.HOME
+                                },
+                                onMonthSelected = { month ->
+                                    onLoadHodDepartmentActivity()
+                                },
+                                onLiveSnapshotClick = {},
+                                onPermissionHistoryClick = {}
                             )
                         }
                         HodTab.LIVE -> {
@@ -222,9 +222,8 @@ fun HodPortal(
                                 errorMessage = null,
                                 showBottomBar = false,
                                 onHomeTabClick = { activeTab = HodTab.HOME },
-                                onSectionsTabClick = { activeTab = HodTab.SECTIONS },
+                                onSectionsTabClick = { activeTab = HodTab.HOME },
                                 onLiveTabClick = { activeTab = HodTab.LIVE },
-                                onProfileTabClick = { activeTab = HodTab.PROFILE }
                             )
                         }
                         HodTab.PROFILE -> {
@@ -235,7 +234,6 @@ fun HodPortal(
                                 sectionsSummary = "${dashboard?.department_sections ?: 0} sections",
                                 showBottomBar = false,
                                 onHomeTabClick = { activeTab = HodTab.HOME },
-                                onSectionsTabClick = { activeTab = HodTab.SECTIONS },
                                 onLiveTabClick = { activeTab = HodTab.LIVE },
                                 onProfileTabClick = { activeTab = HodTab.PROFILE }
                             )
@@ -248,5 +246,5 @@ fun HodPortal(
 }
 
 private enum class HodTab {
-    HOME, SECTIONS, LIVE, PROFILE
+    HOME, DEPT_REPORTS, LIVE, PROFILE
 }

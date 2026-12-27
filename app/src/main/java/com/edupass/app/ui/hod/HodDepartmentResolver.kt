@@ -18,6 +18,7 @@ fun resolveHodDepartmentName(hodName: String?, rawDepartmentName: String?): Stri
         if (lower != "unavailable"
             && !lower.contains("not assigned")
             && !lower.contains("not provided")
+            && lower != "all departments"
             && !UUID_PATTERN.matcher(raw).matches()
         ) {
             return raw

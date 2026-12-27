@@ -377,9 +377,16 @@ class MainActivity : ComponentActivity() {
                 var isLoadingHodDashboard by remember { mutableStateOf(false) }
                 var hodError by remember { mutableStateOf<String?>(null) }
 
+                // HOD department activity state
+                var hodDeptActivity by remember { mutableStateOf<PrincipalDepartmentActivityDto?>(null) }
+                var isLoadingHodDeptActivity by remember { mutableStateOf(false) }
+                var hodDeptActivityError by remember { mutableStateOf<String?>(null) }
+
                 fun resetHodWorkflowState() {
                     hodDashboard = null
                     hodError = null
+                    hodDeptActivity = null
+                    hodDeptActivityError = null
                 }
 
                 // Principal workflow state
@@ -690,6 +697,27 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         isLoadingHodDashboard = false
+                    }
+                }
+
+                fun loadHodDepartmentActivity() {
+                    val token = accessToken ?: return
+                    val hodDeptId = loggedInProfile?.department_id
+                    if (hodDeptId == null || hodDeptId.isBlank()) {
+                        hodDeptActivityError = "No department assigned to this account."
+                        return
+                    }
+                    isLoadingHodDeptActivity = true
+                    hodDeptActivityError = null
+                    coroutineScope.launch {
+                        principalRepository.getDepartmentActivity(token, hodDeptId, null).onSuccess {
+                            hodDeptActivity = it
+                        }.onFailure { err ->
+                            if (!handleSessionExpiredIfNeeded(err)) {
+                                hodDeptActivityError = err.message ?: "Unable to load department activity."
+                            }
+                        }
+                        isLoadingHodDeptActivity = false
                     }
                 }
 
@@ -1832,7 +1860,7 @@ class MainActivity : ComponentActivity() {
                             errorMessage = hodError,
                             onRetryClick = { loadHodDashboard() },
                             onHomeTabClick = { currentScreen = Screen.HodDashboard },
-                            onSectionsTabClick = { currentScreen = Screen.HodDashboard },
+                            onDeptReportsTabClick = { currentScreen = Screen.HodDashboard },
                             onLiveTabClick = { currentScreen = Screen.HodDashboard },
                             onProfileTabClick = { currentScreen = Screen.HodDashboard },
                             // HOD requests state
@@ -1844,6 +1872,10 @@ class MainActivity : ComponentActivity() {
                             hodDetailError = facultyDetailError,
                             isSubmittingHodDecision = isSubmittingFacultyDecision,
                             hodDecisionError = facultyDecisionError,
+                            // HOD department activity state
+                            hodDeptActivity = hodDeptActivity,
+                            isLoadingHodDeptActivity = isLoadingHodDeptActivity,
+                            hodDeptActivityError = hodDeptActivityError,
                             // HOD requests callbacks
                             onLoadHodRequests = { loadFacultyRequests() },
                             onLoadHodRequestDetail = { loadFacultyRequestDetail(it) },
@@ -1908,6 +1940,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             },
                             onLoadHodDashboard = { loadHodDashboard() },
+                            onLoadHodDepartmentActivity = { loadHodDepartmentActivity() },
                             onOpenDocumentClick = { url ->
                                 runCatching {
                                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
