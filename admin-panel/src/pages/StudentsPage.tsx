@@ -5,12 +5,15 @@ import {
   ArrowRightLeft,
   CalendarDays,
   CheckCircle2,
+  Download,
+  FileSpreadsheet,
   LoaderCircle,
   Pencil,
   Plus,
   Power,
   RefreshCw,
   Search,
+  Upload,
   UserRound,
   X,
 } from "lucide-react";
@@ -36,6 +39,7 @@ import { endpoints } from "@/lib/endpoints";
 import type {
   AcademicYear,
   AdminStudent,
+  BulkImportStudentsResponse,
   ChangeStudentSectionInput,
   CreateStudentInput,
   Department,
@@ -46,10 +50,18 @@ import type {
 
 type StudentDialog =
   | { kind: "create" }
+  | { kind: "bulk-import" }
   | { kind: "edit"; student: AdminStudent }
   | { kind: "change-section"; student: AdminStudent }
   | { kind: "toggle-status"; student: AdminStudent }
   | null;
+
+const MAX_BULK_FILE_BYTES = 5 * 1024 * 1024;
+const SAMPLE_CSV_CONTENT = [
+  "roll_number,full_name,department_code,academic_year,section_name,semester,password",
+  "24CSE001,Aarav Rao,CSE,2026-27,A,1,SecurePass123!",
+  "24CSE002,Diya Sharma,CSE,2026-27,A,1,SecurePass456!",
+].join("\n");
 
 type StatusFilter = "all" | "active" | "inactive";
 
@@ -282,6 +294,15 @@ export function StudentsPage() {
                 }`}
               />
               <span>Refresh</span>
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setDialog({ kind: "bulk-import" })}
+            >
+              <Upload className="h-4 w-4" />
+              <span>Bulk upload</span>
             </Button>
             <Button
               type="button"
@@ -728,6 +749,13 @@ export function StudentsPage() {
           onSubmit={(payload) => createStudent.mutate(payload)}
         />
       )}
+      {dialog?.kind === "bulk-import" && (
+        <BulkUploadStudentsDialog
+          key="bulk-import-students"
+          onClose={() => setDialog(null)}
+          onImported={() => void invalidateRelated()}
+        />
+      )}
       {dialog?.kind === "edit" && (
         <StudentEditorDialog
           key={dialog.student.student_id}
@@ -798,7 +826,6 @@ function CreateStudentDialog({
   onClose: () => void;
   onSubmit: (payload: CreateStudentInput) => void;
 }) {
-  const [collegeId, setCollegeId] = useState("");
   const [fullName, setFullName] = useState("");
   const [rollNumber, setRollNumber] = useState("");
   const [password, setPassword] = useState("");
@@ -826,19 +853,15 @@ function CreateStudentDialog({
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
-    const normalizedCollegeId = collegeId.trim();
     const normalizedName = fullName.trim();
     const normalizedRollNumber = rollNumber.trim();
     const nextErrors: Record<string, string> = {};
 
-    if (normalizedCollegeId.length < 2 || normalizedCollegeId.length > 50) {
-      nextErrors.collegeId = "College ID must be 2–50 characters.";
-    } else if (!COLLEGE_ID_PATTERN.test(normalizedCollegeId)) {
-      nextErrors.collegeId =
-        "Use only letters, numbers, dots, underscores, or hyphens.";
-    }
     if (normalizedRollNumber.length < 2 || normalizedRollNumber.length > 50) {
       nextErrors.rollNumber = "Roll number must be 2–50 characters.";
+    } else if (!COLLEGE_ID_PATTERN.test(normalizedRollNumber)) {
+      nextErrors.rollNumber =
+        "Use only letters, numbers, dots, underscores, or hyphens.";
     }
     if (normalizedName.length < 2 || normalizedName.length > 150) {
       nextErrors.fullName = "Full name must be 2–150 characters.";
@@ -854,14 +877,13 @@ function CreateStudentDialog({
       nextErrors.semester = parsedSemester.error;
     }
     if (password.length < 12) {
-      nextErrors.password = "Temporary password must be at least 12 characters.";
+      nextErrors.password = "Password must be at least 12 characters.";
     }
 
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
 
     onSubmit({
-      college_id: normalizedCollegeId,
       full_name: normalizedName,
       password,
       roll_number: normalizedRollNumber,
@@ -907,47 +929,30 @@ function CreateStudentDialog({
           </Button>
         </div>
         <form noValidate className="space-y-5 px-6 py-5" onSubmit={handleSubmit}>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="new-student-college-id">College ID</Label>
-              <Input
-                id="new-student-college-id"
-                autoFocus
-                maxLength={50}
-                autoComplete="off"
-                aria-invalid={Boolean(errors.collegeId)}
-                value={collegeId}
-                onChange={(event) => {
-                  setCollegeId(event.target.value);
-                  clearError("collegeId");
-                }}
-                disabled={isSaving}
-              />
-              {errors.collegeId && (
-                <p role="alert" className="text-xs font-medium text-red-600">
-                  {errors.collegeId}
-                </p>
-              )}
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="new-student-roll-number">Roll number</Label>
-              <Input
-                id="new-student-roll-number"
-                maxLength={50}
-                aria-invalid={Boolean(errors.rollNumber)}
-                value={rollNumber}
-                onChange={(event) => {
-                  setRollNumber(event.target.value);
-                  clearError("rollNumber");
-                }}
-                disabled={isSaving}
-              />
-              {errors.rollNumber && (
-                <p role="alert" className="text-xs font-medium text-red-600">
-                  {errors.rollNumber}
-                </p>
-              )}
-            </div>
+          <div className="space-y-2">
+            <Label htmlFor="new-student-roll-number">Roll number</Label>
+            <Input
+              id="new-student-roll-number"
+              autoFocus
+              maxLength={50}
+              autoComplete="off"
+              aria-invalid={Boolean(errors.rollNumber)}
+              value={rollNumber}
+              onChange={(event) => {
+                setRollNumber(event.target.value);
+                clearError("rollNumber");
+              }}
+              disabled={isSaving}
+            />
+            {errors.rollNumber ? (
+              <p role="alert" className="text-xs font-medium text-red-600">
+                {errors.rollNumber}
+              </p>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Used as the student&apos;s sign-in ID.
+              </p>
+            )}
           </div>
 
           <div className="space-y-2">
@@ -1072,7 +1077,7 @@ function CreateStudentDialog({
               )}
             </div>
             <div className="space-y-2">
-              <Label htmlFor="new-student-password">Temporary password</Label>
+              <Label htmlFor="new-student-password">Password</Label>
               <Input
                 id="new-student-password"
                 type="password"
@@ -1091,7 +1096,7 @@ function CreateStudentDialog({
                 </p>
               ) : (
                 <p className="text-xs text-muted-foreground">
-                  At least 12 characters. Student must change it on first login.
+                  At least 12 characters.
                 </p>
               )}
             </div>
@@ -1685,6 +1690,325 @@ function ToggleStudentStatusDialog({
             </span>
           </Button>
         </div>
+      </section>
+    </div>
+  );
+}
+
+function readFileAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === "string" ? reader.result : "";
+      const commaIndex = result.indexOf(",");
+      resolve(commaIndex >= 0 ? result.slice(commaIndex + 1) : result);
+    };
+    reader.onerror = () => reject(new Error("Could not read the selected file."));
+    reader.readAsDataURL(file);
+  });
+}
+
+function downloadSampleCsvTemplate() {
+  const blob = new Blob([SAMPLE_CSV_CONTENT], {
+    type: "text/csv;charset=utf-8;",
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "edupass-students-template.csv";
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+function BulkUploadStudentsDialog({
+  onClose,
+  onImported,
+}: {
+  onClose: () => void;
+  onImported: () => void;
+}) {
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [summary, setSummary] = useState<BulkImportStudentsResponse | null>(
+    null
+  );
+
+  const importMutation = useMutation({
+    mutationFn: endpoints.students.bulkImport,
+    onSuccess: (result) => {
+      setSummary(result);
+      if (result.created > 0) {
+        onImported();
+        toast.success(
+          `Imported ${result.created} of ${result.total} student${result.total === 1 ? "" : "s"}.`
+        );
+      } else {
+        toast.error("No students were imported. Review the row errors below.");
+      }
+    },
+    onError: (error) => toast.error(error.message),
+  });
+
+  useEscapeToClose(!importMutation.isPending, onClose);
+
+  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    setSummary(null);
+    const file = event.target.files?.[0] ?? null;
+    if (!file) {
+      setSelectedFile(null);
+      setFileError(null);
+      return;
+    }
+    const lowerName = file.name.toLowerCase();
+    if (!lowerName.endsWith(".csv") && !lowerName.endsWith(".xlsx")) {
+      setSelectedFile(null);
+      setFileError("Please choose a .csv or .xlsx Excel file.");
+      return;
+    }
+    if (file.size === 0) {
+      setSelectedFile(null);
+      setFileError("The selected file is empty.");
+      return;
+    }
+    if (file.size > MAX_BULK_FILE_BYTES) {
+      setSelectedFile(null);
+      setFileError("File size must not exceed 5 MB.");
+      return;
+    }
+    setSelectedFile(file);
+    setFileError(null);
+  };
+
+  const handleUpload = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!selectedFile) {
+      setFileError("Select a .csv or .xlsx file first.");
+      return;
+    }
+    try {
+      const base64 = await readFileAsBase64(selectedFile);
+      importMutation.mutate({
+        filename: selectedFile.name,
+        content_base64: base64,
+      });
+    } catch (error) {
+      setFileError(
+        error instanceof Error ? error.message : "Failed to read file."
+      );
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/50 p-4 backdrop-blur-sm"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !importMutation.isPending) {
+          onClose();
+        }
+      }}
+    >
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="bulk-import-title"
+        className="my-auto w-full max-w-3xl rounded-2xl border border-border bg-card shadow-2xl"
+      >
+        <div className="flex items-start justify-between border-b border-border px-6 py-5">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-primary">
+              Institution · Students
+            </p>
+            <h3 id="bulk-import-title" className="mt-1 text-lg font-semibold">
+              Bulk upload students
+            </h3>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Upload an Excel (.xlsx) or CSV (.csv) sheet to create multiple
+              student accounts at once (up to 500 rows, max 5 MB).
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label="Close dialog"
+            onClick={onClose}
+            disabled={importMutation.isPending}
+          >
+            <X className="h-4 w-4" />
+          </Button>
+        </div>
+
+        <form className="space-y-5 px-6 py-5" onSubmit={(e) => void handleUpload(e)}>
+          <div className="space-y-3 rounded-xl border border-border bg-muted/30 p-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+                <FileSpreadsheet className="h-4 w-4 text-primary" aria-hidden="true" />
+                <span>Recommended column format</span>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={downloadSampleCsvTemplate}
+              >
+                <Download className="h-4 w-4" />
+                <span>Download sample CSV</span>
+              </Button>
+            </div>
+            <div className="overflow-x-auto rounded-lg border border-border bg-card">
+              <table className="w-full min-w-[620px] text-left text-xs">
+                <thead className="bg-muted/60 text-muted-foreground">
+                  <tr>
+                    <th scope="col" className="px-2.5 py-2 font-mono font-semibold">
+                      roll_number*
+                    </th>
+                    <th scope="col" className="px-2.5 py-2 font-mono font-semibold">
+                      full_name*
+                    </th>
+                    <th scope="col" className="px-2.5 py-2 font-mono font-semibold">
+                      department_code*
+                    </th>
+                    <th scope="col" className="px-2.5 py-2 font-mono font-semibold">
+                      academic_year*
+                    </th>
+                    <th scope="col" className="px-2.5 py-2 font-mono font-semibold">
+                      section_name*
+                    </th>
+                    <th scope="col" className="px-2.5 py-2 font-mono font-semibold">
+                      semester
+                    </th>
+                    <th scope="col" className="px-2.5 py-2 font-mono font-semibold">
+                      password*
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr className="border-t border-border text-muted-foreground">
+                    <td className="px-2.5 py-2 font-mono">24CSE001</td>
+                    <td className="px-2.5 py-2">Aarav Rao</td>
+                    <td className="px-2.5 py-2 font-mono">CSE</td>
+                    <td className="px-2.5 py-2">2026-27</td>
+                    <td className="px-2.5 py-2">A</td>
+                    <td className="px-2.5 py-2">1</td>
+                    <td className="px-2.5 py-2 font-mono">SecurePass123!</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Required columns are marked with *. Roll number is used as the
+              student&apos;s login ID, semester is optional (1–8), and password
+              must be at least 12 characters.
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="bulk-student-file">Select CSV or Excel file</Label>
+            <Input
+              id="bulk-student-file"
+              type="file"
+              accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              onChange={handleFileChange}
+              disabled={importMutation.isPending}
+              className="cursor-pointer file:mr-3 file:rounded-md file:border-0 file:bg-primary/10 file:px-3 file:py-1 file:text-xs file:font-medium file:text-primary"
+            />
+            {selectedFile && !fileError && (
+              <p className="text-xs text-muted-foreground">
+                Selected: <span className="font-medium text-foreground">{selectedFile.name}</span>{" "}
+                ({Math.max(1, Math.round(selectedFile.size / 1024))} KB)
+              </p>
+            )}
+            {fileError && (
+              <p role="alert" className="text-xs font-medium text-red-600">
+                {fileError}
+              </p>
+            )}
+          </div>
+
+          {summary && (
+            <div className="space-y-3 rounded-xl border border-border p-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="outline">Total: {summary.total}</Badge>
+                <Badge className="bg-emerald-50 text-emerald-700 hover:bg-emerald-50">
+                  Created: {summary.created}
+                </Badge>
+                <Badge
+                  className={
+                    summary.failed > 0
+                      ? "bg-red-50 text-red-700 hover:bg-red-50"
+                      : "bg-slate-100 text-slate-700 hover:bg-slate-100"
+                  }
+                >
+                  Failed: {summary.failed}
+                </Badge>
+              </div>
+              <div className="max-h-56 overflow-y-auto rounded-lg border border-border">
+                <table className="w-full text-left text-xs">
+                  <thead className="sticky top-0 bg-muted/90 text-muted-foreground">
+                    <tr>
+                      <th scope="col" className="px-3 py-2 font-semibold">Row</th>
+                      <th scope="col" className="px-3 py-2 font-semibold">Roll no.</th>
+                      <th scope="col" className="px-3 py-2 font-semibold">Name</th>
+                      <th scope="col" className="px-3 py-2 font-semibold">Status</th>
+                      <th scope="col" className="px-3 py-2 font-semibold">Message</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {summary.results.map((item) => (
+                      <tr key={`${item.row_number}-${item.roll_number}`}>
+                        <td className="px-3 py-2 font-mono">{item.row_number}</td>
+                        <td className="px-3 py-2 font-mono">{item.roll_number || "—"}</td>
+                        <td className="px-3 py-2">{item.full_name || "—"}</td>
+                        <td className="px-3 py-2">
+                          <Badge
+                            className={
+                              item.status === "created"
+                                ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-50"
+                                : "bg-red-50 text-red-700 hover:bg-red-50"
+                            }
+                          >
+                            {item.status}
+                          </Badge>
+                        </td>
+                        <td className="px-3 py-2 text-muted-foreground">
+                          {item.message}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          <div className="flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row sm:justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onClose}
+              disabled={importMutation.isPending}
+            >
+              {summary ? "Close" : "Cancel"}
+            </Button>
+            <Button
+              type="submit"
+              disabled={!selectedFile || importMutation.isPending}
+            >
+              {importMutation.isPending ? (
+                <LoaderCircle className="h-4 w-4 animate-spin" />
+              ) : (
+                <Upload className="h-4 w-4" />
+              )}
+              <span>
+                {importMutation.isPending
+                  ? "Uploading..."
+                  : "Upload & import students"}
+              </span>
+            </Button>
+          </div>
+        </form>
       </section>
     </div>
   );

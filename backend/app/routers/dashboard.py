@@ -9,7 +9,6 @@ from app.core.supabase import admin_supabase
 router = APIRouter(prefix="/dashboard", tags=["Dashboards"])
 
 REPORTING_TIMEZONE = timezone(timedelta(hours=5, minutes=30), "Asia/Kolkata")
-RECENT_ACTIVITY_LIMIT = 12
 
 
 def _parse_iso_ts(value: str | None) -> float:
@@ -33,166 +32,6 @@ def _exact_count(query) -> int:
     return len(response.data or [])
 
 
-def _fetch_recent_admin_activity(
-    department_by_id: dict[str, dict],
-    section_by_id: dict[str, dict],
-    year_by_id: dict[str, dict],
-) -> list[dict]:
-    items: list[dict] = []
-
-    recent_profiles = (
-        admin_supabase.table("profiles")
-        .select("id, college_id, full_name, role, department_id, is_active, created_at, updated_at")
-        .in_("role", ["student", "faculty", "hod"])
-        .order("updated_at", desc=True)
-        .limit(8)
-        .execute()
-        .data
-        or []
-    )
-    for profile in recent_profiles:
-        dept = department_by_id.get(profile.get("department_id"))
-        dept_label = dept["code"] if dept else "Unassigned"
-        created_at = profile.get("created_at")
-        updated_at = profile.get("updated_at")
-        is_update = (
-            bool(updated_at)
-            and bool(created_at)
-            and abs(_parse_iso_ts(updated_at) - _parse_iso_ts(created_at)) > 5
-        )
-        role_label = {
-            "student": "Student",
-            "faculty": "Faculty",
-            "hod": "HOD",
-        }.get(profile.get("role"), "User")
-        action = "updated" if is_update else "added"
-        items.append({
-            "id": f"profile-{profile['id']}",
-            "type": profile.get("role") or "user",
-            "title": f"{role_label} {action}: {profile['full_name']}",
-            "description": f"{profile['college_id']} · {dept_label}",
-            "status": "active" if profile.get("is_active", True) else "inactive",
-            "timestamp": updated_at or created_at or "",
-        })
-
-    recent_departments = (
-        admin_supabase.table("departments")
-        .select("id, name, code, created_at")
-        .order("created_at", desc=True)
-        .limit(5)
-        .execute()
-        .data
-        or []
-    )
-    for dept in recent_departments:
-        items.append({
-            "id": f"department-{dept['id']}",
-            "type": "department",
-            "title": f"Department created: {dept['name']}",
-            "description": f"Code · {dept['code']}",
-            "status": "active",
-            "timestamp": dept.get("created_at") or "",
-        })
-
-    recent_years = (
-        admin_supabase.table("academic_years")
-        .select("id, name, is_active, created_at")
-        .order("created_at", desc=True)
-        .limit(4)
-        .execute()
-        .data
-        or []
-    )
-    for year in recent_years:
-        items.append({
-            "id": f"academic-year-{year['id']}",
-            "type": "academic_year",
-            "title": f"Academic year created: {year['name']}",
-            "description": "Active academic cycle" if year.get("is_active") else "Inactive academic cycle",
-            "status": "active" if year.get("is_active") else "inactive",
-            "timestamp": year.get("created_at") or "",
-        })
-
-    recent_sections = (
-        admin_supabase.table("sections")
-        .select("id, name, department_id, academic_year_id, created_at")
-        .order("created_at", desc=True)
-        .limit(4)
-        .execute()
-        .data
-        or []
-    )
-    for section in recent_sections:
-        dept = department_by_id.get(section.get("department_id"))
-        year = year_by_id.get(section.get("academic_year_id"))
-        dept_label = dept["code"] if dept else "Unknown dept"
-        year_label = year["name"] if year else "Unknown year"
-        items.append({
-            "id": f"section-{section['id']}",
-            "type": "section",
-            "title": f"Section created: {section['name']}",
-            "description": f"{dept_label} · {year_label}",
-            "status": "active",
-            "timestamp": section.get("created_at") or "",
-        })
-
-    recent_assignments = (
-        admin_supabase.table("faculty_section_assignments")
-        .select("id, faculty_id, section_id, created_at, faculty_profiles(profiles(full_name))")
-        .order("created_at", desc=True)
-        .limit(5)
-        .execute()
-        .data
-        or []
-    )
-    for assignment in recent_assignments:
-        faculty_profile = assignment.get("faculty_profiles") or {}
-        profile_info = faculty_profile.get("profiles") or {}
-        faculty_name = profile_info.get("full_name") or "Faculty member"
-        section = section_by_id.get(assignment.get("section_id"))
-        if section:
-            dept = department_by_id.get(section.get("department_id"))
-            year = year_by_id.get(section.get("academic_year_id"))
-            parts = [
-                dept["code"] if dept else "",
-                year["name"] if year else "",
-                f"Section {section['name']}",
-            ]
-            desc = " · ".join(part for part in parts if part)
-        else:
-            desc = "Section assignment"
-        items.append({
-            "id": f"assignment-{assignment['id']}",
-            "type": "faculty_assignment",
-            "title": f"Faculty assigned: {faculty_name}",
-            "description": desc,
-            "status": "assigned",
-            "timestamp": assignment.get("created_at") or "",
-        })
-
-    recent_categories = (
-        admin_supabase.table("permission_types")
-        .select("id, code, name, is_active, created_at")
-        .order("created_at", desc=True)
-        .limit(4)
-        .execute()
-        .data
-        or []
-    )
-    for category in recent_categories:
-        items.append({
-            "id": f"category-{category['id']}",
-            "type": "permission_category",
-            "title": f"Category created: {category['name']}",
-            "description": f"Code · {category['code']}",
-            "status": "active" if category.get("is_active", True) else "inactive",
-            "timestamp": category.get("created_at") or "",
-        })
-
-    items.sort(key=lambda item: _parse_iso_ts(item.get("timestamp")), reverse=True)
-    return items[:RECENT_ACTIVITY_LIMIT]
-
-
 @router.get("/admin")
 def admin_dashboard(
     user: dict = Depends(require_roles("admin")),
@@ -205,7 +44,7 @@ def admin_dashboard(
 
     departments = (
         admin_supabase.table("departments")
-        .select("id, name, code, created_at")
+        .select("id, name, code")
         .order("name")
         .execute()
         .data
@@ -213,7 +52,7 @@ def admin_dashboard(
     )
     academic_years = (
         admin_supabase.table("academic_years")
-        .select("id, name, is_active, created_at")
+        .select("id, name")
         .order("start_date", desc=True)
         .execute()
         .data
@@ -221,15 +60,11 @@ def admin_dashboard(
     )
     sections = (
         admin_supabase.table("sections")
-        .select("id, name, department_id, academic_year_id")
+        .select("id, department_id, academic_year_id")
         .execute()
         .data
         or []
     )
-
-    department_by_id = {dept["id"]: dept for dept in departments}
-    year_by_id = {year["id"]: year for year in academic_years}
-    section_by_id = {section["id"]: section for section in sections}
 
     # Exact institution-wide user counts (avoids PostgREST 1000-row cap).
     total_students = _exact_count(
@@ -380,12 +215,6 @@ def admin_dashboard(
             "academic_years": year_rows,
         })
 
-    recent_activity = _fetch_recent_admin_activity(
-        department_by_id=department_by_id,
-        section_by_id=section_by_id,
-        year_by_id=year_by_id,
-    )
-
     return {
         "report_date": today.isoformat(),
         "timezone": "Asia/Kolkata",
@@ -399,7 +228,6 @@ def admin_dashboard(
             "rejected_permissions": total_rejected,
         },
         "departments": department_rows,
-        "recent_activity": recent_activity,
     }
 
 

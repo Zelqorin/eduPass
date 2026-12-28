@@ -8,6 +8,10 @@ import type {
   AdminFaculty,
   CurrentlyOutsideRecord,
   AssignFacultyInput,
+  BulkImportFacultyPayload,
+  BulkImportFacultyResponse,
+  BulkImportStudentsPayload,
+  BulkImportStudentsResponse,
   ChangeStudentSectionInput,
   CreateFacultyInput,
   CreateFacultyResponse,
@@ -66,6 +70,11 @@ export const endpoints = {
         method: "POST",
         body: payload,
       }),
+    bulkImport: (payload: BulkImportStudentsPayload) =>
+      apiRequest<BulkImportStudentsResponse>("/admin/students/bulk-import", {
+        method: "POST",
+        body: payload,
+      }),
     list: (filters: StudentFilter = {}) => {
       const params = new URLSearchParams();
       if (filters.department_id) {
@@ -117,6 +126,11 @@ export const endpoints = {
   faculty: {
     create: (payload: CreateFacultyInput) =>
       apiRequest<CreateFacultyResponse>("/admin/faculty", {
+        method: "POST",
+        body: payload,
+      }),
+    bulkImport: (payload: BulkImportFacultyPayload) =>
+      apiRequest<BulkImportFacultyResponse>("/admin/faculty/bulk-import", {
         method: "POST",
         body: payload,
       }),

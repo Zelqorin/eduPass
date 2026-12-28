@@ -23,7 +23,7 @@ export interface NavItem {
   label: string;
   path: string;
   icon: LucideIcon;
-  section: "Overview" | "Operations" | "Institution" | "System";
+  section: "Overview" | "Institution" | "System";
   roles: readonly WebRole[];
   phase: 1 | 2 | 3 | 4;
   endpointHint: string;
@@ -43,23 +43,11 @@ export const NAV_ITEMS: readonly NavItem[] = [
     description: "Role-specific institutional metrics, trends, and activity summary.",
   },
   {
-    id: "live-monitoring",
-    label: "Live Monitoring",
-    path: "/monitoring",
-    icon: Radio,
-    section: "Operations",
-    roles: ["principal", "hod", "faculty"],
-    phase: 3,
-    endpointHint: "GET /dashboard/faculty/currently-outside",
-    description:
-      "Real-time currently outside students determined from pass_verification_events (exit/entry scans).",
-  },
-  {
     id: "requests",
     label: "Permission Requests",
     path: "/requests",
     icon: FileText,
-    section: "Operations",
+    section: "Overview",
     roles: ["admin"],
     phase: 3,
     endpointHint: "GET /admin/permission-requests/latest-pending",
@@ -70,12 +58,24 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: "Approval Management",
     path: "/approvals",
     icon: CheckSquare,
-    section: "Operations",
+    section: "Overview",
     roles: ["principal", "hod", "faculty"],
     phase: 3,
     endpointHint: "GET /approvals/pending & POST /approvals/{id}/decision",
     description:
       "Role-scoped approval queues routed through the process_permission_approval RPC.",
+  },
+  {
+    id: "live-monitoring",
+    label: "Live Monitoring",
+    path: "/monitoring",
+    icon: Radio,
+    section: "Overview",
+    roles: ["principal", "hod", "faculty"],
+    phase: 3,
+    endpointHint: "GET /dashboard/faculty/currently-outside",
+    description:
+      "Real-time currently outside students determined from pass_verification_events (exit/entry scans).",
   },
   {
     id: "departments",
@@ -116,18 +116,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
       "Review faculty and HOD records by department, update details, and deactivate accounts.",
   },
   {
-    id: "academic-structure",
-    label: "Academic Structure",
-    path: "/academic",
-    icon: Layers,
-    section: "Institution",
-    roles: ["admin"],
-    phase: 2,
-    endpointHint: "POST /admin/academic/academic-years & /sections",
-    description:
-      "Configure Institution \u2192 Department \u2192 Academic Year \u2192 Section hierarchy (4 years, A\u2013F).",
-  },
-  {
     id: "faculty-assignments",
     label: "Faculty Assignments",
     path: "/assignments",
@@ -139,6 +127,18 @@ export const NAV_ITEMS: readonly NavItem[] = [
       "GET /faculty/assignment-options, POST /faculty/assign-section, DELETE /faculty/unassign-section/{id}",
     description:
       "Grant or revoke faculty-to-section assignments using department eligibility.",
+  },
+  {
+    id: "academic-structure",
+    label: "Academic Structure",
+    path: "/academic",
+    icon: Layers,
+    section: "Institution",
+    roles: ["admin"],
+    phase: 2,
+    endpointHint: "POST /admin/academic/academic-years & /sections",
+    description:
+      "Configure Institution \u2192 Department \u2192 Academic Year \u2192 Section hierarchy (4 years, A\u2013F).",
   },
   {
     id: "permission-categories",
@@ -216,7 +216,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
 
 export const NAV_SECTIONS = [
   "Overview",
-  "Operations",
   "Institution",
   "System",
 ] as const;

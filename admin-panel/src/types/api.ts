@@ -144,7 +144,7 @@ export interface AdminFaculty {
 }
 
 export interface CreateFacultyInput {
-  college_id: string;
+  college_id?: string;
   full_name: string;
   password: string;
   role: "faculty" | "hod";
@@ -156,6 +156,26 @@ export interface CreateFacultyInput {
 export interface CreateFacultyResponse {
   message: string;
   faculty_id: string;
+}
+
+export interface BulkImportFacultyPayload {
+  filename: string;
+  content_base64: string;
+}
+
+export interface BulkImportFacultyResultRow {
+  row_number: number;
+  employee_id: string;
+  full_name: string;
+  status: "created" | "error";
+  message: string;
+}
+
+export interface BulkImportFacultyResponse {
+  total: number;
+  created: number;
+  failed: number;
+  results: BulkImportFacultyResultRow[];
 }
 
 export interface UpdateFacultyInput {
@@ -217,7 +237,7 @@ export type UpdateStudentInput = Pick<
 >;
 
 export interface CreateStudentInput {
-  college_id: string;
+  college_id?: string;
   full_name: string;
   password: string;
   roll_number: string;
@@ -228,6 +248,26 @@ export interface CreateStudentInput {
 export interface CreateStudentResponse {
   message: string;
   student_id: string;
+}
+
+export interface BulkImportStudentsPayload {
+  filename: string;
+  content_base64: string;
+}
+
+export interface BulkImportStudentResultRow {
+  row_number: number;
+  roll_number: string;
+  full_name: string;
+  status: "created" | "error";
+  message: string;
+}
+
+export interface BulkImportStudentsResponse {
+  total: number;
+  created: number;
+  failed: number;
+  results: BulkImportStudentResultRow[];
 }
 
 export interface PermissionType {
@@ -324,24 +364,6 @@ export interface AdminDashboardTotals {
   rejected_permissions: number;
 }
 
-export interface AdminRecentActivityItem {
-  id: string;
-  type:
-    | "student"
-    | "faculty"
-    | "hod"
-    | "department"
-    | "academic_year"
-    | "section"
-    | "faculty_assignment"
-    | "permission_category"
-    | string;
-  title: string;
-  description: string;
-  status?: string | null;
-  timestamp: string;
-}
-
 export interface AdminDashboardYearSummary {
   academic_year_id: string;
   academic_year_name: string;
@@ -374,7 +396,6 @@ export interface AdminDashboardSummary {
   timezone: string;
   totals: AdminDashboardTotals;
   departments: AdminDashboardDepartmentSummary[];
-  recent_activity: AdminRecentActivityItem[];
 }
 
 export interface FacultyDashboardStats {

@@ -137,7 +137,7 @@ class AdminDashboardTests(unittest.TestCase):
         self.assertEqual(cse["academic_years"][0]["pending_requests"], 1)
         self.assertEqual(cse["academic_years"][0]["approved_requests"], 1)
         self.assertEqual(cse["academic_years"][0]["total_rejected_requests"], 1)
-        self.assertTrue(len(body["recent_activity"]) > 0)
+        self.assertNotIn("recent_activity", body)
 
     @patch("app.routers.dashboard.admin_supabase")
     def test_admin_dashboard_is_admin_only(self, mock_supabase):

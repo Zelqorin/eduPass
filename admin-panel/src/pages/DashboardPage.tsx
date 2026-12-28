@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  Activity,
   Building2,
   CalendarDays,
   CheckCircle2,
@@ -12,9 +11,7 @@ import {
   Radio,
   RefreshCw,
   Shield,
-  Tags,
   TicketCheck,
-  UserCheck,
   Users,
   XCircle,
 } from "lucide-react";
@@ -33,7 +30,6 @@ import { endpoints } from "@/lib/endpoints";
 import { formatRoleLabel } from "@/lib/utils";
 import type {
   AdminDashboardDepartmentSummary,
-  AdminRecentActivityItem,
   FacultyDashboardStats,
   HodDashboardStats,
   PrincipalDashboardStats,
@@ -77,16 +73,6 @@ function formatReportDate(date: string) {
   }).format(parsed);
 }
 
-function formatActivityTimestamp(timestamp: string) {
-  if (!timestamp) return "—";
-  const parsed = new Date(timestamp);
-  if (Number.isNaN(parsed.getTime())) return "—";
-  return new Intl.DateTimeFormat(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(parsed);
-}
-
 function AdminDashboard({ fullName }: { fullName: string }) {
   const query = useQuery({
     queryKey: ["dashboard", "admin"],
@@ -100,7 +86,7 @@ function AdminDashboard({ fullName }: { fullName: string }) {
       <PageHeader
         eyebrow="Admin overview"
         title={`Welcome, ${fullName}`}
-        description="Institution totals, permission status breakdown, department activity, and recent administrative changes."
+        description="Institution totals, permission status breakdown, and department-wise activity."
         actions={
           <Button
             variant="outline"
@@ -198,8 +184,6 @@ function AdminDashboard({ fullName }: { fullName: string }) {
           ) : (
             <DepartmentActivity departments={summary.departments} />
           )}
-
-          <RecentActivityCard items={summary.recent_activity} />
         </>
       )}
     </div>
@@ -456,97 +440,6 @@ function DepartmentActivity({
         </CardContent>
       </Card>
     </div>
-  );
-}
-
-function getActivityMeta(type: AdminRecentActivityItem["type"]) {
-  switch (type) {
-    case "student":
-      return { icon: GraduationCap, label: "Student", tone: "bg-blue-50 text-blue-600" };
-    case "faculty":
-      return { icon: Users, label: "Faculty", tone: "bg-sky-50 text-sky-600" };
-    case "hod":
-      return { icon: Shield, label: "HOD", tone: "bg-indigo-50 text-indigo-600" };
-    case "department":
-      return { icon: Building2, label: "Department", tone: "bg-slate-100 text-slate-700" };
-    case "academic_year":
-      return { icon: CalendarDays, label: "Year", tone: "bg-violet-50 text-violet-600" };
-    case "section":
-      return { icon: Layers, label: "Section", tone: "bg-cyan-50 text-cyan-600" };
-    case "faculty_assignment":
-      return { icon: UserCheck, label: "Assignment", tone: "bg-emerald-50 text-emerald-600" };
-    case "permission_category":
-      return { icon: Tags, label: "Category", tone: "bg-amber-50 text-amber-600" };
-    default:
-      return { icon: Activity, label: "Update", tone: "bg-muted text-muted-foreground" };
-  }
-}
-
-function RecentActivityCard({ items }: { items: AdminRecentActivityItem[] }) {
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Recent administrative activity</CardTitle>
-        <CardDescription>
-          Latest updates across users, departments, academic structure, faculty
-          assignments, and permission categories.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        {items.length === 0 ? (
-          <EmptyState
-            title="No recent activity"
-            description="Administrative updates will appear here as records are created or updated."
-          />
-        ) : (
-          <ul className="divide-y">
-            {items.map((item) => {
-              const meta = getActivityMeta(item.type);
-              const Icon = meta.icon;
-              return (
-                <li
-                  key={item.id}
-                  className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div className="flex min-w-0 items-start gap-3">
-                    <span
-                      className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${meta.tone}`}
-                    >
-                      <Icon className="h-4 w-4" aria-hidden="true" />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium">
-                        {item.title}
-                      </p>
-                      <p className="truncate text-xs text-muted-foreground">
-                        {item.description}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2 pl-11 sm:pl-0">
-                    <Badge variant="outline">{meta.label}</Badge>
-                    {item.status && (
-                      <Badge
-                        className={
-                          item.status === "inactive"
-                            ? "bg-red-50 text-red-700 hover:bg-red-50"
-                            : "bg-emerald-50 text-emerald-700 hover:bg-emerald-50"
-                        }
-                      >
-                        {item.status}
-                      </Badge>
-                    )}
-                    <span className="text-xs text-muted-foreground">
-                      {formatActivityTimestamp(item.timestamp)}
-                    </span>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </CardContent>
-    </Card>
   );
 }
 

@@ -1,4 +1,5 @@
 
+import re
 from datetime import datetime, timezone
 
 from fastapi import HTTPException
@@ -9,9 +10,16 @@ from app.core.supabase import admin_supabase
 from app.schemas.faculty import CreateFacultyRequest
 from app.schemas.students import CreateStudentRequest, UpdateStudentRequest
 
+_LOGIN_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]+$")
+
 
 def create_user(data):
     college_id = data.college_id.strip()
+    if not _LOGIN_ID_PATTERN.fullmatch(college_id):
+        raise HTTPException(
+            422,
+            "College ID may only contain letters, numbers, dots, underscores, and hyphens",
+        )
     email = f"{college_id.lower()}@users.edupass.invalid"
 
     # Validate before creating the Auth account.
@@ -110,7 +118,12 @@ def create_student(data: CreateStudentRequest):
     if not section:
         raise HTTPException(404, "Section not found")
 
-    college_id = data.college_id.strip()
+    college_id = (data.college_id or data.roll_number).strip()
+    if not _LOGIN_ID_PATTERN.fullmatch(college_id):
+        raise HTTPException(
+            422,
+            "Roll number may only contain letters, numbers, dots, underscores, and hyphens",
+        )
     email = f"{college_id.lower()}@users.edupass.invalid"
     student_id = None
 
@@ -198,7 +211,12 @@ def create_faculty(data: CreateFacultyRequest):
     if not department:
         raise HTTPException(404, "Department not found")
 
-    college_id = data.college_id.strip()
+    college_id = (data.college_id or data.employee_id).strip()
+    if not _LOGIN_ID_PATTERN.fullmatch(college_id):
+        raise HTTPException(
+            422,
+            "Employee ID may only contain letters, numbers, dots, underscores, and hyphens",
+        )
     email = f"{college_id.lower()}@users.edupass.invalid"
     faculty_id = None
 
