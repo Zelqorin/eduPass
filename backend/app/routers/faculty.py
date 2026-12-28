@@ -1,4 +1,5 @@
 
+import logging
 from datetime import datetime, timezone
 from typing import Literal
 from uuid import UUID
@@ -9,6 +10,14 @@ from postgrest.exceptions import APIError
 
 from app.core.permissions import require_roles
 from app.core.supabase import admin_supabase
+from app.services.workflow_notifications import (
+    notify_coordinator_approval,
+    notify_hod_approval,
+    notify_principal_approval,
+    notify_rejection,
+)
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/faculty", tags=["Faculty Management"])
 
@@ -552,6 +561,44 @@ def decide_faculty_request(
                 "p_remarks": cleaned_remarks,
             },
         ).execute()
+
+        decision_result = result.data or {}
+
+        # Trigger workflow notifications (best-effort; never breaks approval).
+        try:
+            request_row = (
+                admin_supabase.table("permission_requests")
+                .select("id, student_id, section_id")
+                .eq("id", str(request_id))
+                .maybe_single()
+                .execute()
+            ).data
+            actor = {
+                "id": user["id"],
+                "full_name": user.get("full_name", ""),
+                "role": user.get("role", ""),
+            }
+
+            if request_row:
+                status = decision_result.get("status")
+                if status == "rejected":
+                    notify_rejection(request_row, actor, data.remarks)
+                elif status == "pending":
+                    next_approver = decision_result.get("next_approver")
+                    if next_approver == "hod":
+                        notify_coordinator_approval(request_row, actor)
+                    elif next_approver == "principal":
+                        notify_hod_approval(request_row, actor)
+                elif status == "approved":
+                    notify_principal_approval(
+                        request_row,
+                        pass_code=decision_result.get("pass_code"),
+                    )
+        except Exception:
+            logger.warning(
+                "Workflow notification failed for decision on request %s",
+                request_id,
+            )
 
         return result.data
 

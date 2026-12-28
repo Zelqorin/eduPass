@@ -116,20 +116,11 @@ def notify_workflow_event(
 
     Returns a delivery summary dict:
         {"persisted": bool, "sent": int, "failed": int, "skipped": bool, "reason": str | None}
-    """
-    # Feature flag: when disabled, workflow notifications are handled entirely
-    # by the legacy RPC notification INSERTs (migrations 004/009). The app
-    # code does nothing, preserving existing behavior during the transition
-    # window before migration 013 is applied.
-    if not settings.WORKFLOW_NOTIFICATIONS_ENABLED:
-        return {
-            "persisted": False,
-            "sent": 0,
-            "failed": 0,
-            "skipped": True,
-            "reason": "feature_flag_disabled",
-        }
 
+    Persistence is independent of WORKFLOW_NOTIFICATIONS_ENABLED: the
+    notification row is always written (subject to deduplication). The flag
+    gates only FCM delivery.
+    """
     # Prevent duplicate notifications for the same (user, event, request).
     existing = (
         admin_supabase.table("notifications")
@@ -169,32 +160,40 @@ def notify_workflow_event(
             "reason": "duplicate",
         }
 
-    # Deliver via FCM through the existing notification service.
+    # Deliver via FCM through the existing notification service (gated by flag).
     fcm_payload = _fcm_data(
         request_id=request_id,
         event_type=event_type,
         extra=fcm_extra,
     )
-    try:
-        delivery = send_push_notification(
-            user_id=user_id,
-            title=title,
-            message=message,
-            data=fcm_payload or None,
-        )
-    except Exception:
-        # send_push_notification is designed not to raise, but defend anyway.
-        logger.exception(
-            "FCM delivery raised unexpectedly for user=%s event=%s request=%s",
-            user_id,
-            event_type,
-            request_id,
-        )
+    if settings.WORKFLOW_NOTIFICATIONS_ENABLED:
+        try:
+            delivery = send_push_notification(
+                user_id=user_id,
+                title=title,
+                message=message,
+                data=fcm_payload or None,
+            )
+        except Exception:
+            # send_push_notification is designed not to raise, but defend anyway.
+            logger.exception(
+                "FCM delivery raised unexpectedly for user=%s event=%s request=%s",
+                user_id,
+                event_type,
+                request_id,
+            )
+            delivery = {
+                "sent": 0,
+                "failed": 0,
+                "skipped": True,
+                "reason": "fcm_exception",
+            }
+    else:
         delivery = {
             "sent": 0,
             "failed": 0,
             "skipped": True,
-            "reason": "fcm_exception",
+            "reason": "feature_flag_disabled",
         }
 
     return {

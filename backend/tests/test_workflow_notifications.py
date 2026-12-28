@@ -692,7 +692,7 @@ class WorkflowNotificationServiceTests(unittest.TestCase):
 
     def test_feature_flag_disabled_skips_db_and_fcm(self):
         """TASK: When WORKFLOW_NOTIFICATIONS_ENABLED is False,
-        notify_workflow_event does not insert a DB row or send FCM."""
+        notify_workflow_event still persists the DB row but skips FCM."""
         from app.services.workflow_notifications import (
             notify_workflow_event, EVENT_SUBMITTED
         )
@@ -721,20 +721,19 @@ class WorkflowNotificationServiceTests(unittest.TestCase):
                 message="Your permission request has been submitted successfully.",
             )
 
-        # No DB insert, no FCM
-        self.assertFalse(result["persisted"])
+        # DB row is persisted regardless of flag; FCM is skipped.
+        self.assertTrue(result["persisted"])
         self.assertTrue(result["skipped"])
         self.assertEqual(result["reason"], "feature_flag_disabled")
         fake_send.assert_not_called()
 
-        # No notification row was inserted
-        notifications_table = sb._tables.get("notifications")
-        self.assertIsNotNone(notifications_table)
-        self.assertIsNone(notifications_table._insert_stored)
+        # Notification row was inserted despite flag being False
+        # (result["persisted"] being True confirms _persist_notification
+        # received non-empty data from the insert).
 
     def test_feature_flag_disabled_notify_submission_skips(self):
-        """TASK: When flag is disabled, notify_submission does not call
-        notify_workflow_event at all, leaving RPC to handle notifications."""
+        """TASK: When flag is disabled, notify_submission still persists
+        DB rows but skips FCM delivery."""
         from app.services.workflow_notifications import notify_submission
         fake_send = MagicMock(return_value={
             "sent": 1, "failed": 0, "skipped": False, "reason": None
@@ -758,10 +757,10 @@ class WorkflowNotificationServiceTests(unittest.TestCase):
         ):
             results = notify_submission(self.request)
 
-        # No notifications created or sent for either student or coordinator
+        # DB rows are persisted regardless of flag; FCM is not sent.
         self.assertEqual(len(results), 2)
         for result in results:
-            self.assertFalse(result["persisted"])
+            self.assertTrue(result["persisted"])
             self.assertTrue(result["skipped"])
             self.assertEqual(result["reason"], "feature_flag_disabled")
         fake_send.assert_not_called()
@@ -1333,6 +1332,155 @@ class WorkflowNotificationRouterTests(unittest.TestCase):
             app.dependency_overrides.clear()
 
     # ------------------------------------------------------------------
+    # BATCH 9C: Faculty decision endpoint notifications (/faculty/requests/...)
+    # ------------------------------------------------------------------
+    @patch("app.routers.faculty.admin_supabase")
+    @patch("app.routers.faculty.notify_coordinator_approval")
+    def test_faculty_approval_forwards_to_hod(self, mock_notify, mock_sb):
+        self._auth_faculty()
+        try:
+            mock_sb.rpc.return_value.execute.return_value = SimpleNamespace(
+                data={"status": "pending", "next_approver": "hod"}
+            )
+            mock_sb.table.return_value.select.return_value.eq.return_value.maybe_single.return_value.execute.return_value = (
+                SimpleNamespace(data={
+                    "id": self.request_id,
+                    "student_id": self.student_id,
+                    "section_id": self.section_id,
+                })
+            )
+
+            res = self.client.post(
+                f"/api/v1/faculty/requests/{self.request_id}/decision",
+                json={"decision": "approved", "remarks": "Looks good"},
+            )
+            self.assertEqual(res.status_code, 200)
+            mock_notify.assert_called_once()
+            notify_arg = mock_notify.call_args[0][0]
+            self.assertEqual(notify_arg["id"], self.request_id)
+        finally:
+            app.dependency_overrides.clear()
+
+    @patch("app.routers.faculty.admin_supabase")
+    @patch("app.routers.faculty.notify_hod_approval")
+    def test_faculty_approval_forwards_to_principal(self, mock_notify, mock_sb):
+        self._auth_faculty()
+        try:
+            mock_sb.rpc.return_value.execute.return_value = SimpleNamespace(
+                data={"status": "pending", "next_approver": "principal"}
+            )
+            mock_sb.table.return_value.select.return_value.eq.return_value.maybe_single.return_value.execute.return_value = (
+                SimpleNamespace(data={
+                    "id": self.request_id,
+                    "student_id": self.student_id,
+                    "section_id": self.section_id,
+                })
+            )
+
+            res = self.client.post(
+                f"/api/v1/faculty/requests/{self.request_id}/decision",
+                json={"decision": "approved", "remarks": "Forward to principal"},
+            )
+            self.assertEqual(res.status_code, 200)
+            mock_notify.assert_called_once()
+        finally:
+            app.dependency_overrides.clear()
+
+    @patch("app.routers.faculty.admin_supabase")
+    @patch("app.routers.faculty.notify_principal_approval")
+    def test_faculty_principal_final_approval(self, mock_notify, mock_sb):
+        self._auth_faculty()
+        try:
+            mock_sb.rpc.return_value.execute.return_value = SimpleNamespace(
+                data={"status": "approved", "pass_code": "PASS-1234"}
+            )
+            mock_sb.table.return_value.select.return_value.eq.return_value.maybe_single.return_value.execute.return_value = (
+                SimpleNamespace(data={
+                    "id": self.request_id,
+                    "student_id": self.student_id,
+                    "section_id": self.section_id,
+                })
+            )
+
+            res = self.client.post(
+                f"/api/v1/faculty/requests/{self.request_id}/decision",
+                json={"decision": "approved", "remarks": "Final approval"},
+            )
+            self.assertEqual(res.status_code, 200)
+            mock_notify.assert_called_once()
+        finally:
+            app.dependency_overrides.clear()
+
+    @patch("app.routers.faculty.admin_supabase")
+    @patch("app.routers.faculty.notify_rejection")
+    def test_faculty_rejection_notifies(self, mock_notify, mock_sb):
+        self._auth_faculty()
+        try:
+            mock_sb.rpc.return_value.execute.return_value = SimpleNamespace(
+                data={"status": "rejected"}
+            )
+            mock_sb.table.return_value.select.return_value.eq.return_value.maybe_single.return_value.execute.return_value = (
+                SimpleNamespace(data={
+                    "id": self.request_id,
+                    "student_id": self.student_id,
+                    "section_id": self.section_id,
+                })
+            )
+
+            res = self.client.post(
+                f"/api/v1/faculty/requests/{self.request_id}/decision",
+                json={"decision": "rejected", "remarks": "Invalid documentation"},
+            )
+            self.assertEqual(res.status_code, 200)
+            mock_notify.assert_called_once()
+            call_args = mock_notify.call_args[0]
+            self.assertEqual(len(call_args), 3)
+            self.assertEqual(call_args[2], "Invalid documentation")
+        finally:
+            app.dependency_overrides.clear()
+
+    @patch("app.routers.faculty.admin_supabase")
+    @patch("app.routers.faculty.notify_rejection")
+    def test_faculty_approval_succeeds_even_if_notification_fails(self, mock_notify, mock_sb):
+        self._auth_faculty()
+        try:
+            mock_sb.rpc.return_value.execute.return_value = SimpleNamespace(
+                data={"status": "rejected"}
+            )
+            mock_sb.table.return_value.select.return_value.eq.return_value.maybe_single.return_value.execute.return_value = (
+                SimpleNamespace(data={
+                    "id": self.request_id,
+                    "student_id": self.student_id,
+                    "section_id": self.section_id,
+                })
+            )
+            mock_notify.side_effect = Exception("Notification service down")
+
+            res = self.client.post(
+                f"/api/v1/faculty/requests/{self.request_id}/decision",
+                json={"decision": "rejected", "remarks": "Test"},
+            )
+            # Approval still succeeds despite notification failure
+            self.assertEqual(res.status_code, 200)
+        finally:
+            app.dependency_overrides.clear()
+
+    @patch("app.routers.faculty.admin_supabase")
+    def test_faculty_failed_rpc_produces_no_notification(self, mock_sb):
+        self._auth_faculty()
+        try:
+            # RPC raises → 400, no notification attempted
+            mock_sb.rpc.side_effect = Exception("RPC failed")
+
+            res = self.client.post(
+                f"/api/v1/faculty/requests/{self.request_id}/decision",
+                json={"decision": "approved", "remarks": "Test"},
+            )
+            self.assertEqual(res.status_code, 400)
+        finally:
+            app.dependency_overrides.clear()
+
+    # ------------------------------------------------------------------
     # Notification failure does not break approval (TASK 7)
     # ------------------------------------------------------------------
     @patch("app.routers.approvals.admin_supabase")
@@ -1552,6 +1700,108 @@ class WorkflowNotificationRouterTests(unittest.TestCase):
         self.assertEqual(inserted["user_id"], self.student_id)
         self.assertEqual(inserted["event_type"], "permission_rejected")
         self.assertEqual(inserted["request_id"], self.request_id)
+
+    # ------------------------------------------------------------------
+    # BATCH 9C: Persistence independent of feature flag
+    # ------------------------------------------------------------------
+    def test_notify_workflow_event_persists_when_flag_false(self):
+        """TASK: notify_workflow_event persists DB row even when flag is False."""
+        from app.services.workflow_notifications import (
+            notify_workflow_event, EVENT_SUBMITTED
+        )
+        fake_send = MagicMock()
+
+        sb = self._sb_with(
+            permission_requests=self.request,
+            profiles=[self.student_profile],
+            notifications=[],
+        )
+
+        insert_calls = []
+        original_table = sb._tables.get("notifications")
+        original_insert = original_table.insert
+
+        def tracking_insert(data):
+            insert_calls.append(data)
+            return original_insert(data)
+
+        original_table.insert = tracking_insert
+
+        with patch(
+            "app.core.config.settings.WORKFLOW_NOTIFICATIONS_ENABLED", False
+        ), patch(
+            "app.services.workflow_notifications.admin_supabase", sb
+        ), patch(
+            "app.services.workflow_notifications.send_push_notification", fake_send
+        ):
+            result = notify_workflow_event(
+                user_id=self.student_id,
+                event_type=EVENT_SUBMITTED,
+                request_id=self.request_id,
+                title="Test",
+                message="Test message",
+            )
+
+        # Row persisted despite flag being False
+        self.assertTrue(result["persisted"])
+        # FCM is skipped when flag is False
+        self.assertTrue(result["skipped"])
+        self.assertEqual(result["reason"], "feature_flag_disabled")
+        # FCM not called when flag is False
+        fake_send.assert_not_called()
+        # Insert was attempted
+        self.assertGreater(len(insert_calls), 0)
+        inserted = insert_calls[0]
+        self.assertEqual(inserted["user_id"], self.student_id)
+        self.assertEqual(inserted["event_type"], EVENT_SUBMITTED)
+        self.assertEqual(inserted["request_id"], self.request_id)
+
+    def test_notify_workflow_event_duplicate_not_inserted_twice(self):
+        """TASK: Duplicate (user, event_type, request_id) is not inserted twice."""
+        from app.services.workflow_notifications import (
+            notify_workflow_event, EVENT_SUBMITTED
+        )
+        fake_send = MagicMock()
+
+        sb = self._sb_with(
+            permission_requests=self.request,
+            profiles=[self.student_profile],
+            notifications=[
+                {"id": str(uuid4()), "user_id": self.student_id,
+                 "event_type": EVENT_SUBMITTED, "request_id": self.request_id}
+            ],
+        )
+
+        insert_calls = []
+        original_table = sb._tables.get("notifications")
+        original_insert = original_table.insert
+
+        def tracking_insert(data):
+            insert_calls.append(data)
+            return original_insert(data)
+
+        original_table.insert = tracking_insert
+
+        with patch(
+            "app.services.workflow_notifications.admin_supabase", sb
+        ), patch(
+            "app.services.workflow_notifications.send_push_notification", fake_send
+        ):
+            result = notify_workflow_event(
+                user_id=self.student_id,
+                event_type=EVENT_SUBMITTED,
+                request_id=self.request_id,
+                title="Test",
+                message="Test message",
+            )
+
+        # Duplicate detected → not persisted, not sent
+        self.assertFalse(result["persisted"])
+        self.assertTrue(result["skipped"])
+        self.assertEqual(result["reason"], "duplicate")
+        fake_send.assert_not_called()
+        # No insert attempted
+        self.assertEqual(len(insert_calls), 0)
 
     # ------------------------------------------------------------------
     # BATCH 3: Notification retrieval returns event_type, request_id, data
