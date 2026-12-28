@@ -50,7 +50,11 @@ class AdminFacultyTests(unittest.TestCase):
         query.select.return_value.eq.return_value.eq.return_value.order.return_value.execute.return_value = (
             SimpleNamespace(data=[self._faculty_profile()])
         )
-        mock_supabase.table.return_value = query
+        sections_query = MagicMock()
+        sections_query.select.return_value.in_.return_value.execute.return_value = (
+            SimpleNamespace(data=[])
+        )
+        mock_supabase.table.side_effect = [query, sections_query]
 
         response = self.client.get(
             "/api/v1/admin/faculty",
@@ -71,6 +75,7 @@ class AdminFacultyTests(unittest.TestCase):
             "is_active": True,
             "department_id": self.department_id,
             "department_name": "Computer Science",
+            "assigned_sections": [],
         }])
         query.select.return_value.eq.assert_called_once_with(
             "department_id",
@@ -110,6 +115,13 @@ class AdminFacultyTests(unittest.TestCase):
 
     @patch("app.routers.admin.admin_supabase")
     def test_admin_can_update_faculty_details(self, mock_supabase):
+        updated_profile = {
+            **self._faculty_profile(),
+            "faculty_profiles": {
+                "employee_id": "EMP101",
+                "designation": "Senior Lecturer",
+            },
+        }
         current_read = MagicMock()
         current_read.select.return_value.eq.return_value.in_.return_value.maybe_single.return_value.execute.return_value = (
             SimpleNamespace(data=self._faculty_profile())
@@ -122,10 +134,20 @@ class AdminFacultyTests(unittest.TestCase):
         profile_update.update.return_value.eq.return_value.eq.return_value.eq.return_value.eq.return_value.eq.return_value.select.return_value.execute.return_value = (
             SimpleNamespace(data=[{"id": self.faculty_id}])
         )
+        reload_read = MagicMock()
+        reload_read.select.return_value.eq.return_value.in_.return_value.maybe_single.return_value.execute.return_value = (
+            SimpleNamespace(data=updated_profile)
+        )
+        sections_read = MagicMock()
+        sections_read.select.return_value.in_.return_value.execute.return_value = (
+            SimpleNamespace(data=[])
+        )
         mock_supabase.table.side_effect = [
             current_read,
             faculty_update,
             profile_update,
+            reload_read,
+            sections_read,
         ]
 
         response = self.client.put(
@@ -154,6 +176,13 @@ class AdminFacultyTests(unittest.TestCase):
             "role": "hod",
             "faculty_profiles": None,
         }
+        updated_hod = {
+            **hod,
+            "faculty_profiles": {
+                "employee_id": "HOD101",
+                "designation": "Head of Department",
+            },
+        }
         current_read = MagicMock()
         current_read.select.return_value.eq.return_value.in_.return_value.maybe_single.return_value.execute.return_value = (
             SimpleNamespace(data=hod)
@@ -166,10 +195,20 @@ class AdminFacultyTests(unittest.TestCase):
         profile_update.update.return_value.eq.return_value.eq.return_value.eq.return_value.eq.return_value.eq.return_value.select.return_value.execute.return_value = (
             SimpleNamespace(data=[{"id": self.faculty_id}])
         )
+        reload_read = MagicMock()
+        reload_read.select.return_value.eq.return_value.in_.return_value.maybe_single.return_value.execute.return_value = (
+            SimpleNamespace(data=updated_hod)
+        )
+        sections_read = MagicMock()
+        sections_read.select.return_value.in_.return_value.execute.return_value = (
+            SimpleNamespace(data=[])
+        )
         mock_supabase.table.side_effect = [
             current_read,
             faculty_insert,
             profile_update,
+            reload_read,
+            sections_read,
         ]
 
         response = self.client.put(
@@ -198,6 +237,7 @@ class AdminFacultyTests(unittest.TestCase):
             "role": "hod",
             "faculty_profiles": None,
         }
+        updated_hod = {**hod, "is_active": False}
         current_read = MagicMock()
         current_read.select.return_value.eq.return_value.in_.return_value.maybe_single.return_value.execute.return_value = (
             SimpleNamespace(data=hod)
@@ -206,7 +246,24 @@ class AdminFacultyTests(unittest.TestCase):
         profile_update.update.return_value.eq.return_value.eq.return_value.eq.return_value.eq.return_value.eq.return_value.select.return_value.execute.return_value = (
             SimpleNamespace(data=[{"id": self.faculty_id}])
         )
-        mock_supabase.table.side_effect = [current_read, profile_update]
+        assignments_del = MagicMock()
+        tokens_del = MagicMock()
+        reload_read = MagicMock()
+        reload_read.select.return_value.eq.return_value.in_.return_value.maybe_single.return_value.execute.return_value = (
+            SimpleNamespace(data=updated_hod)
+        )
+        sections_read = MagicMock()
+        sections_read.select.return_value.in_.return_value.execute.return_value = (
+            SimpleNamespace(data=[])
+        )
+        mock_supabase.table.side_effect = [
+            current_read,
+            profile_update,
+            assignments_del,
+            tokens_del,
+            reload_read,
+            sections_read,
+        ]
 
         response = self.client.put(
             f"/api/v1/admin/faculty/{self.faculty_id}",
@@ -222,7 +279,12 @@ class AdminFacultyTests(unittest.TestCase):
         self.assertEqual(response.json()["role"], "hod")
         self.assertIsNone(response.json()["employee_id"])
         self.assertFalse(response.json()["is_active"])
-        self.assertEqual(mock_supabase.table.call_count, 2)
+        assignments_del.delete.return_value.eq.assert_called_once_with(
+            "faculty_id", self.faculty_id
+        )
+        tokens_del.delete.return_value.eq.assert_called_once_with(
+            "user_id", self.faculty_id
+        )
 
     @patch("app.routers.admin.admin_supabase")
     def test_delete_deactivates_faculty_without_removing_records(
@@ -233,7 +295,13 @@ class AdminFacultyTests(unittest.TestCase):
         profile_update.update.return_value.eq.return_value.in_.return_value.select.return_value.execute.return_value = (
             SimpleNamespace(data=[{"id": self.faculty_id}])
         )
-        mock_supabase.table.return_value = profile_update
+        assignments_del = MagicMock()
+        tokens_del = MagicMock()
+        mock_supabase.table.side_effect = [
+            profile_update,
+            assignments_del,
+            tokens_del,
+        ]
 
         response = self.client.delete(
             f"/api/v1/admin/faculty/{self.faculty_id}"
@@ -245,7 +313,12 @@ class AdminFacultyTests(unittest.TestCase):
             {"message": "Staff account deactivated successfully"},
         )
         profile_update.update.assert_called_once()
-        mock_supabase.table.assert_called_once_with("profiles")
+        assignments_del.delete.return_value.eq.assert_called_once_with(
+            "faculty_id", self.faculty_id
+        )
+        tokens_del.delete.return_value.eq.assert_called_once_with(
+            "user_id", self.faculty_id
+        )
 
     @patch("app.routers.admin.admin_supabase")
     def test_faculty_management_is_admin_only(self, mock_supabase):

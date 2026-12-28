@@ -51,11 +51,23 @@ export interface Department {
   id: string;
   name: string;
   code: string;
+  hod_id?: string | null;
   hod_name?: string | null;
-  is_active?: boolean;
+  hod_college_id?: string | null;
+  is_active: boolean;
   student_count?: number;
   faculty_count?: number;
   created_at: string;
+  updated_at?: string;
+}
+
+export interface DepartmentHodCandidate {
+  id: string;
+  college_id: string;
+  full_name: string;
+  role: "faculty" | "hod";
+  employee_id: string | null;
+  designation: string | null;
 }
 
 export type DepartmentInput = Pick<Department, "name" | "code">;
@@ -66,7 +78,15 @@ export interface AcademicYear {
   start_date: string | null;
   end_date: string | null;
   is_active: boolean;
+  section_count?: number;
   created_at: string;
+}
+
+export interface AcademicYearInput {
+  name: string;
+  start_date: string | null;
+  end_date: string | null;
+  is_active: boolean;
 }
 
 export interface Section {
@@ -79,6 +99,12 @@ export interface Section {
   student_count?: number;
   cr_count?: number;
   created_at?: string;
+}
+
+export interface SectionInput {
+  name: string;
+  department_id: string;
+  academic_year_id: string;
 }
 
 export interface AdminStudent {
@@ -96,6 +122,14 @@ export interface AdminStudent {
   semester: number | null;
 }
 
+export interface FacultyAssignedSection {
+  assignment_id: string;
+  section_id: string;
+  section_name: string;
+  academic_year_id: string;
+  academic_year_name: string;
+}
+
 export interface AdminFaculty {
   faculty_id: string;
   college_id: string;
@@ -106,15 +140,73 @@ export interface AdminFaculty {
   is_active: boolean;
   department_id: string;
   department_name: string | null;
+  assigned_sections?: FacultyAssignedSection[];
 }
 
-export type UpdateFacultyInput = Pick<
-  AdminFaculty,
-  "full_name" | "employee_id" | "designation" | "is_active"
->;
+export interface CreateFacultyInput {
+  college_id?: string;
+  full_name: string;
+  password: string;
+  role: "faculty" | "hod";
+  department_id: string;
+  employee_id: string;
+  designation: string | null;
+}
+
+export interface CreateFacultyResponse {
+  message: string;
+  faculty_id: string;
+}
+
+export interface BulkImportFacultyPayload {
+  filename: string;
+  content_base64: string;
+}
+
+export interface BulkImportFacultyResultRow {
+  row_number: number;
+  employee_id: string;
+  full_name: string;
+  status: "created" | "error";
+  message: string;
+}
+
+export interface BulkImportFacultyResponse {
+  total: number;
+  created: number;
+  failed: number;
+  results: BulkImportFacultyResultRow[];
+}
+
+export interface UpdateFacultyInput {
+  full_name: string;
+  employee_id: string | null;
+  designation: string | null;
+  is_active: boolean;
+  department_id?: string | null;
+}
 
 export interface SectionFacultyAssignment extends AdminFaculty {
   assignment_id: string;
+}
+
+export interface FacultySectionAssignmentRow {
+  section_id: string;
+  section_name: string;
+  department_id: string;
+  department_name: string;
+  department_code: string;
+  academic_year_id: string;
+  academic_year_name: string;
+  academic_year_is_active: boolean;
+  assignment_id: string | null;
+  faculty_id: string | null;
+  faculty_name: string | null;
+  faculty_college_id: string | null;
+  employee_id: string | null;
+  designation: string | null;
+  faculty_is_active: boolean | null;
+  assignment_status: "assigned" | "unassigned";
 }
 
 export interface FacultyAssignmentOptions {
@@ -129,9 +221,14 @@ export interface AssignFacultyInput {
 }
 
 export interface StudentFilter {
-  department_id: string;
+  department_id?: string;
   academic_year_id?: string;
   section_id?: string;
+}
+
+export interface ChangeStudentSectionInput {
+  section_id: string;
+  semester: number | null;
 }
 
 export type UpdateStudentInput = Pick<
@@ -140,7 +237,7 @@ export type UpdateStudentInput = Pick<
 >;
 
 export interface CreateStudentInput {
-  college_id: string;
+  college_id?: string;
   full_name: string;
   password: string;
   roll_number: string;
@@ -151,6 +248,26 @@ export interface CreateStudentInput {
 export interface CreateStudentResponse {
   message: string;
   student_id: string;
+}
+
+export interface BulkImportStudentsPayload {
+  filename: string;
+  content_base64: string;
+}
+
+export interface BulkImportStudentResultRow {
+  row_number: number;
+  roll_number: string;
+  full_name: string;
+  status: "created" | "error";
+  message: string;
+}
+
+export interface BulkImportStudentsResponse {
+  total: number;
+  created: number;
+  failed: number;
+  results: BulkImportStudentResultRow[];
 }
 
 export interface PermissionType {
@@ -165,11 +282,23 @@ export interface PermissionType {
   created_at: string;
 }
 
+export interface PermissionTypeInput {
+  code: string;
+  name: string;
+  description: string | null;
+  requires_document: boolean;
+  is_active: boolean;
+}
+
 export interface PermissionWorkflowStep {
-  id: string;
-  permission_type_id: string;
+  id?: string;
+  permission_type_id?: string;
   step_order: number;
   approver_role: "faculty" | "hod" | "principal";
+}
+
+export interface PermissionWorkflowDetail extends PermissionType {
+  pending_by_stage: Record<string, number>;
 }
 
 export interface PermissionRequestSummary {
@@ -225,25 +354,47 @@ export interface CurrentlyOutsideRecord {
   is_expired?: boolean;
 }
 
+export interface AdminDashboardTotals {
+  students: number;
+  faculty: number;
+  hods: number;
+  departments: number;
+  pending_permissions: number;
+  approved_permissions: number;
+  rejected_permissions: number;
+}
+
 export interface AdminDashboardYearSummary {
   academic_year_id: string;
   academic_year_name: string;
   pending_requests: number;
   approved_requests: number;
+  rejected_requests: number;
+  total_pending_requests: number;
+  total_approved_requests: number;
+  total_rejected_requests: number;
 }
 
 export interface AdminDashboardDepartmentSummary {
   department_id: string;
   department_name: string;
   department_code: string;
+  student_count: number;
+  faculty_count: number;
+  hod_count: number;
   pending_requests: number;
   approved_requests: number;
+  rejected_requests: number;
+  total_pending_requests: number;
+  total_approved_requests: number;
+  total_rejected_requests: number;
   academic_years: AdminDashboardYearSummary[];
 }
 
 export interface AdminDashboardSummary {
   report_date: string;
   timezone: string;
+  totals: AdminDashboardTotals;
   departments: AdminDashboardDepartmentSummary[];
 }
 

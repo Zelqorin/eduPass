@@ -113,14 +113,13 @@ class AdminStudentTests(unittest.TestCase):
             "semester": 1,
         }])
 
-    def test_student_listing_requires_a_department_or_section_filter(self):
+    @patch("app.routers.admin.admin_supabase")
+    def test_student_listing_allows_unfiltered_fetch(self, mock_supabase):
+        mock_supabase.table.side_effect = [FakeQuery([])]
         response = self.client.get("/api/v1/admin/students")
 
-        self.assertEqual(response.status_code, 400)
-        self.assertEqual(
-            response.json()["detail"],
-            "Provide a department_id or section_id filter",
-        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), [])
 
     @patch("app.routers.admin.provision_student")
     def test_admin_can_create_student_only_through_the_create_request(
@@ -460,7 +459,14 @@ class AdminStudentTests(unittest.TestCase):
         profile_query.update.return_value.eq.return_value.eq.return_value.select.return_value.execute.return_value = (
             SimpleNamespace(data=[{"id": self.student_id}])
         )
-        mock_supabase.table.side_effect = [student_query, profile_query]
+        cr_del = MagicMock()
+        tokens_del = MagicMock()
+        mock_supabase.table.side_effect = [
+            student_query,
+            profile_query,
+            cr_del,
+            tokens_del,
+        ]
 
         response = self.client.delete(
             f"/api/v1/admin/students/{self.student_id}"
@@ -471,7 +477,15 @@ class AdminStudentTests(unittest.TestCase):
             response.json(),
             {"message": "Student deactivated successfully"},
         )
-        profile_query.update.assert_called_once_with({"is_active": False})
+        update_payload = profile_query.update.call_args.args[0]
+        self.assertFalse(update_payload["is_active"])
+        self.assertIn("updated_at", update_payload)
+        cr_del.delete.return_value.eq.assert_called_once_with(
+            "student_id", self.student_id
+        )
+        tokens_del.delete.return_value.eq.assert_called_once_with(
+            "user_id", self.student_id
+        )
 
 
 if __name__ == "__main__":

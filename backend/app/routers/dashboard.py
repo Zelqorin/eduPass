@@ -11,6 +11,27 @@ router = APIRouter(prefix="/dashboard", tags=["Dashboards"])
 REPORTING_TIMEZONE = timezone(timedelta(hours=5, minutes=30), "Asia/Kolkata")
 
 
+def _parse_iso_ts(value: str | None) -> float:
+    if not value:
+        return 0.0
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed.timestamp()
+    except ValueError:
+        return 0.0
+
+
+def _exact_count(query) -> int:
+    response = query.execute()
+    if response is None:
+        return 0
+    if getattr(response, "count", None) is not None:
+        return int(response.count)
+    return len(response.data or [])
+
+
 @router.get("/admin")
 def admin_dashboard(
     user: dict = Depends(require_roles("admin")),
@@ -18,6 +39,8 @@ def admin_dashboard(
     today = datetime.now(REPORTING_TIMEZONE).date()
     start_local = datetime.combine(today, time.min, tzinfo=REPORTING_TIMEZONE)
     end_local = start_local + timedelta(days=1)
+    start_utc = start_local.astimezone(timezone.utc)
+    end_utc = end_local.astimezone(timezone.utc)
 
     departments = (
         admin_supabase.table("departments")
@@ -43,6 +66,46 @@ def admin_dashboard(
         or []
     )
 
+    # Exact institution-wide user counts (avoids PostgREST 1000-row cap).
+    total_students = _exact_count(
+        admin_supabase.table("profiles")
+        .select("id", count="exact")
+        .eq("role", "student")
+        .limit(1)
+    )
+    total_faculty = _exact_count(
+        admin_supabase.table("profiles")
+        .select("id", count="exact")
+        .eq("role", "faculty")
+        .limit(1)
+    )
+    total_hods = _exact_count(
+        admin_supabase.table("profiles")
+        .select("id", count="exact")
+        .eq("role", "hod")
+        .limit(1)
+    )
+
+    # Exact all-time permission totals by status.
+    total_pending = _exact_count(
+        admin_supabase.table("permission_requests")
+        .select("id", count="exact")
+        .eq("status", "pending")
+        .limit(1)
+    )
+    total_approved = _exact_count(
+        admin_supabase.table("permission_requests")
+        .select("id", count="exact")
+        .eq("status", "approved")
+        .limit(1)
+    )
+    total_rejected = _exact_count(
+        admin_supabase.table("permission_requests")
+        .select("id", count="exact")
+        .eq("status", "rejected")
+        .limit(1)
+    )
+
     section_groups = {
         section["id"]: (
             section["department_id"],
@@ -50,57 +113,120 @@ def admin_dashboard(
         )
         for section in sections
     }
-    counts = {
+    today_counts = {
         (department["id"], year["id"]): {
             "pending_requests": 0,
             "approved_requests": 0,
+            "rejected_requests": 0,
+        }
+        for department in departments
+        for year in academic_years
+    }
+    all_time_counts = {
+        (department["id"], year["id"]): {
+            "pending_requests": 0,
+            "approved_requests": 0,
+            "rejected_requests": 0,
         }
         for department in departments
         for year in academic_years
     }
 
+    # Member counts per department.
+    dept_member_counts = {
+        dept["id"]: {"students": 0, "faculty": 0, "hods": 0}
+        for dept in departments
+    }
+    all_profiles = (
+        admin_supabase.table("profiles")
+        .select("department_id, role")
+        .in_("role", ["student", "faculty", "hod"])
+        .execute()
+        .data
+        or []
+    )
+    for profile in all_profiles:
+        dept_counts = dept_member_counts.get(profile.get("department_id"))
+        if dept_counts is None:
+            continue
+        role = profile.get("role")
+        if role == "student":
+            dept_counts["students"] += 1
+        elif role == "faculty":
+            dept_counts["faculty"] += 1
+        elif role == "hod":
+            dept_counts["hods"] += 1
+
     if section_groups:
         requests = (
             admin_supabase.table("permission_requests")
-            .select("section_id, status")
-            .gte("submitted_at", start_local.astimezone(timezone.utc).isoformat())
-            .lt("submitted_at", end_local.astimezone(timezone.utc).isoformat())
-            .in_("status", ["pending", "approved"])
+            .select("section_id, status, submitted_at")
+            .in_("status", ["pending", "approved", "rejected"])
             .execute()
             .data
             or []
         )
+        start_ts = start_utc.timestamp()
+        end_ts = end_utc.timestamp()
         for request in requests:
-            group = section_groups.get(request["section_id"])
-            if group in counts and request["status"] in ("pending", "approved"):
-                counts[group][f'{request["status"]}_requests'] += 1
+            status_val = request.get("status")
+            if status_val not in ("pending", "approved", "rejected"):
+                continue
+            group = section_groups.get(request.get("section_id"))
+            if group not in all_time_counts:
+                continue
+            key = f"{status_val}_requests"
+            all_time_counts[group][key] += 1
+
+            submitted_ts = _parse_iso_ts(request.get("submitted_at"))
+            if start_ts <= submitted_ts < end_ts:
+                today_counts[group][key] += 1
 
     department_rows = []
     for department in departments:
+        dept_id = department["id"]
         year_rows = [
             {
                 "academic_year_id": year["id"],
                 "academic_year_name": year["name"],
-                **counts[(department["id"], year["id"])],
+                "pending_requests": today_counts[(dept_id, year["id"])]["pending_requests"],
+                "approved_requests": today_counts[(dept_id, year["id"])]["approved_requests"],
+                "rejected_requests": today_counts[(dept_id, year["id"])]["rejected_requests"],
+                "total_pending_requests": all_time_counts[(dept_id, year["id"])]["pending_requests"],
+                "total_approved_requests": all_time_counts[(dept_id, year["id"])]["approved_requests"],
+                "total_rejected_requests": all_time_counts[(dept_id, year["id"])]["rejected_requests"],
             }
             for year in academic_years
         ]
+        members = dept_member_counts[dept_id]
         department_rows.append({
-            "department_id": department["id"],
+            "department_id": dept_id,
             "department_name": department["name"],
             "department_code": department["code"],
-            "pending_requests": sum(
-                year["pending_requests"] for year in year_rows
-            ),
-            "approved_requests": sum(
-                year["approved_requests"] for year in year_rows
-            ),
+            "student_count": members["students"],
+            "faculty_count": members["faculty"],
+            "hod_count": members["hods"],
+            "pending_requests": sum(year["pending_requests"] for year in year_rows),
+            "approved_requests": sum(year["approved_requests"] for year in year_rows),
+            "rejected_requests": sum(year["rejected_requests"] for year in year_rows),
+            "total_pending_requests": sum(year["total_pending_requests"] for year in year_rows),
+            "total_approved_requests": sum(year["total_approved_requests"] for year in year_rows),
+            "total_rejected_requests": sum(year["total_rejected_requests"] for year in year_rows),
             "academic_years": year_rows,
         })
 
     return {
         "report_date": today.isoformat(),
         "timezone": "Asia/Kolkata",
+        "totals": {
+            "students": total_students,
+            "faculty": total_faculty,
+            "hods": total_hods,
+            "departments": len(departments),
+            "pending_permissions": total_pending,
+            "approved_permissions": total_approved,
+            "rejected_permissions": total_rejected,
+        },
         "departments": department_rows,
     }
 

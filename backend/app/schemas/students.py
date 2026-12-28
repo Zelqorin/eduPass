@@ -10,15 +10,17 @@ class UpdateStudentRequest(BaseModel):
     semester: int | None = Field(default=None, ge=1, le=8)
     is_active: bool
 
-    @field_validator("full_name", "roll_number")
+    @field_validator("full_name", "roll_number", mode="before")
     @classmethod
     def trim_required_text(cls, value: str) -> str:
-        value = value.strip()
-        if len(value) < 2:
-            raise ValueError("Must contain at least 2 non-whitespace characters")
+        if isinstance(value, str):
+            return value.strip()
         return value
+
+
 class CreateStudentRequest(BaseModel):
-    college_id: str = Field(
+    college_id: str | None = Field(
+        default=None,
         min_length=2,
         max_length=50,
         pattern=r"^[A-Za-z0-9._-]+$",
@@ -29,10 +31,31 @@ class CreateStudentRequest(BaseModel):
     section_id: UUID
     semester: int | None = Field(default=None, ge=1, le=8)
 
-    @field_validator("college_id", "full_name", "roll_number")
+    @field_validator("college_id", mode="before")
+    @classmethod
+    def normalize_optional_college_id(cls, value: str | None) -> str | None:
+        if isinstance(value, str):
+            trimmed = value.strip()
+            return trimmed if trimmed else None
+        return value
+
+    @field_validator("full_name", "roll_number", mode="before")
     @classmethod
     def trim_required_text(cls, value: str) -> str:
-        value = value.strip()
-        if len(value) < 2:
-            raise ValueError("Must contain at least 2 non-whitespace characters")
+        if isinstance(value, str):
+            return value.strip()
         return value
+
+
+class BulkStudentImportRequest(BaseModel):
+    filename: str = Field(min_length=1, max_length=255)
+    content_base64: str = Field(min_length=1, max_length=7_000_000)
+
+
+class StudentStatusUpdate(BaseModel):
+    is_active: bool
+
+
+class StudentSectionChangeRequest(BaseModel):
+    section_id: UUID
+    semester: int | None = Field(default=None, ge=1, le=8)

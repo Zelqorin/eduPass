@@ -34,7 +34,7 @@ export function PermissionRequestsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Operations"
+        eyebrow="Overview"
         title="Permission Requests"
         description="A read-only view of the 10 most recently submitted pending requests across the institution."
         actions={
@@ -99,32 +99,20 @@ export function PermissionRequestsPage() {
               aria-label="Latest pending permission requests"
               tabIndex={0}
             >
-              <table className="w-full min-w-[1900px] text-left text-sm">
+              <table className="w-full min-w-[1400px] text-left text-sm">
                 <caption className="sr-only">
                   The 10 latest pending permission requests
                 </caption>
                 <thead className="bg-muted/70 text-xs uppercase tracking-wide text-muted-foreground">
                   <tr>
                     <th scope="col" className="px-4 py-3 font-semibold">
-                      Request ID
-                    </th>
-                    <th scope="col" className="px-4 py-3 font-semibold">
-                      Student ID
-                    </th>
-                    <th scope="col" className="px-4 py-3 font-semibold">
-                      Student
-                    </th>
-                    <th scope="col" className="px-4 py-3 font-semibold">
                       Roll number
                     </th>
                     <th scope="col" className="px-4 py-3 font-semibold">
-                      Semester
+                      Student name
                     </th>
                     <th scope="col" className="px-4 py-3 font-semibold">
-                      Department
-                    </th>
-                    <th scope="col" className="px-4 py-3 font-semibold">
-                      Dept. code
+                      Dept code
                     </th>
                     <th scope="col" className="px-4 py-3 font-semibold">
                       Academic year
@@ -148,7 +136,7 @@ export function PermissionRequestsPage() {
                       Ends
                     </th>
                     <th scope="col" className="px-4 py-3 font-semibold">
-                      Submitted
+                      Submitted on
                     </th>
                     <th scope="col" className="px-4 py-3 font-semibold">
                       Status
@@ -161,22 +149,12 @@ export function PermissionRequestsPage() {
                       key={request.id}
                       className="align-top transition-colors hover:bg-muted/40"
                     >
-                      <td className="max-w-48 px-4 py-4 font-mono text-xs text-muted-foreground">
-                        <span className="break-all">{request.id}</span>
-                      </td>
-                      <td className="max-w-48 px-4 py-4 font-mono text-xs text-muted-foreground">
-                        <span className="break-all">{request.student_id}</span>
+                      <td className="whitespace-nowrap px-4 py-4 font-mono text-xs">
+                        {request.roll_number || "—"}
                       </td>
                       <td className="px-4 py-4 font-medium">
                         {request.student_name}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-4">
-                        {request.roll_number}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-4">
-                        {request.semester ?? "—"}
-                      </td>
-                      <td className="px-4 py-4">{request.department_name}</td>
                       <td className="whitespace-nowrap px-4 py-4">
                         {request.department_code || "—"}
                       </td>

@@ -676,6 +676,189 @@ def get_faculty_currently_outside(
     ]
 
 
+@router.get("/assignments")
+def list_faculty_assignments(
+    department_id: UUID | None = Query(default=None),
+    academic_year_id: UUID | None = Query(default=None),
+    status: Literal["assigned", "unassigned"] | None = Query(default=None),
+    user: dict = Depends(require_roles("admin")),
+):
+    section_query = admin_supabase.table("sections").select(
+        "id, name, department_id, academic_year_id, "
+        "departments(name, code), academic_years(name, is_active)"
+    )
+    if department_id is not None:
+        section_query = section_query.eq("department_id", str(department_id))
+    if academic_year_id is not None:
+        section_query = section_query.eq("academic_year_id", str(academic_year_id))
+
+    sections = section_query.order("name").execute().data or []
+    if not sections:
+        return []
+
+    section_ids = [s["id"] for s in sections]
+    assignments = (
+        admin_supabase.table("faculty_section_assignments")
+        .select("id, faculty_id, section_id")
+        .in_("section_id", section_ids)
+        .execute()
+        .data
+        or []
+    )
+    assignment_by_section = {a["section_id"]: a for a in assignments}
+    faculty_ids = list({a["faculty_id"] for a in assignments if a.get("faculty_id")})
+
+    faculty_by_id: dict[str, dict] = {}
+    if faculty_ids:
+        profiles = (
+            admin_supabase.table("profiles")
+            .select(
+                "id, college_id, full_name, is_active, "
+                "faculty_profiles(employee_id, designation)"
+            )
+            .in_("id", faculty_ids)
+            .execute()
+            .data
+            or []
+        )
+        faculty_by_id = {p["id"]: p for p in profiles}
+
+    rows = []
+    for section in sections:
+        dept = _related_record(section.get("departments"))
+        year = _related_record(section.get("academic_years"))
+        assignment = assignment_by_section.get(section["id"])
+        profile = faculty_by_id.get(assignment["faculty_id"]) if assignment else None
+        fp = _related_record(profile.get("faculty_profiles")) if profile else {}
+        is_assigned = assignment is not None and profile is not None
+        row_status = "assigned" if is_assigned else "unassigned"
+        if status is not None and row_status != status:
+            continue
+        rows.append({
+            "section_id": section["id"],
+            "section_name": section["name"],
+            "department_id": section["department_id"],
+            "department_name": dept.get("name") or "",
+            "department_code": dept.get("code") or "",
+            "academic_year_id": section["academic_year_id"],
+            "academic_year_name": year.get("name") or "",
+            "academic_year_is_active": year.get("is_active", True),
+            "assignment_id": assignment["id"] if assignment else None,
+            "faculty_id": profile["id"] if profile else None,
+            "faculty_name": profile["full_name"] if profile else None,
+            "faculty_college_id": profile["college_id"] if profile else None,
+            "employee_id": fp.get("employee_id"),
+            "designation": fp.get("designation"),
+            "faculty_is_active": profile.get("is_active") if profile else None,
+            "assignment_status": row_status,
+        })
+
+    rows.sort(
+        key=lambda r: (
+            r["department_name"].lower(),
+            r["academic_year_name"].lower(),
+            r["section_name"].lower(),
+        )
+    )
+    return rows
+
+
+class ChangeFacultyAssignmentRequest(BaseModel):
+    faculty_id: UUID
+
+
+@router.put("/assignments/{assignment_id}")
+def change_section_assignment(
+    assignment_id: UUID,
+    data: ChangeFacultyAssignmentRequest,
+    user: dict = Depends(require_roles("admin")),
+):
+    assignment_resp = (
+        admin_supabase.table("faculty_section_assignments")
+        .select("id, faculty_id, section_id")
+        .eq("id", str(assignment_id))
+        .maybe_single()
+        .execute()
+    )
+    assignment = assignment_resp.data if assignment_resp is not None else None
+    if not assignment:
+        raise HTTPException(404, "Faculty assignment not found")
+
+    if assignment["faculty_id"] == str(data.faculty_id):
+        return {"message": "Faculty assignment unchanged"}
+
+    section_resp = (
+        admin_supabase.table("sections")
+        .select("id, department_id, academic_year_id")
+        .eq("id", assignment["section_id"])
+        .maybe_single()
+        .execute()
+    )
+    section = section_resp.data if section_resp is not None else None
+    if not section:
+        raise HTTPException(404, "Section not found")
+
+    faculty_resp = (
+        admin_supabase.table("profiles")
+        .select("id, role, department_id, is_active, faculty_profiles!inner(profile_id)")
+        .eq("id", str(data.faculty_id))
+        .eq("role", "faculty")
+        .maybe_single()
+        .execute()
+    )
+    faculty = faculty_resp.data if faculty_resp is not None else None
+    if not faculty:
+        raise HTTPException(404, "Faculty record not found")
+    if not faculty["is_active"]:
+        raise HTTPException(409, "Inactive faculty cannot be assigned")
+    if faculty["department_id"] != section["department_id"]:
+        raise HTTPException(400, "Faculty and section must belong to the same department")
+
+    # Ensure target faculty is not already assigned to another section in this dept & year.
+    dept_sections = (
+        admin_supabase.table("sections")
+        .select("id")
+        .eq("department_id", section["department_id"])
+        .eq("academic_year_id", section["academic_year_id"])
+        .execute()
+        .data
+        or []
+    )
+    dept_section_ids = [s["id"] for s in dept_sections]
+    if dept_section_ids:
+        existing = (
+            admin_supabase.table("faculty_section_assignments")
+            .select("id, section_id")
+            .eq("faculty_id", str(data.faculty_id))
+            .in_("section_id", dept_section_ids)
+            .execute()
+            .data
+            or []
+        )
+        if any(row["id"] != str(assignment_id) for row in existing):
+            raise HTTPException(
+                409,
+                "Selected faculty member is already assigned to another section in this department and academic year",
+            )
+
+    try:
+        updated = (
+            admin_supabase.table("faculty_section_assignments")
+            .update({"faculty_id": str(data.faculty_id)})
+            .eq("id", str(assignment_id))
+            .select("id, faculty_id, section_id")
+            .execute()
+        )
+    except APIError as error:
+        if error.code == "23505":
+            raise HTTPException(409, "Assignment conflicts with an existing record") from error
+        raise HTTPException(500, "Failed to update faculty assignment") from error
+
+    if not updated.data:
+        raise HTTPException(404, "Faculty assignment not found")
+    return {"message": "Faculty assignment updated successfully", "data": updated.data[0]}
+
+
 @router.get("/assignment-options")
 def get_section_assignment_options(
     department_id: UUID = Query(...),
