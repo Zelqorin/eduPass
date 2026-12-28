@@ -135,7 +135,7 @@ class NotificationServiceTests(unittest.TestCase):
             ) as _,
             patch("app.services.notification_service.admin_supabase") as mock_sb,
             patch("app.services.notification_service.messaging") as _,
-            patch("app.services.notification_service.logger.error") as mock_error,
+            patch("app.services.notification_service.logger.exception") as mock_error,
         ):
             from app.services.notification_service import send_push_notification
 
@@ -156,7 +156,7 @@ class NotificationServiceTests(unittest.TestCase):
             ) as _,
             patch("app.services.notification_service.admin_supabase") as mock_sb,
             patch("app.services.notification_service.messaging") as _,
-            patch("app.services.notification_service.logger.error") as mock_error,
+            patch("app.services.notification_service.logger.exception") as mock_error,
         ):
             mock_sb.table.side_effect = Exception("database unavailable")
             from app.services.notification_service import send_push_notification
@@ -381,7 +381,7 @@ class NotificationServiceTests(unittest.TestCase):
                 side_effect=RuntimeError("no ADC"),
             ) as _,
             patch("app.services.notification_service.admin_supabase") as mock_sb,
-            patch("app.services.notification_service.logger.error") as mock_error,
+            patch("app.services.notification_service.logger.exception") as mock_error,
         ):
             from app.services.notification_service import send_push_notification
 
@@ -468,6 +468,144 @@ class NotificationServiceTests(unittest.TestCase):
             {"sent": 1, "failed": 2, "skipped": False, "reason": None},
         )
         # Token-b (index 1) got UnregisteredError -> should be deleted.
+        query.delete.return_value.eq.return_value.execute.assert_called_once()
+
+    # ------------------------------------------------------------------
+    # BATCH 10E: FCM delivery diagnostic logging tests
+    # ------------------------------------------------------------------
+
+    def test_sdk_exception_logged_after_retries(self):
+        """TASK: When send_each_for_multicast raises a non-UnregisteredError
+        on every attempt, logger.exception is called with user_id and
+        attempt count, and all chunk tokens are counted as failed."""
+        fake_app = SimpleNamespace(name="[DEFAULT]")
+        token = "fcm-token-1"
+
+        with (
+            patch(
+                "app.services.notification_service.get_firebase_app",
+                return_value=fake_app,
+            ) as _,
+            patch("app.services.notification_service.admin_supabase") as mock_sb,
+            patch("app.services.notification_service.messaging") as mock_msg,
+            patch("app.services.notification_service.logger.exception") as mock_log,
+        ):
+            mock_sb.table.side_effect = lambda name: self._tokens_query([token])
+            mock_msg.send_each_for_multicast.side_effect = Exception("network down")
+            from app.services.notification_service import send_push_notification
+
+            result = send_push_notification("user-1", "title", "body")
+
+        self.assertEqual(
+            result,
+            {"sent": 0, "failed": 1, "skipped": False, "reason": None},
+        )
+        # Retried MAX_SEND_RETRIES times
+        self.assertEqual(mock_msg.send_each_for_multicast.call_count, 2)
+        # logger.exception called once
+        mock_log.assert_called_once()
+        log_args = mock_log.call_args[0]
+        # log_args[0] is the format string, log_args[1:] are the args
+        self.assertIn("Multicast send failed", log_args[0])
+        self.assertEqual(log_args[1], "user-1")
+        self.assertEqual(log_args[2], 2)
+
+    def test_per_token_error_code_logged(self):
+        """TASK: Per-token transient failures log exception class name and
+        error code, but never the token value."""
+        fake_app = SimpleNamespace(name="[DEFAULT]")
+        token = "fcm-token-secret"
+
+        class FakeException(Exception):
+            code = "sender-id-mismatch"
+
+        with (
+            patch(
+                "app.services.notification_service.get_firebase_app",
+                return_value=fake_app,
+            ) as _,
+            patch("app.services.notification_service.admin_supabase") as mock_sb,
+            patch("app.services.notification_service.messaging") as mock_msg,
+            patch("app.services.notification_service.logger.error") as mock_log,
+        ):
+            mock_sb.table.side_effect = lambda name: self._tokens_query([token])
+            mock_msg.send_each_for_multicast.return_value = (
+                self._mock_batch_response(
+                    [(False, FakeException("mismatch"))]
+                )
+            )
+            from app.services.notification_service import send_push_notification
+
+            result = send_push_notification("user-1", "title", "body")
+
+        self.assertEqual(result["failed"], 1)
+        mock_log.assert_called_once()
+        log_args = mock_log.call_args[0]
+        log_message = " ".join(str(a) for a in log_args if isinstance(a, str))
+        self.assertIn("FakeException", log_message)
+        self.assertIn("sender-id-mismatch", log_message)
+        self.assertNotIn(token, log_message)
+        self.assertNotIn("fcm-token-secret", log_message)
+
+    def test_retry_behavior_unchanged(self):
+        """TASK: Existing retry behavior is preserved - MAX_SEND_RETRIES
+        attempts are made before giving up."""
+        fake_app = SimpleNamespace(name="[DEFAULT]")
+        token = "fcm-token-1"
+
+        with (
+            patch(
+                "app.services.notification_service.get_firebase_app",
+                return_value=fake_app,
+            ) as _,
+            patch("app.services.notification_service.admin_supabase") as mock_sb,
+            patch("app.services.notification_service.messaging") as mock_msg,
+            patch("app.services.notification_service.logger.exception") as mock_log,
+        ):
+            mock_sb.table.side_effect = lambda name: self._tokens_query([token])
+            mock_msg.send_each_for_multicast.side_effect = Exception("down")
+            from app.services.notification_service import send_push_notification
+
+            result = send_push_notification("user-1", "title", "body")
+
+        self.assertEqual(mock_msg.send_each_for_multicast.call_count, 2)
+        self.assertEqual(result["failed"], 1)
+
+    def test_invalid_token_cleanup_unchanged(self):
+        """TASK: Invalid tokens (UnregisteredError) are still removed from
+        Supabase after delivery failures."""
+        fake_app = SimpleNamespace(name="[DEFAULT]")
+        token = "fcm-token-dead"
+        from firebase_admin.messaging import UnregisteredError
+
+        query = MagicMock()
+        query.select.return_value.eq.return_value.execute.return_value = SimpleNamespace(
+            data=[{"fcm_token": token}]
+        )
+        query.delete.return_value.eq.return_value.execute.return_value = SimpleNamespace()
+
+        with (
+            patch(
+                "app.services.notification_service.get_firebase_app",
+                return_value=fake_app,
+            ) as _,
+            patch("app.services.notification_service.admin_supabase") as mock_sb,
+            patch("app.services.notification_service.messaging") as mock_msg,
+        ):
+            mock_sb.table.return_value = query
+            mock_msg.send_each_for_multicast.return_value = (
+                self._mock_batch_response(
+                    [(False, UnregisteredError("token dead"))]
+                )
+            )
+            from app.services.notification_service import send_push_notification
+
+            result = send_push_notification("user-1", "title", "body")
+
+        self.assertEqual(
+            result,
+            {"sent": 0, "failed": 1, "skipped": False, "reason": None},
+        )
         query.delete.return_value.eq.return_value.execute.assert_called_once()
 
 

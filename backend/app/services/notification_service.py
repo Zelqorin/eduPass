@@ -53,8 +53,8 @@ def send_push_notification(
     try:
         app = get_firebase_app()
     except Exception:
-        logger.error(
-            "Firebase is not available; push notification for user %s was not sent",
+        logger.exception(
+            "Firebase initialization failed for user %s",
             user_id,
         )
         return {
@@ -72,8 +72,8 @@ def send_push_notification(
             .execute()
         ).data or []
     except Exception:
-        logger.error(
-            "Failed to look up device tokens for user %s",
+        logger.exception(
+            "Device token lookup failed for user %s",
             user_id,
         )
         return {
@@ -144,7 +144,7 @@ def send_push_notification(
                 break
             except Exception:
                 if attempt == MAX_SEND_RETRIES - 1:
-                    logger.error(
+                    logger.exception(
                         "Multicast send failed for user %s after %d attempts",
                         user_id,
                         MAX_SEND_RETRIES,
@@ -155,6 +155,14 @@ def send_push_notification(
         if response is None:
             # All retry attempts exhausted or all tokens unregistered.
             continue
+
+        # Log chunk-level delivery counts without exposing token values.
+        logger.info(
+            "Multicast chunk delivered for user %s: %d sent, %d failed",
+            user_id,
+            getattr(response, "success_count", 0),
+            getattr(response, "failure_count", 0),
+        )
 
         # Map individual responses back to tokens using index position.
         for i, msg_response in enumerate(response.responses):
@@ -169,8 +177,10 @@ def send_push_notification(
                 else:
                     # Transient failure - do not delete token.
                     logger.error(
-                        "FCM delivery failed for a device of user %s",
+                        "FCM delivery failed for a device of user %s: %s (%s)",
                         user_id,
+                        type(exception).__name__,
+                        getattr(exception, "code", "unknown"),
                     )
                 failed += 1
 
