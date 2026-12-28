@@ -97,9 +97,9 @@ fun HodDepartmentReportsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(horizontal = 20.dp, vertical = 12.dp)
+                .padding(bottom = 96.dp),
         horizontalAlignment = Alignment.Start
         ) {
 
@@ -294,6 +294,7 @@ fun HodDepartmentReportsScreen(
             }
 
             Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(96.dp))
         }
     }
 }

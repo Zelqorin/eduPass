@@ -69,6 +69,7 @@ fun HodPortal(
     onLoadHodDashboard: () -> Unit = {},
     onLoadHodDepartmentActivity: () -> Unit = {},
     onOpenDocumentClick: (String) -> Unit = {},
+    onSignOutClick: () -> Unit = {},
 ) {
     var activeTab by remember { mutableStateOf(HodTab.HOME) }
     var showNotifications by remember { mutableStateOf(false) }
@@ -172,6 +173,36 @@ fun HodPortal(
                     )
                 }
             )
+        } else if (activeTab == HodTab.PROFILE) {
+            // Profile at top level — outside HodPortal's nested Scaffold.
+            // Prevents double topBar (FacultyProfileScreen has its own Scaffold)
+            // and ensures scrollable content clears HodBottomNavBar via weight(1f).
+            Column(modifier = Modifier.fillMaxSize()) {
+                FacultyProfileScreen(
+                    modifier = Modifier.weight(1f),
+                    facultyName = hodName,
+                    employeeId = employeeId,
+                    department = resolveHodDepartmentName(hodName, dashboard?.department_name),
+                    sectionsSummary = "${dashboard?.department_sections ?: 0} sections",
+                    showBottomBar = false,
+                    onSignOutClick = onSignOutClick,
+                    onHomeTabClick = { activeTab = HodTab.HOME },
+                    onLiveTabClick = { activeTab = HodTab.LIVE },
+                    onProfileTabClick = { activeTab = HodTab.PROFILE }
+                )
+                HodBottomNavBar(
+                    selectedTabIndex = 3,
+                    onTabSelected = { index ->
+                        showRequests = false
+                        when (index) {
+                            0 -> { activeTab = HodTab.HOME; onHomeTabClick() }
+                            1 -> { activeTab = HodTab.DEPT_REPORTS; onDeptReportsTabClick(); onLoadHodDepartmentActivity() }
+                            2 -> { activeTab = HodTab.LIVE; onLiveTabClick() }
+                            3 -> { activeTab = HodTab.PROFILE; onProfileTabClick() }
+                        }
+                    }
+                )
+            }
         } else {
             Scaffold(
                 modifier = modifier.fillMaxSize(),
@@ -202,7 +233,7 @@ fun HodPortal(
                     when (activeTab) {
                         HodTab.HOME -> {
                             HodDashboardScreen(
-                                modifier = Modifier.fillMaxSize().padding(innerPadding),
+                                modifier = Modifier.fillMaxSize().padding(innerPadding).padding(bottom = 96.dp),
                                 hodName = hodName,
                                 dashboard = dashboard,
                                 isLoading = isLoading,
@@ -246,18 +277,7 @@ fun HodPortal(
                                 onLiveTabClick = { activeTab = HodTab.LIVE },
                             )
                         }
-                        HodTab.PROFILE -> {
-                            FacultyProfileScreen(
-                                facultyName = hodName,
-                                employeeId = employeeId,
-                                department = resolveHodDepartmentName(hodName, dashboard?.department_name),
-                                sectionsSummary = "${dashboard?.department_sections ?: 0} sections",
-                                showBottomBar = false,
-                                onHomeTabClick = { activeTab = HodTab.HOME },
-                                onLiveTabClick = { activeTab = HodTab.LIVE },
-                                onProfileTabClick = { activeTab = HodTab.PROFILE }
-                            )
-                        }
+                        else -> { /* PROFILE handled above the Scaffold */ }
                     }
                 }
             }

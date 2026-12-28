@@ -1952,6 +1952,23 @@ class MainActivity : ComponentActivity() {
                                     ).show()
                                 }
                             },
+                            onSignOutClick = {
+                                coroutineScope.launch {
+                                    val currentAccessToken = accessToken
+                                    val currentFcmToken = fcmTokenManager.getCurrentToken()
+                                    if (currentAccessToken != null && currentFcmToken != null) {
+                                        fcmTokenManager.unregister(currentAccessToken)
+                                    } else {
+                                        fcmTokenManager.clear()
+                                    }
+                                }
+                                accessToken = null
+                                loggedInProfile = null
+                                loggedInStudentProfile = null
+                                authError = null
+                                passwordChangeError = null
+                                currentScreen = Screen.Login
+                            },
                         )
                     }
 
