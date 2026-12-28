@@ -163,7 +163,7 @@ fun HodPermissionRequestsScreen(
         topBar = {
             Surface(
                 color = HodQueueColors.PageBg,
-                shadowElevation = 4.dp
+                shadowElevation = 0.dp
             ) {
                 EduPassTopHeader(onNotificationClick = onNotificationClick)
             }
