@@ -60,6 +60,9 @@ class NotificationListItem(BaseModel):
     message: str
     is_read: bool
     created_at: str
+    event_type: str | None = None
+    request_id: str | None = None
+    data: dict | None = None
 
 
 def _related_record(value):
@@ -1038,6 +1041,7 @@ def list_notifications(
         admin_supabase.table("notifications")
         .select(
             "id, user_id, title, message, is_read, created_at, "
+            "event_type, request_id, data, "
             "profiles!inner(full_name, role, department_id)"
         )
         .order("created_at", desc=True)
@@ -1076,6 +1080,9 @@ def list_notifications(
                 message=row["message"],
                 is_read=row.get("is_read", False),
                 created_at=row["created_at"],
+                event_type=row.get("event_type"),
+                request_id=row.get("request_id"),
+                data=row.get("data"),
             )
         )
     return result

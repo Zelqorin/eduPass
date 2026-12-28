@@ -220,10 +220,12 @@ interface ApiService {
         @Body request: DeviceTokenUnregisterRequest
     ): DeviceTokenUnregisterResponse
 
-    // Notification list for the authenticated user
+    // Notification list for the authenticated user (with optional pagination)
     @GET("api/v1/notifications")
     suspend fun getNotifications(
-        @Header("Authorization") authorization: String
+        @Header("Authorization") authorization: String,
+        @Query("page") page: Int? = null,
+        @Query("page_size") pageSize: Int? = null
     ): List<NotificationDto>
 
     // Mark a notification as read
@@ -231,5 +233,11 @@ interface ApiService {
     suspend fun markNotificationRead(
         @Header("Authorization") authorization: String,
         @Path("notification_id") notificationId: String
+    )
+
+    // Mark all notifications as read for the authenticated user
+    @PATCH("api/v1/notifications/read-all")
+    suspend fun markAllNotificationsRead(
+        @Header("Authorization") authorization: String
     )
 }
