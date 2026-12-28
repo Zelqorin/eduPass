@@ -595,9 +595,24 @@ def decide_faculty_request(
                         pass_code=decision_result.get("pass_code"),
                     )
         except Exception:
-            logger.warning(
-                "Workflow notification failed for decision on request %s",
+            event_type = None
+            if decision_result:
+                status = decision_result.get("status")
+                if status == "rejected":
+                    event_type = "permission_rejected"
+                elif status == "pending":
+                    na = decision_result.get("next_approver")
+                    event_type = (
+                        "permission_forwarded_to_hod"
+                        if na == "hod"
+                        else "permission_forwarded_to_principal"
+                    )
+                elif status == "approved":
+                    event_type = "permission_approved"
+            logger.exception(
+                "Workflow notification failed for decision on request %s (event_type=%s)",
                 request_id,
+                event_type,
             )
 
         return result.data

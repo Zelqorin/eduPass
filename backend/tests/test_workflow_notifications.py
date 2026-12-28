@@ -1190,6 +1190,59 @@ class WorkflowNotificationRouterTests(unittest.TestCase):
             app.dependency_overrides.clear()
 
     # ------------------------------------------------------------------
+    # BATCH 9D: Student submission notification failure is logged and non-fatal
+    # ------------------------------------------------------------------
+    @patch("app.routers.student.admin_supabase")
+    @patch("app.routers.student.notify_submission")
+    @patch("app.routers.student.logger")
+    def test_student_submission_notification_failure_logged_and_non_fatal(
+        self, mock_logger, mock_notify, mock_sb
+    ):
+        """TASK: When notify_submission raises, logger.exception is called and
+        the submission still returns 200 (notification failure is non-fatal)."""
+        self._auth_student()
+        try:
+            start = datetime.now(timezone.utc) + timedelta(hours=1)
+            end = start + timedelta(hours=3)
+
+            mock_sb.rpc.return_value.execute.return_value = SimpleNamespace(
+                data=self.request_id
+            )
+            mock_sb.table.return_value.select.return_value.eq.return_value.maybe_single.return_value.execute.return_value = (
+                SimpleNamespace(data={
+                    "id": self.request_id,
+                    "student_id": self.student_id,
+                    "section_id": self.section_id,
+                })
+            )
+            mock_notify.side_effect = Exception("Notification service down")
+
+            res = self.client.post(
+                "/api/v1/student/permissions",
+                json={
+                    "permission_type_id": self.type_id,
+                    "reason": "Attending technical workshop",
+                    "destination": "TechHub",
+                    "organization_name": "TechHub",
+                    "contact_number": "9876543210",
+                    "start_at": start.isoformat(),
+                    "end_at": end.isoformat(),
+                },
+            )
+            # Submission still succeeds despite notification failure
+            self.assertEqual(res.status_code, 200)
+            self.assertEqual(res.json()["request_id"], self.request_id)
+            # logger.exception was called (not just warning)
+            mock_logger.exception.assert_called_once()
+            log_args = mock_logger.exception.call_args[0]
+            full_msg = " ".join(str(a) for a in log_args)
+            self.assertIn("Workflow notification failed", full_msg)
+            self.assertIn(self.request_id, full_msg)
+            self.assertIn("permission_submitted", full_msg)
+        finally:
+            app.dependency_overrides.clear()
+
+    # ------------------------------------------------------------------
     # TASK 2: Coordinator approval triggers notifications
     # ------------------------------------------------------------------
     @patch("app.routers.approvals.admin_supabase")
@@ -1477,6 +1530,115 @@ class WorkflowNotificationRouterTests(unittest.TestCase):
                 json={"decision": "approved", "remarks": "Test"},
             )
             self.assertEqual(res.status_code, 400)
+        finally:
+            app.dependency_overrides.clear()
+
+    # ------------------------------------------------------------------
+    # BATCH 9D: Faculty decision notification failure logged with event_type
+    # ------------------------------------------------------------------
+    @patch("app.routers.faculty.admin_supabase")
+    @patch("app.routers.faculty.notify_rejection")
+    @patch("app.routers.faculty.logger")
+    def test_faculty_decision_notification_failure_logged_with_event_type(
+        self, mock_logger, mock_notify, mock_sb
+    ):
+        """TASK: When notify_rejection raises, logger.exception is called with
+        event_type=permission_rejected and the approval still returns 200."""
+        self._auth_faculty()
+        try:
+            mock_sb.rpc.return_value.execute.return_value = SimpleNamespace(
+                data={"status": "rejected"}
+            )
+            mock_sb.table.return_value.select.return_value.eq.return_value.maybe_single.return_value.execute.return_value = (
+                SimpleNamespace(data={
+                    "id": self.request_id,
+                    "student_id": self.student_id,
+                    "section_id": self.section_id,
+                })
+            )
+            mock_notify.side_effect = Exception("Notification service down")
+
+            res = self.client.post(
+                f"/api/v1/faculty/requests/{self.request_id}/decision",
+                json={"decision": "rejected", "remarks": "Test"},
+            )
+            # Approval still succeeds despite notification failure
+            self.assertEqual(res.status_code, 200)
+            # logger.exception was called with event_type and request_id
+            mock_logger.exception.assert_called_once()
+            log_args = mock_logger.exception.call_args[0]
+            full_msg = " ".join(str(a) for a in log_args)
+            self.assertIn("Workflow notification failed", full_msg)
+            self.assertIn(self.request_id, full_msg)
+            self.assertIn("permission_rejected", full_msg)
+        finally:
+            app.dependency_overrides.clear()
+
+    @patch("app.routers.faculty.admin_supabase")
+    @patch("app.routers.faculty.notify_coordinator_approval")
+    @patch("app.routers.faculty.logger")
+    def test_faculty_decision_hod_forwarding_notification_failure_logged(
+        self, mock_logger, mock_notify, mock_sb
+    ):
+        """TASK: When notify_coordinator_approval raises, logger.exception is
+        called with event_type=permission_forwarded_to_hod."""
+        self._auth_faculty()
+        try:
+            mock_sb.rpc.return_value.execute.return_value = SimpleNamespace(
+                data={"status": "pending", "next_approver": "hod"}
+            )
+            mock_sb.table.return_value.select.return_value.eq.return_value.maybe_single.return_value.execute.return_value = (
+                SimpleNamespace(data={
+                    "id": self.request_id,
+                    "student_id": self.student_id,
+                    "section_id": self.section_id,
+                })
+            )
+            mock_notify.side_effect = Exception("Notification service down")
+
+            res = self.client.post(
+                f"/api/v1/faculty/requests/{self.request_id}/decision",
+                json={"decision": "approved", "remarks": "Test"},
+            )
+            self.assertEqual(res.status_code, 200)
+            mock_logger.exception.assert_called_once()
+            log_args = mock_logger.exception.call_args[0]
+            full_msg = " ".join(str(a) for a in log_args)
+            self.assertIn("permission_forwarded_to_hod", full_msg)
+        finally:
+            app.dependency_overrides.clear()
+
+    @patch("app.routers.faculty.admin_supabase")
+    @patch("app.routers.faculty.notify_principal_approval")
+    @patch("app.routers.faculty.logger")
+    def test_faculty_decision_principal_approval_notification_failure_logged(
+        self, mock_logger, mock_notify, mock_sb
+    ):
+        """TASK: When notify_principal_approval raises, logger.exception is
+        called with event_type=permission_approved."""
+        self._auth_faculty()
+        try:
+            mock_sb.rpc.return_value.execute.return_value = SimpleNamespace(
+                data={"status": "approved", "pass_code": "PASS-1234"}
+            )
+            mock_sb.table.return_value.select.return_value.eq.return_value.maybe_single.return_value.execute.return_value = (
+                SimpleNamespace(data={
+                    "id": self.request_id,
+                    "student_id": self.student_id,
+                    "section_id": self.section_id,
+                })
+            )
+            mock_notify.side_effect = Exception("Notification service down")
+
+            res = self.client.post(
+                f"/api/v1/faculty/requests/{self.request_id}/decision",
+                json={"decision": "approved", "remarks": "Final"},
+            )
+            self.assertEqual(res.status_code, 200)
+            mock_logger.exception.assert_called_once()
+            log_args = mock_logger.exception.call_args[0]
+            full_msg = " ".join(str(a) for a in log_args)
+            self.assertIn("permission_approved", full_msg)
         finally:
             app.dependency_overrides.clear()
 

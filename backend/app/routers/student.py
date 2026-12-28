@@ -102,8 +102,8 @@ def create_permission(
             if request_row:
                 notify_submission(request_row)
         except Exception:
-            logger.warning(
-                "Workflow notification failed for submitted request %s",
+            logger.exception(
+                "Workflow notification failed for submitted request %s (event_type=permission_submitted)",
                 request_id,
             )
 
