@@ -233,7 +233,7 @@ fun HodPortal(
                     when (activeTab) {
                         HodTab.HOME -> {
                             HodDashboardScreen(
-                                modifier = Modifier.fillMaxSize().padding(innerPadding).padding(bottom = 96.dp),
+                                modifier = Modifier.fillMaxSize().padding(innerPadding),
                                 hodName = hodName,
                                 dashboard = dashboard,
                                 isLoading = isLoading,
