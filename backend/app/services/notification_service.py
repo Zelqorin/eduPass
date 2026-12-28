@@ -16,12 +16,20 @@ MAX_SEND_RETRIES = 2
 MULTICAST_TOKEN_LIMIT = 500
 
 
-def send_push_notification(user_id: str, title: str, message: str):
+def send_push_notification(
+    user_id: str,
+    title: str,
+    message: str,
+    data: dict | None = None,
+):
     """Send a push notification to all of a user's registered device tokens.
 
     Uses Firebase Admin SDK multicast (send_each_for_multicast) for efficient
     delivery to multiple devices in a single API call. Delivery failures for
     one device do not prevent delivery to other devices.
+
+    Optional ``data`` is merged into the FCM data payload so clients can use
+    it for navigation (e.g. request_id, event_type).
 
     Returns a delivery summary dict with ``sent``, ``failed``, ``skipped``
     and ``reason`` fields:
@@ -98,6 +106,14 @@ def send_push_notification(user_id: str, title: str, message: str):
             "reason": "no_registered_devices",
         }
 
+    # Base FCM data payload, extended with caller-supplied data when provided.
+    fcm_data = {
+        "click_action": "NOTIFICATIONS",
+        "screen": "notifications",
+    }
+    if data:
+        fcm_data.update(data)
+
     sent = 0
     failed = 0
     tokens_to_remove = []
@@ -108,10 +124,7 @@ def send_push_notification(user_id: str, title: str, message: str):
 
         multicast_message = messaging.MulticastMessage(
             notification=messaging.Notification(title=title, body=message),
-            data={
-                "click_action": "NOTIFICATIONS",
-                "screen": "notifications",
-            },
+            data=fcm_data,
             tokens=chunk_tokens,
         )
 

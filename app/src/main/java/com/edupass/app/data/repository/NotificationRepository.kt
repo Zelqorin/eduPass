@@ -22,14 +22,20 @@ open class NotificationRepository {
      * Fetches the notification records for the currently authenticated user.
      *
      * @param accessToken the Supabase access token (Bearer)
+     * @param page optional page number (1-based)
+     * @param pageSize optional page size (max 100)
      * @return [Result.success] with a list of [NotificationDto] on success,
      *         or [Result.failure] on error
      */
     open suspend fun getNotifications(
-        accessToken: String
+        accessToken: String,
+        page: Int? = null,
+        pageSize: Int? = null
     ): Result<List<NotificationDto>> = safeApiCall {
         api.getNotifications(
-            authorization = bearer(accessToken)
+            authorization = bearer(accessToken),
+            page = page,
+            pageSize = pageSize
         )
     }
 
@@ -47,6 +53,20 @@ open class NotificationRepository {
         api.markNotificationRead(
             authorization = bearer(accessToken),
             notificationId = notificationId
+        )
+    }
+
+    /**
+     * Marks all notifications as read for the authenticated user.
+     *
+     * @param accessToken the Supabase access token (Bearer)
+     * @return [Result.success] on success, or [Result.failure] on error
+     */
+    open suspend fun markAllAsRead(
+        accessToken: String
+    ): Result<Unit> = safeApiCall {
+        api.markAllNotificationsRead(
+            authorization = bearer(accessToken)
         )
     }
 

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -39,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.edupass.app.R
 import com.edupass.app.ui.components.EduPassBottomNavBar
+import com.edupass.app.ui.components.EduPassTopHeader
 import com.edupass.app.ui.theme.EduPassBlue
 import com.edupass.app.ui.theme.EduPassCardBorder
 import com.edupass.app.ui.theme.EduPassNavy
@@ -74,6 +74,11 @@ fun StudentProfileScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = EduPassScreenBg,
+        topBar = {
+            EduPassTopHeader(
+                showNotificationBell = false
+            )
+        },
         bottomBar = {
             // Shared student bottom bar: Home / Requests / Passes / Profile
             EduPassBottomNavBar(
@@ -93,16 +98,10 @@ fun StudentProfileScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .statusBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.Start
         ) {
-            // Header
-            StudentProfileHeader()
-
-            Spacer(modifier = Modifier.height(24.dp))
-
             // Eyebrow + title
             Text(
                 text = "STUDENT WORKSPACE",
@@ -366,13 +365,19 @@ private fun SettingsCard(
         SettingRow(
             icon = StudentIcons.Help,
             label = "Help & support",
+            subtitle = "viitsmartpass@gmail.com",
             onClick = onHelpSupportClick
         )
     }
 }
 
 @Composable
-private fun SettingRow(icon: ImageVector, label: String, onClick: () -> Unit) {
+private fun SettingRow(
+    icon: ImageVector,
+    label: String,
+    subtitle: String? = null,
+    onClick: () -> Unit
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -382,13 +387,23 @@ private fun SettingRow(icon: ImageVector, label: String, onClick: () -> Unit) {
     ) {
         IconChip(icon = icon)
         Spacer(modifier = Modifier.width(12.dp))
-        Text(
-            text = label,
-            color = EduPassNavy,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.weight(1f)
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                color = EduPassNavy,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    color = EduPassBlue,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        }
         Image(
             imageVector = StudentIcons.ChevronRight,
             contentDescription = null,

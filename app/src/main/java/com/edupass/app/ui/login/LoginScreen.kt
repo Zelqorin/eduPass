@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
@@ -82,15 +83,12 @@ fun LoginScreen(
     modifier: Modifier = Modifier,
     isLoading: Boolean = false,
     errorMessage: String? = null,
-    onSignInClick: (collegeId: String, password: String) -> Unit = { _, _ -> },
-    onCollegeAccountClick: () -> Unit = {},
-    onForgotPasswordClick: () -> Unit = {}
+    onSignInClick: (collegeId: String, password: String, role: UserRole) -> Unit = { _, _, _ -> }
 ) {
     var collegeId by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
     var selectedRole by rememberSaveable { mutableStateOf(UserRole.STUDENT) }
-    var rememberMe by rememberSaveable { mutableStateOf(false) }
 
     val focusManager = LocalFocusManager.current
 
@@ -164,13 +162,7 @@ fun LoginScreen(
                     keyboardType = KeyboardType.Text,
                     imeAction = ImeAction.Next
                 )
-                if (selectedRole == UserRole.STUDENT) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    StudentDemoQuickPickRow(
-                        selectedRoll = collegeId.trim(),
-                        onPickRoll = { roll -> collegeId = roll }
-                    )
-                }
+
 
                 Spacer(modifier = Modifier.height(12.dp))
 
@@ -205,39 +197,6 @@ fun LoginScreen(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Remember Me & Forgot Password
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) { rememberMe = !rememberMe }
-                    ) {
-                        CustomCheckbox(checked = rememberMe)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Remember me",
-                            color = EduPassTextSecondary,
-                            fontSize = 13.sp
-                        )
-                    }
-
-                    Text(
-                        text = "Forgot password?",
-                        color = EduPassNavy,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.clickable { onForgotPasswordClick() }
-                    )
-                }
-
                 Spacer(modifier = Modifier.height(14.dp))
 
                 // Primary Button
@@ -245,7 +204,7 @@ fun LoginScreen(
                     enabled = !isLoading,
                     onClick = {
                         focusManager.clearFocus()
-                        onSignInClick(collegeId, password)
+                        onSignInClick(collegeId, password, selectedRole)
                     },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -253,7 +212,9 @@ fun LoginScreen(
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = EduPassBlue,
-                        contentColor = EduPassWhite
+                        contentColor = EduPassWhite,
+                        disabledContainerColor = EduPassBlue,
+                        disabledContentColor = EduPassWhite
                     ),
                     elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
                 ) {
@@ -264,8 +225,9 @@ fun LoginScreen(
                         if (isLoading) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp,
-                                color = EduPassWhite
+                                strokeWidth = 2.5.dp,
+                                color = EduPassWhite,
+                                trackColor = Color.Transparent
                             )
                         } else {
                             Text("Sign in", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -276,37 +238,8 @@ fun LoginScreen(
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
-
-                // Secondary Button
-                OutlinedButton(
-                    onClick = { onCollegeAccountClick() },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(44.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, EduPassCardBorder),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = EduPassWhite,
-                        contentColor = EduPassBlue
-                    )
-                ) {
-                    Text(
-                        text = "Sign in with College Account",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = EduPassBlue
-                    )
-                }
             }
         }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // 4. Bottom Security Notice Banner
-        InfoBanner(
-            text = "Your credentials are protected by VIIT.",
-            modifier = Modifier.fillMaxWidth()
-        )
     }
 }
 

@@ -43,7 +43,7 @@ import com.edupass.app.ui.faculty.FacultyFormatters
 import com.edupass.app.ui.faculty.FacultyIconChip
 import com.edupass.app.ui.faculty.FacultyIcons
 import com.edupass.app.ui.faculty.FacultySectionHeading
-import com.edupass.app.ui.faculty.FacultyTopHeader
+import com.edupass.app.ui.components.EduPassTopHeader
 import com.edupass.app.ui.theme.EduPassTheme
 
 private data class FacultyStat(
@@ -106,6 +106,9 @@ fun FacultyDashboardScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = FacultyColors.Background,
+        topBar = {
+            EduPassTopHeader(onNotificationClick = onNotificationClick)
+        },
         bottomBar = {
             FacultyBottomNavBar(
                 selectedTabIndex = 0,
@@ -125,11 +128,9 @@ fun FacultyDashboardScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .statusBarsPadding()
                 .padding(horizontal = FacultyDimens.ScreenPadding)
         ) {
             Spacer(modifier = Modifier.height(16.dp))
-            FacultyTopHeader(onNotificationClick = onNotificationClick)
 
             Spacer(modifier = Modifier.height(29.dp))
 

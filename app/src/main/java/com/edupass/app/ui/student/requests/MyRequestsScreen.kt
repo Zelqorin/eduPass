@@ -139,6 +139,9 @@ fun MyRequestsScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = EduPassScreenBg,
+        topBar = {
+            EduPassTopHeader(onNotificationClick = onNotificationClick)
+        },
         bottomBar = {
             EduPassBottomNavBar(
                 selectedTabIndex = 1,
@@ -152,14 +155,10 @@ fun MyRequestsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .statusBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.Start
         ) {
-            // 1. Header: Brand Logo + Notification Button
-            EduPassTopHeader(onNotificationClick = onNotificationClick)
-
             Spacer(modifier = Modifier.height(24.dp))
 
             // 2. Section Subtitle and Screen Heading

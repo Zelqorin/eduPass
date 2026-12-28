@@ -43,6 +43,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.edupass.app.R
+import com.edupass.app.ui.components.EduPassTopHeader
 import com.edupass.app.ui.components.PrincipalBottomNavBar
 import com.edupass.app.ui.theme.EduPassBlue
 import com.edupass.app.ui.theme.EduPassCardBorder
@@ -79,6 +80,9 @@ fun PrincipalProfileScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = EduPassScreenBg,
+        topBar = {
+            EduPassTopHeader(showNotificationBell = false)
+        },
         bottomBar = {
             PrincipalBottomNavBar(
                 selectedTab = 3, // Profile selected
@@ -93,13 +97,10 @@ fun PrincipalProfileScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .statusBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.Start
         ) {
-            // Header
-            PrincipalProfileHeader()
 
             Spacer(modifier = Modifier.height(16.dp))
 
