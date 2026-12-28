@@ -7,6 +7,16 @@ import { AppShell } from "@/components/layout/AppShell";
 import { LoginPage } from "@/pages/LoginPage";
 import { ModulePlaceholderPage } from "@/pages/ModulePlaceholderPage";
 
+const AcademicStructurePage = lazy(() =>
+  import("@/pages/AcademicStructurePage").then((module) => ({
+    default: module.AcademicStructurePage,
+  }))
+);
+const ApprovalWorkflowsPage = lazy(() =>
+  import("@/pages/ApprovalWorkflowsPage").then((module) => ({
+    default: module.ApprovalWorkflowsPage,
+  }))
+);
 const DashboardPage = lazy(() =>
   import("@/pages/DashboardPage").then((module) => ({
     default: module.DashboardPage,
@@ -25,6 +35,11 @@ const FacultyPage = lazy(() =>
 const FacultyAssignmentsPage = lazy(() =>
   import("@/pages/FacultyAssignmentsPage").then((module) => ({
     default: module.FacultyAssignmentsPage,
+  }))
+);
+const PermissionCategoriesPage = lazy(() =>
+  import("@/pages/PermissionCategoriesPage").then((module) => ({
+    default: module.PermissionCategoriesPage,
   }))
 );
 const PermissionRequestsPage = lazy(() =>
@@ -81,12 +96,18 @@ export function App() {
                   <ProtectedRoute allowedRoles={item.roles}>
                     {item.id === "departments" ? (
                       <DepartmentsPage />
+                    ) : item.id === "academic-structure" ? (
+                      <AcademicStructurePage />
                     ) : item.id === "students" ? (
                       <StudentsPage />
                     ) : item.id === "faculty" ? (
                       <FacultyPage />
                     ) : item.id === "faculty-assignments" ? (
                       <FacultyAssignmentsPage />
+                    ) : item.id === "permission-categories" ? (
+                      <PermissionCategoriesPage />
+                    ) : item.id === "workflows" ? (
+                      <ApprovalWorkflowsPage />
                     ) : item.id === "requests" ? (
                       <PermissionRequestsPage />
                     ) : (

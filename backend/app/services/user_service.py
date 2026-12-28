@@ -6,6 +6,7 @@ from postgrest.exceptions import APIError
 from supabase_auth.errors import AuthApiError
 
 from app.core.supabase import admin_supabase
+from app.schemas.faculty import CreateFacultyRequest
 from app.schemas.students import CreateStudentRequest, UpdateStudentRequest
 
 
@@ -180,6 +181,104 @@ def create_student(data: CreateStudentRequest):
         raise HTTPException(500, "Student creation failed") from error
 
 
+def create_faculty(data: CreateFacultyRequest):
+    if len(data.password.get_secret_value()) < 12:
+        raise HTTPException(
+            422,
+            "Temporary password must contain at least 12 characters",
+        )
+
+    dept_id = str(data.department_id)
+    department = _maybe_single_data(
+        admin_supabase.table("departments")
+        .select("id, name")
+        .eq("id", dept_id)
+        .maybe_single()
+    )
+    if not department:
+        raise HTTPException(404, "Department not found")
+
+    college_id = data.college_id.strip()
+    email = f"{college_id.lower()}@users.edupass.invalid"
+    faculty_id = None
+
+    try:
+        auth_user = admin_supabase.auth.admin.create_user({
+            "email": email,
+            "password": data.password.get_secret_value(),
+            "email_confirm": True,
+        })
+        if not auth_user.user or not auth_user.user.id:
+            raise HTTPException(
+                502,
+                "Authentication provider did not return the new faculty account",
+            )
+        faculty_id = str(auth_user.user.id)
+
+        # If creating an HOD, demote any existing HOD in that department first.
+        if data.role == "hod":
+            admin_supabase.table("profiles").update({
+                "role": "faculty",
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            }).eq("department_id", dept_id).eq("role", "hod").execute()
+
+        admin_supabase.table("profiles").insert({
+            "id": faculty_id,
+            "college_id": college_id,
+            "full_name": data.full_name,
+            "role": data.role,
+            "department_id": dept_id,
+            "must_change_password": True,
+            "is_active": True,
+        }).execute()
+
+        admin_supabase.table("faculty_profiles").insert({
+            "profile_id": faculty_id,
+            "employee_id": data.employee_id,
+            "designation": data.designation,
+        }).execute()
+
+        return {
+            "message": (
+                "HOD created successfully"
+                if data.role == "hod"
+                else "Faculty member created successfully"
+            ),
+            "faculty_id": faculty_id,
+        }
+    except HTTPException:
+        if faculty_id:
+            _remove_unfinished_auth_user(faculty_id)
+        raise
+    except APIError as error:
+        if faculty_id:
+            _remove_unfinished_auth_user(faculty_id)
+        if error.code == "23505":
+            raise HTTPException(
+                409,
+                "College ID or employee ID already exists",
+            ) from error
+        if error.code == "23503":
+            raise HTTPException(404, "Selected department no longer exists") from error
+        raise HTTPException(500, "Faculty database provisioning failed") from error
+    except AuthApiError as error:
+        if faculty_id:
+            _remove_unfinished_auth_user(faculty_id)
+        if "already" in str(error).lower() or "exists" in str(error).lower():
+            raise HTTPException(
+                409,
+                "An account with this college ID already exists",
+            ) from error
+        raise HTTPException(
+            502,
+            "Authentication provider could not create the faculty account",
+        ) from error
+    except Exception as error:
+        if faculty_id:
+            _remove_unfinished_auth_user(faculty_id)
+        raise HTTPException(500, "Faculty creation failed") from error
+
+
 def _filter_nullable(query, column: str, value):
     if value is None:
         return query.is_(column, "null")
@@ -238,15 +337,22 @@ def update_student_without_rpc(student_id: str, data: UpdateStudentRequest):
 
     cr_assignment_query = (
         admin_supabase.table("cr_assignments")
-        .select("id, section_id")
+        .select("id, section_id, assigned_by, assigned_at")
         .eq("student_id", student_id)
         .maybe_single()
     )
     cr_assignment = _maybe_single_data(cr_assignment_query)
 
-    cr_update_attempted = False
+    cr_delete_attempted = False
     student_update_attempted = False
     profile_update_attempted = False
+    should_revoke_cr = bool(
+        cr_assignment
+        and (
+            (not data.is_active)
+            or cr_assignment["section_id"] != str(data.section_id)
+        )
+    )
 
     def rollback() -> None:
         rollback_errors = []
@@ -296,15 +402,17 @@ def update_student_without_rpc(student_id: str, data: UpdateStudentRequest):
             except Exception as error:
                 rollback_errors.append(error)
 
-        if cr_update_attempted and cr_assignment:
+        if cr_delete_attempted and cr_assignment:
             try:
-                (
-                    admin_supabase.table("cr_assignments")
-                    .update({"section_id": cr_assignment["section_id"]})
-                    .eq("id", cr_assignment["id"])
-                    .eq("section_id", str(data.section_id))
-                    .execute()
-                )
+                admin_supabase.table("cr_assignments").insert(
+                    {
+                        "id": cr_assignment["id"],
+                        "student_id": student_id,
+                        "section_id": cr_assignment["section_id"],
+                        "assigned_by": cr_assignment["assigned_by"],
+                        "assigned_at": cr_assignment["assigned_at"],
+                    }
+                ).execute()
             except Exception as error:
                 rollback_errors.append(error)
 
@@ -315,20 +423,6 @@ def update_student_without_rpc(student_id: str, data: UpdateStudentRequest):
             ) from rollback_errors[0]
 
     try:
-        if cr_assignment and cr_assignment["section_id"] != str(data.section_id):
-            cr_update_attempted = True
-            cr_result = (
-                admin_supabase.table("cr_assignments")
-                .update({"section_id": str(data.section_id)})
-                .eq("id", cr_assignment["id"])
-                .eq("section_id", cr_assignment["section_id"])
-                .select("id")
-                .execute()
-            )
-            if not cr_result.data:
-                raise HTTPException(409, "CR assignment changed; reload and retry")
-
-        student_update_attempted = True
         student_query = (
             admin_supabase.table("students")
             .update({
@@ -348,8 +442,8 @@ def update_student_without_rpc(student_id: str, data: UpdateStudentRequest):
         student_result = student_query.select("profile_id").execute()
         if not student_result.data:
             raise HTTPException(409, "Student record changed; reload and retry")
+        student_update_attempted = True
 
-        profile_update_attempted = True
         profile_result = (
             admin_supabase.table("profiles")
             .update({
@@ -371,6 +465,18 @@ def update_student_without_rpc(student_id: str, data: UpdateStudentRequest):
         profile_result = profile_result.select("id").execute()
         if not profile_result.data:
             raise HTTPException(409, "Student profile changed; reload and retry")
+        profile_update_attempted = True
+
+        if should_revoke_cr and cr_assignment:
+            cr_del_result = (
+                admin_supabase.table("cr_assignments")
+                .delete()
+                .eq("id", cr_assignment["id"])
+                .select("id")
+                .execute()
+            )
+            if cr_del_result.data:
+                cr_delete_attempted = True
     except HTTPException:
         rollback()
         raise

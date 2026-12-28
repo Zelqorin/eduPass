@@ -48,7 +48,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     path: "/monitoring",
     icon: Radio,
     section: "Operations",
-    roles: ["admin", "principal", "hod", "faculty"],
+    roles: ["principal", "hod", "faculty"],
     phase: 3,
     endpointHint: "GET /dashboard/faculty/currently-outside",
     description:

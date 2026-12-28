@@ -13,10 +13,22 @@ from pydantic import BaseModel, Field
 from app.core.permissions import require_roles
 from app.core.security import get_current_user
 from app.core.supabase import admin_supabase
-from app.schemas.faculty import UpdateFacultyRequest
-from app.schemas.students import CreateStudentRequest, UpdateStudentRequest
+from app.schemas.faculty import (
+    CreateFacultyRequest,
+    FacultyDepartmentChangeRequest,
+    FacultyRoleChangeRequest,
+    FacultyStatusUpdate,
+    UpdateFacultyRequest,
+)
+from app.schemas.students import (
+    CreateStudentRequest,
+    StudentSectionChangeRequest,
+    StudentStatusUpdate,
+    UpdateStudentRequest,
+)
 from app.schemas.users import CreateUserRequest
 from app.services.notification_service import send_push_notification
+from app.services.user_service import create_faculty as provision_faculty
 from app.services.user_service import create_student as provision_student
 from app.services.user_service import create_user
 from app.services.user_service import update_student_without_rpc
@@ -77,7 +89,11 @@ def _nullable_filter(query, column: str, value):
     return query.eq(column, value)
 
 
-def _faculty_response(profile, faculty_profile=None):
+def _faculty_response(
+    profile,
+    faculty_profile=None,
+    assigned_sections: list[dict] | None = None,
+):
     faculty_profile = faculty_profile or _related_record(
         profile.get("faculty_profiles")
     )
@@ -92,7 +108,69 @@ def _faculty_response(profile, faculty_profile=None):
         "is_active": profile["is_active"],
         "department_id": profile["department_id"],
         "department_name": department.get("name"),
+        "assigned_sections": assigned_sections or [],
     }
+
+
+def _load_faculty_sections_map(faculty_ids: list[str]) -> dict[str, list[dict]]:
+    if not faculty_ids:
+        return {}
+    rows = (
+        admin_supabase.table("faculty_section_assignments")
+        .select(
+            "id, faculty_id, section_id, "
+            "sections!inner(id, name, academic_year_id, academic_years(name))"
+        )
+        .in_("faculty_id", faculty_ids)
+        .execute()
+        .data
+        or []
+    )
+    result: dict[str, list[dict]] = {}
+    for row in rows:
+        fid = row.get("faculty_id")
+        if not fid:
+            continue
+        section = _related_record(row.get("sections"))
+        year = _related_record(section.get("academic_years"))
+        result.setdefault(fid, []).append({
+            "assignment_id": row["id"],
+            "section_id": row["section_id"],
+            "section_name": section.get("name") or "",
+            "academic_year_id": section.get("academic_year_id") or "",
+            "academic_year_name": year.get("name") or "",
+        })
+    return result
+
+
+def _revoke_faculty_runtime_access(faculty_id: str) -> None:
+    admin_supabase.table("faculty_section_assignments").delete().eq(
+        "faculty_id", faculty_id
+    ).execute()
+    admin_supabase.table("device_tokens").delete().eq(
+        "user_id", faculty_id
+    ).execute()
+
+
+def _get_faculty_response_or_404(faculty_id: str) -> dict:
+    profile = _maybe_data(
+        admin_supabase.table("profiles")
+        .select(
+            "id, college_id, full_name, role, department_id, is_active, "
+            "faculty_profiles(employee_id, designation), departments(name)"
+        )
+        .eq("id", faculty_id)
+        .in_("role", ["faculty", "hod"])
+        .maybe_single()
+        .execute()
+    )
+    if not profile:
+        raise HTTPException(404, "Faculty record not found")
+    sections_map = _load_faculty_sections_map([faculty_id])
+    return _faculty_response(
+        profile,
+        assigned_sections=sections_map.get(faculty_id, []),
+    )
 
 
 @router.post("/users")
@@ -103,6 +181,54 @@ def provision_user(
     return create_user(data)
 
 
+def _maybe_data(response):
+    return response.data if response is not None else None
+
+
+def _get_student_response_or_404(student_id: str) -> dict:
+    student = _maybe_data(
+        admin_supabase.table("students")
+        .select(
+            "profile_id, roll_number, section_id, semester, "
+            "profiles!inner(id, college_id, full_name, is_active), "
+            "sections!inner(id, name, department_id, academic_year_id, "
+            "departments!inner(name), academic_years(name))"
+        )
+        .eq("profile_id", student_id)
+        .maybe_single()
+        .execute()
+    )
+    if not student:
+        raise HTTPException(404, "Student not found")
+    profile = _related_record(student.get("profiles"))
+    section = _related_record(student.get("sections"))
+    department = _related_record(section.get("departments"))
+    academic_year = _related_record(section.get("academic_years"))
+    return {
+        "student_id": student["profile_id"],
+        "college_id": profile.get("college_id"),
+        "full_name": profile.get("full_name"),
+        "is_active": profile.get("is_active"),
+        "roll_number": student["roll_number"],
+        "section_id": section.get("id") or student["section_id"],
+        "section_name": section.get("name"),
+        "department_id": section.get("department_id"),
+        "department_name": department.get("name"),
+        "academic_year_id": section.get("academic_year_id"),
+        "academic_year_name": academic_year.get("name"),
+        "semester": student["semester"],
+    }
+
+
+def _revoke_student_runtime_access(student_id: str) -> None:
+    admin_supabase.table("cr_assignments").delete().eq(
+        "student_id", student_id
+    ).execute()
+    admin_supabase.table("device_tokens").delete().eq(
+        "user_id", student_id
+    ).execute()
+
+
 @router.get("/students")
 def list_students(
     department_id: UUID | None = Query(default=None),
@@ -110,12 +236,6 @@ def list_students(
     section_id: UUID | None = Query(default=None),
     admin: dict = Depends(require_roles("admin")),
 ):
-    if department_id is None and section_id is None:
-        raise HTTPException(
-            400,
-            "Provide a department_id or section_id filter",
-        )
-
     section_query = (
         admin_supabase.table("sections")
         .select(
@@ -269,27 +389,96 @@ def update_student(
                 error.message or "Student update conflicts with related records",
             )
         raise
+    if not data.is_active:
+        _revoke_student_runtime_access(str(student_id))
     return result.data
 
 
-@router.delete("/students/{student_id}")
-def delete_student(
+@router.patch("/students/{student_id}/section")
+def change_student_section(
     student_id: UUID,
+    data: StudentSectionChangeRequest,
     admin: dict = Depends(require_roles("admin")),
 ):
-    student = (
+    current = _get_student_response_or_404(str(student_id))
+    target_section = _maybe_data(
+        admin_supabase.table("sections")
+        .select("id, department_id")
+        .eq("id", str(data.section_id))
+        .maybe_single()
+        .execute()
+    )
+    if not target_section:
+        raise HTTPException(404, "Section not found")
+
+    section_changed = current["section_id"] != str(data.section_id)
+    new_semester = data.semester if data.semester is not None else current["semester"]
+
+    update_payload = UpdateStudentRequest(
+        full_name=current["full_name"],
+        roll_number=current["roll_number"],
+        section_id=data.section_id,
+        semester=new_semester,
+        is_active=current["is_active"],
+    )
+    try:
+        result = admin_supabase.rpc(
+            "update_student_details",
+            {
+                "p_student_id": str(student_id),
+                "p_full_name": update_payload.full_name,
+                "p_roll_number": update_payload.roll_number,
+                "p_section_id": str(update_payload.section_id),
+                "p_semester": update_payload.semester,
+                "p_is_active": update_payload.is_active,
+            },
+        ).execute()
+        updated = result.data
+    except APIError as error:
+        if error.code == "PGRST202":
+            updated = update_student_without_rpc(str(student_id), update_payload)
+        elif error.code == "23503":
+            raise HTTPException(404, "Section not found")
+        elif error.code == "P0002":
+            raise HTTPException(404, "Student not found")
+        elif error.code == "P0001":
+            raise HTTPException(
+                409,
+                error.message or "Section change conflicts with related records",
+            )
+        else:
+            raise
+
+    # Defense-in-depth if DB migration 013 hasn't been applied yet.
+    if section_changed:
+        admin_supabase.table("cr_assignments").delete().eq(
+            "student_id", str(student_id)
+        ).execute()
+    return updated
+
+
+@router.patch("/students/{student_id}/status")
+def update_student_status(
+    student_id: UUID,
+    data: StudentStatusUpdate,
+    admin: dict = Depends(require_roles("admin")),
+):
+    student = _maybe_data(
         admin_supabase.table("students")
         .select("profile_id")
         .eq("profile_id", str(student_id))
         .maybe_single()
         .execute()
-    ).data
+    )
     if not student:
         raise HTTPException(404, "Student not found")
 
     result = (
         admin_supabase.table("profiles")
-        .update({"is_active": False})
+        .update({
+            "is_active": data.is_active,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        })
         .eq("id", str(student_id))
         .eq("role", "student")
         .select("id")
@@ -297,29 +486,80 @@ def delete_student(
     )
     if not result.data:
         raise HTTPException(404, "Student not found")
+
+    if not data.is_active:
+        _revoke_student_runtime_access(str(student_id))
+
+    return _get_student_response_or_404(str(student_id))
+
+
+@router.delete("/students/{student_id}")
+def delete_student(
+    student_id: UUID,
+    admin: dict = Depends(require_roles("admin")),
+):
+    student = _maybe_data(
+        admin_supabase.table("students")
+        .select("profile_id")
+        .eq("profile_id", str(student_id))
+        .maybe_single()
+        .execute()
+    )
+    if not student:
+        raise HTTPException(404, "Student not found")
+
+    result = (
+        admin_supabase.table("profiles")
+        .update({
+            "is_active": False,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        })
+        .eq("id", str(student_id))
+        .eq("role", "student")
+        .select("id")
+        .execute()
+    )
+    if not result.data:
+        raise HTTPException(404, "Student not found")
+
+    _revoke_student_runtime_access(str(student_id))
     return {"message": "Student deactivated successfully"}
+
+
+@router.post("/faculty", status_code=201)
+def create_faculty_member(
+    data: CreateFacultyRequest,
+    admin: dict = Depends(require_roles("admin")),
+):
+    return provision_faculty(data)
 
 
 @router.get("/faculty")
 def list_faculty(
-    department_id: UUID = Query(...),
-    role: Literal["faculty", "hod"] = Query(...),
+    department_id: UUID | None = Query(default=None),
+    role: Literal["faculty", "hod"] | None = Query(default=None),
     admin: dict = Depends(require_roles("admin")),
 ):
-    profiles = (
+    query = (
         admin_supabase.table("profiles")
         .select(
             "id, college_id, full_name, role, department_id, is_active, "
             "faculty_profiles(employee_id, designation), departments(name)"
         )
-        .eq("department_id", str(department_id))
-        .eq("role", role)
-        .order("full_name")
-        .execute()
-        .data
-        or []
     )
-    return [_faculty_response(profile) for profile in profiles]
+    if department_id is not None:
+        query = query.eq("department_id", str(department_id))
+    if role is not None:
+        query = query.eq("role", role)
+    else:
+        query = query.in_("role", ["faculty", "hod"])
+
+    profiles = query.order("full_name").execute().data or []
+    sections_map = _load_faculty_sections_map([p["id"] for p in profiles])
+    return [
+        _faculty_response(profile, assigned_sections=sections_map.get(profile["id"], []))
+        for profile in profiles
+    ]
 
 
 @router.put("/faculty/{faculty_id}")
@@ -328,7 +568,7 @@ def update_faculty(
     data: UpdateFacultyRequest,
     admin: dict = Depends(require_roles("admin")),
 ):
-    current_response = (
+    current = _maybe_data(
         admin_supabase.table("profiles")
         .select(
             "id, college_id, full_name, role, department_id, is_active, "
@@ -339,7 +579,6 @@ def update_faculty(
         .maybe_single()
         .execute()
     )
-    current = current_response.data if current_response is not None else None
     if not current:
         raise HTTPException(404, "Faculty record not found")
 
@@ -350,7 +589,29 @@ def update_faculty(
         if data.employee_id is not None
         else current_faculty.get("employee_id")
     )
-    designation = data.designation.strip() if data.designation else None
+    if "designation" in data.model_fields_set:
+        designation = data.designation
+    else:
+        designation = current_faculty.get("designation")
+
+    target_department_id = (
+        str(data.department_id)
+        if data.department_id is not None
+        else current.get("department_id")
+    )
+    department_changed = target_department_id != current.get("department_id")
+
+    if data.department_id is not None and department_changed:
+        dept = _maybe_data(
+            admin_supabase.table("departments")
+            .select("id")
+            .eq("id", target_department_id)
+            .maybe_single()
+            .execute()
+        )
+        if not dept:
+            raise HTTPException(404, "Target department not found")
+
     if len(full_name) < 2:
         raise HTTPException(422, "Name must contain at least 2 characters")
     if current["role"] == "faculty" and (
@@ -364,6 +625,11 @@ def update_faculty(
 
     faculty_updated = False
     faculty_inserted = False
+    new_role = (
+        "faculty"
+        if (department_changed and current["role"] == "hod")
+        else current["role"]
+    )
 
     def rollback_faculty_update():
         try:
@@ -374,11 +640,7 @@ def update_faculty(
                     .eq("profile_id", str(faculty_id))
                     .eq("employee_id", employee_id)
                 )
-                rollback = _nullable_filter(
-                    rollback,
-                    "designation",
-                    designation,
-                )
+                rollback = _nullable_filter(rollback, "designation", designation)
                 result = rollback.select("profile_id").execute()
             else:
                 rollback = (
@@ -390,11 +652,7 @@ def update_faculty(
                     .eq("profile_id", str(faculty_id))
                     .eq("employee_id", employee_id)
                 )
-                rollback = _nullable_filter(
-                    rollback,
-                    "designation",
-                    designation,
-                )
+                rollback = _nullable_filter(rollback, "designation", designation)
                 result = rollback.select("profile_id").execute()
             if result.data:
                 return
@@ -447,6 +705,8 @@ def update_faculty(
             admin_supabase.table("profiles")
             .update({
                 "full_name": full_name,
+                "role": new_role,
+                "department_id": target_department_id,
                 "is_active": data.is_active,
                 "updated_at": datetime.now(timezone.utc).isoformat(),
             })
@@ -478,15 +738,123 @@ def update_faculty(
             rollback_faculty_update()
         raise HTTPException(500, "Faculty update failed") from error
 
-    updated_profile = {
-        **current,
-        "full_name": full_name,
-        "is_active": data.is_active,
-    }
-    return _faculty_response(
-        updated_profile,
-        {"employee_id": employee_id, "designation": designation},
+    if not data.is_active:
+        _revoke_faculty_runtime_access(str(faculty_id))
+    elif department_changed:
+        admin_supabase.table("faculty_section_assignments").delete().eq(
+            "faculty_id", str(faculty_id)
+        ).execute()
+
+    return _get_faculty_response_or_404(str(faculty_id))
+
+
+@router.patch("/faculty/{faculty_id}/department")
+def change_faculty_department(
+    faculty_id: UUID,
+    data: FacultyDepartmentChangeRequest,
+    admin: dict = Depends(require_roles("admin")),
+):
+    current = _maybe_data(
+        admin_supabase.table("profiles")
+        .select("id, role, department_id")
+        .eq("id", str(faculty_id))
+        .in_("role", ["faculty", "hod"])
+        .maybe_single()
+        .execute()
     )
+    if not current:
+        raise HTTPException(404, "Faculty record not found")
+
+    target_dept_id = str(data.department_id)
+    target_dept = _maybe_data(
+        admin_supabase.table("departments")
+        .select("id")
+        .eq("id", target_dept_id)
+        .maybe_single()
+        .execute()
+    )
+    if not target_dept:
+        raise HTTPException(404, "Department not found")
+
+    if current.get("department_id") != target_dept_id:
+        new_role = "faculty" if current["role"] == "hod" else current["role"]
+        admin_supabase.table("profiles").update({
+            "department_id": target_dept_id,
+            "role": new_role,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }).eq("id", str(faculty_id)).execute()
+        # Old section assignments belong to the previous department.
+        admin_supabase.table("faculty_section_assignments").delete().eq(
+            "faculty_id", str(faculty_id)
+        ).execute()
+
+    return _get_faculty_response_or_404(str(faculty_id))
+
+
+@router.patch("/faculty/{faculty_id}/role")
+def change_faculty_role(
+    faculty_id: UUID,
+    data: FacultyRoleChangeRequest,
+    admin: dict = Depends(require_roles("admin")),
+):
+    current = _maybe_data(
+        admin_supabase.table("profiles")
+        .select("id, role, department_id, is_active")
+        .eq("id", str(faculty_id))
+        .in_("role", ["faculty", "hod"])
+        .maybe_single()
+        .execute()
+    )
+    if not current:
+        raise HTTPException(404, "Faculty record not found")
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    if data.role == "hod":
+        if not current.get("is_active", False):
+            raise HTTPException(400, "Inactive users cannot be assigned as HOD")
+        dept_id = current.get("department_id")
+        if not dept_id:
+            raise HTTPException(400, "Assign a department before promoting to HOD")
+        # Demote any other HOD currently assigned to this department.
+        admin_supabase.table("profiles").update({
+            "role": "faculty",
+            "updated_at": now_iso,
+        }).eq("department_id", dept_id).eq("role", "hod").neq(
+            "id", str(faculty_id)
+        ).execute()
+
+    admin_supabase.table("profiles").update({
+        "role": data.role,
+        "updated_at": now_iso,
+    }).eq("id", str(faculty_id)).execute()
+
+    return _get_faculty_response_or_404(str(faculty_id))
+
+
+@router.patch("/faculty/{faculty_id}/status")
+def update_faculty_status(
+    faculty_id: UUID,
+    data: FacultyStatusUpdate,
+    admin: dict = Depends(require_roles("admin")),
+):
+    result = (
+        admin_supabase.table("profiles")
+        .update({
+            "is_active": data.is_active,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        })
+        .eq("id", str(faculty_id))
+        .in_("role", ["faculty", "hod"])
+        .select("id")
+        .execute()
+    )
+    if not result.data:
+        raise HTTPException(404, "Faculty record not found")
+
+    if not data.is_active:
+        _revoke_faculty_runtime_access(str(faculty_id))
+
+    return _get_faculty_response_or_404(str(faculty_id))
 
 
 @router.delete("/faculty/{faculty_id}")
@@ -507,6 +875,8 @@ def delete_faculty(
     )
     if not result.data:
         raise HTTPException(404, "Faculty record not found")
+
+    _revoke_faculty_runtime_access(str(faculty_id))
     return {"message": "Staff account deactivated successfully"}
 
 
