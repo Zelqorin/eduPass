@@ -1,10 +1,14 @@
 
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from app.core.permissions import require_roles
 from app.core.security import get_current_user
 from app.core.supabase import admin_supabase
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/devices", tags=["Device Management"])
 
@@ -65,6 +69,9 @@ def register_device(
         return {"message": "Device registered successfully"}
 
     except Exception:
+        logger.exception(
+            "Device registration failed for user %s", user.get("id")
+        )
         raise HTTPException(500, "Device registration failed")
 
 
