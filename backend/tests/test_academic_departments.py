@@ -36,6 +36,9 @@ class FakeDepartmentQuery:
     def eq(self, *args, **kwargs):
         return self
 
+    def in_(self, *args, **kwargs):
+        return self
+
     def order(self, *args, **kwargs):
         return self
 
@@ -74,26 +77,37 @@ class AcademicDepartmentTests(unittest.TestCase):
             "name": "Computer Science",
             "code": "CSE",
         }
-        mock_supabase.table.side_effect = lambda _: FakeDepartmentQuery(
-            [department]
+        enriched_department = {
+            **department,
+            "is_active": True,
+            "hod_id": None,
+            "hod_name": None,
+            "hod_college_id": None,
+            "student_count": 0,
+            "faculty_count": 0,
+        }
+        mock_supabase.table.side_effect = lambda table: (
+            FakeDepartmentQuery([department])
+            if table == "departments"
+            else FakeDepartmentQuery([])
         )
 
         response = self.client.get("/api/v1/admin/academic/departments")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), [department])
+        self.assertEqual(response.json(), [enriched_department])
 
         response = self.client.get(
             f"/api/v1/admin/academic/departments/{self.department_id}"
         )
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), department)
+        self.assertEqual(response.json(), enriched_department)
 
         response = self.client.post(
             "/api/v1/admin/academic/departments",
             json={"name": "Computer Science", "code": "cse"},
         )
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), [department])
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.json(), enriched_department)
 
     @patch("app.routers.academic.admin_supabase")
     def test_admin_can_update_and_delete_department(self, mock_supabase):
@@ -102,8 +116,19 @@ class AcademicDepartmentTests(unittest.TestCase):
             "name": "Computing",
             "code": "CS",
         }
-        mock_supabase.table.side_effect = lambda _: FakeDepartmentQuery(
-            [department]
+        enriched_department = {
+            **department,
+            "is_active": True,
+            "hod_id": None,
+            "hod_name": None,
+            "hod_college_id": None,
+            "student_count": 0,
+            "faculty_count": 0,
+        }
+        mock_supabase.table.side_effect = lambda table: (
+            FakeDepartmentQuery([department])
+            if table == "departments"
+            else FakeDepartmentQuery([])
         )
 
         response = self.client.put(
@@ -111,7 +136,7 @@ class AcademicDepartmentTests(unittest.TestCase):
             json={"name": "Computing", "code": "cs"},
         )
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), department)
+        self.assertEqual(response.json(), enriched_department)
 
         response = self.client.delete(
             f"/api/v1/admin/academic/departments/{self.department_id}"
@@ -160,13 +185,17 @@ class AcademicDepartmentTests(unittest.TestCase):
             "is_active": True,
             "created_at": "2026-01-01T00:00:00Z",
         }
-        mock_supabase.table.return_value = FakeDepartmentQuery([academic_year])
+        mock_supabase.table.side_effect = lambda table: (
+            FakeDepartmentQuery([academic_year])
+            if table == "academic_years"
+            else FakeDepartmentQuery([])
+        )
 
         response = self.client.get("/api/v1/admin/academic/academic-years")
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), [academic_year])
-        mock_supabase.table.assert_called_once_with("academic_years")
+        self.assertEqual(response.json(), [{**academic_year, "section_count": 0}])
+        mock_supabase.table.assert_any_call("academic_years")
 
 
 if __name__ == "__main__":

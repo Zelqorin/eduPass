@@ -81,6 +81,7 @@ import com.edupass.app.ui.student.dashboard.RequestStatus
 import com.edupass.app.ui.student.dashboard.StudentDashboardScreen
 import com.edupass.app.ui.student.notifications.NotificationsScreen
 import com.edupass.app.ui.student.passes.DigitalPassData
+import com.edupass.app.ui.notifications.NotificationNavigator
 import com.edupass.app.ui.student.passes.DigitalPermissionPassScreen
 import com.edupass.app.ui.student.passes.PermissionDetailsScreen
 import com.edupass.app.ui.student.passes.PermissionPassDetails
@@ -180,6 +181,8 @@ class MainActivity : ComponentActivity() {
         val intent = intent
         val fromNotification = intent.getBooleanExtra("from_notification", false)
         val clickAction = intent.getStringExtra("click_action")
+        val notificationEventType = intent.getStringExtra("event_type")
+        val notificationRequestId = intent.getStringExtra("request_id")
         val navigateFromNotification = fromNotification || clickAction == "NOTIFICATIONS"
 
         setContent {
@@ -234,18 +237,6 @@ class MainActivity : ComponentActivity() {
 
                 var currentScreen by remember {
                     mutableStateOf(Screen.Splash)
-                }
-
-                // Handle warm-start notification taps
-                onNotificationTapReceived = {
-                    navigateToNotifications = true
-                }
-
-                LaunchedEffect(navigateToNotifications) {
-                    if (navigateToNotifications) {
-                        navigateToNotifications = false
-                        currentScreen = Screen.Notifications
-                    }
                 }
 
                 var loggedInProfile by remember {
@@ -412,6 +403,61 @@ class MainActivity : ComponentActivity() {
                     principalActivityError = null
                     principalActivityDeptId = null
                     principalActivityMonth = null
+                }
+
+                // Handle warm-start notification taps (app launched from terminated state)
+                onNotificationTapReceived = {
+                    val key = NotificationNavigator.destinationKey(
+                        eventType = notificationEventType,
+                        requestId = notificationRequestId,
+                        userRole = loggedInProfile?.role
+                    )
+                    val target = when (key) {
+                        "passes" -> Screen.Passes
+                        "my_requests" -> Screen.MyRequests
+                        "faculty_requests" -> Screen.FacultyPermissionRequests
+                        "principal_approvals" -> Screen.PrincipalPendingApprovals
+                        "notifications" -> Screen.Notifications
+                        else -> null
+                    }
+                    if (target != null) {
+                        currentScreen = target
+                        if (target == Screen.Passes || target == Screen.MyRequests) {
+                            selectedPassRequestId = notificationRequestId
+                        }
+                        if (target == Screen.FacultyPermissionRequests) {
+                            selectedFacultyRequestId = notificationRequestId
+                        }
+                    }
+                    navigateToNotifications = false
+                }
+
+                LaunchedEffect(navigateToNotifications) {
+                    if (navigateToNotifications) {
+                        navigateToNotifications = false
+                        val key = NotificationNavigator.destinationKey(
+                            eventType = notificationEventType,
+                            requestId = notificationRequestId,
+                            userRole = loggedInProfile?.role
+                        )
+                        val target = when (key) {
+                            "passes" -> Screen.Passes
+                            "my_requests" -> Screen.MyRequests
+                            "faculty_requests" -> Screen.FacultyPermissionRequests
+                            "principal_approvals" -> Screen.PrincipalPendingApprovals
+                            "notifications" -> Screen.Notifications
+                            else -> null
+                        }
+                        if (target != null) {
+                            currentScreen = target
+                            if (target == Screen.Passes || target == Screen.MyRequests) {
+                                selectedPassRequestId = notificationRequestId
+                            }
+                            if (target == Screen.FacultyPermissionRequests) {
+                                selectedFacultyRequestId = notificationRequestId
+                            }
+                        }
+                    }
                 }
 
                 fun handleSessionExpiredIfNeeded(error: Throwable): Boolean {
@@ -1658,6 +1704,31 @@ class MainActivity : ComponentActivity() {
                             accessToken = accessToken,
                             onBackClick = {
                                 currentScreen = Screen.StudentDashBoard
+                            },
+                            onNotificationItemClick = { item ->
+                                // Mark as read handled inside NotificationsScreen
+                                val key = NotificationNavigator.destinationKey(
+                                    eventType = item.eventType,
+                                    requestId = item.requestId,
+                                    userRole = loggedInProfile?.role
+                                )
+                                val target = when (key) {
+                                    "passes" -> Screen.Passes
+                                    "my_requests" -> Screen.MyRequests
+                                    "faculty_requests" -> Screen.FacultyPermissionRequests
+                                    "principal_approvals" -> Screen.PrincipalPendingApprovals
+                                    "notifications" -> Screen.Notifications
+                                    else -> null
+                                }
+                                if (target != null) {
+                                    currentScreen = target
+                                    if (target == Screen.Passes || target == Screen.MyRequests) {
+                                        selectedPassRequestId = item.requestId
+                                    }
+                                    if (target == Screen.FacultyPermissionRequests) {
+                                        selectedFacultyRequestId = item.requestId
+                                    }
+                                }
                             }
                         )
                     }
@@ -2303,6 +2374,25 @@ class MainActivity : ComponentActivity() {
                             },
                             onProfileNavClick = {
                                 currentScreen = Screen.PrincipalProfile
+                            },
+                            onNotificationItemClick = { notificationId, requestId ->
+                                val key = NotificationNavigator.destinationKey(
+                                    eventType = null,
+                                    requestId = requestId,
+                                    userRole = loggedInProfile?.role
+                                )
+                                val target = when (key) {
+                                    "principal_approvals" -> Screen.PrincipalPendingApprovals
+                                    "my_requests" -> Screen.MyRequests
+                                    "notifications" -> Screen.Notifications
+                                    else -> null
+                                }
+                                if (target != null) {
+                                    currentScreen = target
+                                    if (target == Screen.PrincipalPendingApprovals) {
+                                        selectedPassRequestId = requestId
+                                    }
+                                }
                             }
                         )
                     }

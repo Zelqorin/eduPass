@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,9 +55,11 @@ import com.edupass.app.ui.theme.EduPassTextSecondary
 import com.edupass.app.ui.theme.EduPassTheme
 import com.edupass.app.ui.theme.EduPassWhite
 import com.edupass.app.ui.components.EduPassTopHeader
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 // ---------------------------------------------------------------------------
-// Notification Data Model
+// Notification Data Model (UI)
 // ---------------------------------------------------------------------------
 
 data class NotificationItem(
@@ -66,7 +69,9 @@ data class NotificationItem(
     val timestamp: String,
     val hasClockIcon: Boolean = false,
     val isRead: Boolean = false,
-    val isToday: Boolean = true
+    val isToday: Boolean = true,
+    val eventType: String? = null,
+    val requestId: String? = null
 )
 
 // ---------------------------------------------------------------------------
@@ -75,69 +80,106 @@ data class NotificationItem(
 
 @Composable
 fun NotificationsScreen(
-    accessToken: String? = null,
+    accessToken: String?,
     modifier: Modifier = Modifier,
     onBackClick: () -> Unit = {},
     onNotificationHeaderClick: () -> Unit = {},
     onNotificationItemClick: (NotificationItem) -> Unit = {}
 ) {
-    // Local sample notifications matching Figma design
+    val coroutineScope = rememberCoroutineScope()
+
     var notifications by remember {
-        mutableStateOf(
-            listOf(
-                NotificationItem(
-                    id = "1",
-                    title = "Digital pass available",
-                    message = "Your pass for Cloud Foundations Workshop is ready.",
-                    timestamp = "9:42 AM",
-                    hasClockIcon = true,
-                    isToday = true
-                ),
-                NotificationItem(
-                    id = "2",
-                    title = "Faculty Approved your request",
-                    message = "Cloud Foundations Workshop ┬╖ 12 Jun 2025",
-                    timestamp = "9:40 AM",
-                    hasClockIcon = true,
-                    isToday = true
-                ),
-                NotificationItem(
-                    id = "3",
-                    title = "Permission expiring soon",
-                    message = "Your internship permission ends at 2:00 PM today.",
-                    timestamp = "8:15 AM",
-                    hasClockIcon = true,
-                    isToday = true
-                ),
-                NotificationItem(
-                    id = "4",
-                    title = "Request submitted",
-                    message = "Internship at Nexora Labs was sent to faculty review.",
-                    timestamp = "Yesterday",
-                    hasClockIcon = false,
-                    isToday = false
-                ),
-                NotificationItem(
-                    id = "5",
-                    title = "Permission expired",
-                    message = "Your earlier permission has expired.",
-                    timestamp = "",
-                    hasClockIcon = false,
-                    isToday = false
-                )
-            )
-        )
+        mutableStateOf<List<NotificationItem>>(emptyList())
+    }
+    var isLoading by remember { mutableStateOf(true) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var page by remember { mutableStateOf(1) }
+    var isRefreshing by remember { mutableStateOf(false) }
+
+    val unreadCount = notifications.count { !it.isRead }
+    val allRead = notifications.isNotEmpty() && notifications.all { it.isRead }
+
+    fun loadNotifications() {
+        coroutineScope.launch {
+            isLoading = true
+            errorMessage = null
+            val token = accessToken ?: return@launch
+            val result = com.edupass.app.data.repository.NotificationRepository()
+                .getNotifications(accessToken = token, page = page, pageSize = 20)
+            result.onSuccess { list ->
+                notifications = list.map { dto ->
+                    NotificationItem(
+                        id = dto.id,
+                        title = dto.title,
+                        message = dto.message,
+                        timestamp = dto.created_at,
+                        hasClockIcon = true,
+                        isRead = dto.is_read,
+                        isToday = true,
+                        eventType = dto.event_type,
+                        requestId = dto.request_id
+                    )
+                }
+                isLoading = false
+                isRefreshing = false
+            }.onFailure { err ->
+                isLoading = false
+                isRefreshing = false
+                if (err.message?.isNotBlank() == true) {
+                    errorMessage = err.message
+                } else {
+                    errorMessage = "Unable to load notifications."
+                }
+            }
+        }
     }
 
-    val todayNotifications = remember(notifications) { notifications.filter { it.isToday } }
-    val earlierNotifications = remember(notifications) { notifications.filter { !it.isToday } }
-    val allRead = remember(notifications) { notifications.all { it.isRead } }
+    fun markAsRead(notificationId: String) {
+        coroutineScope.launch {
+            val token = accessToken ?: return@launch
+            val result = com.edupass.app.data.repository.NotificationRepository()
+                .markAsRead(accessToken = token, notificationId = notificationId)
+            result.onSuccess {
+                notifications = notifications.map {
+                    if (it.id == notificationId) it.copy(isRead = true) else it
+                }
+            }.onFailure {
+                // Silent failure - read status will sync on next refresh
+            }
+        }
+    }
+
+    fun markAllAsRead() {
+        coroutineScope.launch {
+            val token = accessToken ?: return@launch
+            val result = com.edupass.app.data.repository.NotificationRepository()
+                .markAllAsRead(accessToken = token)
+            result.onSuccess {
+                notifications = notifications.map { it.copy(isRead = true) }
+            }.onFailure {
+                // Silent failure - read status will sync on next refresh
+            }
+        }
+    }
+
+    fun onItemClick(item: NotificationItem) {
+        if (!item.isRead) {
+            markAsRead(item.id)
+        }
+        onNotificationItemClick(item)
+    }
+
+    // Initial load
+    var initialized by remember { mutableStateOf(false) }
+    if (!initialized) {
+        initialized = true
+        loadNotifications()
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = EduPassScreenBg,
         topBar = {
-            // Keep shared top header unchanged (no back arrow in header)
             EduPassTopHeader(onNotificationClick = onNotificationHeaderClick)
         }
     ) { innerPadding ->
@@ -155,83 +197,130 @@ fun NotificationsScreen(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            // 2. "Today" Section Header + Active "Mark as read" action right above messages
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Today",
-                    color = EduPassNavy,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold
-                )
-
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = if (allRead) Color(0xFFF1F5F9) else EduPassBlue.copy(alpha = 0.12f),
-                    border = BorderStroke(
-                        1.dp,
-                        if (allRead) EduPassCardBorder else EduPassBlue.copy(alpha = 0.35f)
-                    ),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .clickable(enabled = !allRead) {
-                            notifications = notifications.map { it.copy(isRead = true) }
-                        }
+            // 2. Unread count badge
+            if (unreadCount > 0) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (allRead) "All read" else "Mark as read",
-                        color = if (allRead) EduPassTextMuted else EduPassBlue,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        text = "$unreadCount unread",
+                        color = EduPassNavy,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold
                     )
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = EduPassBlue.copy(alpha = 0.12f),
+                        border = BorderStroke(
+                            1.dp,
+                            EduPassBlue.copy(alpha = 0.35f)
+                        ),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .clickable(enabled = !allRead) {
+                                markAllAsRead()
+                            }
+                    ) {
+                        Text(
+                            text = if (allRead) "All read" else "Mark all as read",
+                            color = EduPassBlue,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
                 }
+                Spacer(modifier = Modifier.height(14.dp))
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // 3. "Today" Notification Cards
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                todayNotifications.forEach { item ->
-                    NotificationCard(
-                        item = item,
-                        onClick = {
-                            notifications = notifications.map {
-                                if (it.id == item.id) it.copy(isRead = true) else it
-                            }
-                            onNotificationItemClick(item)
-                        }
+            // 3. Loading / Empty / Error / Content
+            if (isLoading && notifications.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = 48.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Loading notifications…",
+                        color = EduPassTextSecondary,
+                        fontSize = 14.sp
                     )
                 }
-            }
-
-            Spacer(modifier = Modifier.height(26.dp))
-
-            // 4. "Earlier" Section Header
-            Text(
-                text = "Earlier",
-                color = EduPassNavy,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold
-            )
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // 5. "Earlier" Notification Cards
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                earlierNotifications.forEach { item ->
-                    NotificationCard(
-                        item = item,
-                        onClick = {
-                            notifications = notifications.map {
-                                if (it.id == item.id) it.copy(isRead = true) else it
-                            }
-                            onNotificationItemClick(item)
+            } else if (notifications.isEmpty() && errorMessage == null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = 48.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        modifier = Modifier.align(Alignment.Center),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Image(
+                            imageVector = NotificationIcons.Empty,
+                            contentDescription = "No notifications",
+                            modifier = Modifier.size(64.dp)
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            text = "No notifications yet",
+                            color = EduPassTextMuted,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "You’ll see new permission updates here.",
+                            color = EduPassTextMuted,
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+            } else if (errorMessage != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = 48.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        modifier = Modifier.align(Alignment.Center),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = errorMessage ?: "Unable to load notifications.",
+                            color = EduPassTextSecondary,
+                            fontSize = 14.sp
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = EduPassBlue.copy(alpha = 0.1f),
+                            modifier = Modifier.clickable { loadNotifications() }
+                        ) {
+                            Text(
+                                text = "Retry",
+                                color = EduPassBlue,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                            )
                         }
-                    )
+                    }
+                }
+            } else {
+                // Content - notifications list with pull-to-refresh simulated
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    notifications.forEach { item ->
+                        NotificationCard(
+                            item = item,
+                            onClick = { onItemClick(item) }
+                        )
+                    }
                 }
             }
 
@@ -239,7 +328,6 @@ fun NotificationsScreen(
         }
     }
 }
-
 
 // ---------------------------------------------------------------------------
 // Blue Notification Banner
@@ -340,7 +428,6 @@ private fun NotificationCard(
                 .padding(horizontal = 18.dp, vertical = 16.dp),
             verticalAlignment = Alignment.Top
         ) {
-            // Optional clock icon (shown for Today items per reference)
             if (item.hasClockIcon) {
                 Image(
                     imageVector = NotificationIcons.Clock,
@@ -442,6 +529,27 @@ private object NotificationIcons {
         lineTo(12f, 12f)
         lineTo(15.5f, 14.5f)
     }.build()
+
+    val Empty: ImageVector = ImageVector.Builder(
+        name = "Empty",
+        defaultWidth = 64.dp,
+        defaultHeight = 64.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).path(
+        stroke = SolidColor(EduPassCardBorder.copy(alpha = 0.3f)),
+        strokeLineWidth = 1.5f
+    ) {
+        moveTo(2f, 12f)
+        curveTo(2f, 6.48f, 6.48f, 2f, 12f, 2f)
+        curveTo(17.52f, 2f, 22f, 6.48f, 22f, 12f)
+        curveTo(22f, 17.52f, 17.52f, 22f, 12f, 22f)
+        curveTo(6.48f, 22f, 2f, 17.52f, 2f, 12f)
+        close()
+        moveTo(12f, 7f)
+        lineTo(12f, 12f)
+        lineTo(15.5f, 14.5f)
+    }.build()
 }
 
 // ---------------------------------------------------------------------------
@@ -456,8 +564,9 @@ private object NotificationIcons {
 @Composable
 fun NotificationsScreenPreview() {
     EduPassTheme {
-        NotificationsScreen()
+        NotificationsScreen(
+            accessToken = null,
+            onBackClick = {}
+        )
     }
 }
-
-

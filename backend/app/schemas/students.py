@@ -10,13 +10,14 @@ class UpdateStudentRequest(BaseModel):
     semester: int | None = Field(default=None, ge=1, le=8)
     is_active: bool
 
-    @field_validator("full_name", "roll_number")
+    @field_validator("full_name", "roll_number", mode="before")
     @classmethod
     def trim_required_text(cls, value: str) -> str:
-        value = value.strip()
-        if len(value) < 2:
-            raise ValueError("Must contain at least 2 non-whitespace characters")
+        if isinstance(value, str):
+            return value.strip()
         return value
+
+
 class CreateStudentRequest(BaseModel):
     college_id: str = Field(
         min_length=2,
@@ -29,10 +30,18 @@ class CreateStudentRequest(BaseModel):
     section_id: UUID
     semester: int | None = Field(default=None, ge=1, le=8)
 
-    @field_validator("college_id", "full_name", "roll_number")
+    @field_validator("college_id", "full_name", "roll_number", mode="before")
     @classmethod
     def trim_required_text(cls, value: str) -> str:
-        value = value.strip()
-        if len(value) < 2:
-            raise ValueError("Must contain at least 2 non-whitespace characters")
+        if isinstance(value, str):
+            return value.strip()
         return value
+
+
+class StudentStatusUpdate(BaseModel):
+    is_active: bool
+
+
+class StudentSectionChangeRequest(BaseModel):
+    section_id: UUID
+    semester: int | None = Field(default=None, ge=1, le=8)

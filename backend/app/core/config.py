@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     SUPABASE_SERVICE_ROLE_KEY: str
     FIREBASE_PROJECT_ID: str | None = None
     WEBHOOK_SECRET: str
+    WORKFLOW_NOTIFICATIONS_ENABLED: bool = False
 
     model_config = SettingsConfigDict(
         env_file=BACKEND_DIR / ".env",

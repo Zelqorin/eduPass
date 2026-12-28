@@ -1,6 +1,7 @@
 
 import base64
 import binascii
+import logging
 import re
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
@@ -10,6 +11,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from app.core.permissions import require_roles
 from app.core.supabase import admin_supabase
 from app.schemas.permissions import PermissionCreate, PermissionDocumentUpload
+from app.services.workflow_notifications import notify_submission
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/student", tags=["Student"])
 
@@ -84,9 +88,28 @@ def create_permission(
             },
         ).execute()
 
+        request_id = result.data
+
+        # Trigger workflow notifications (best-effort; never breaks submission).
+        try:
+            request_row = (
+                admin_supabase.table("permission_requests")
+                .select("id, student_id, section_id")
+                .eq("id", request_id)
+                .maybe_single()
+                .execute()
+            ).data
+            if request_row:
+                notify_submission(request_row)
+        except Exception:
+            logger.warning(
+                "Workflow notification failed for submitted request %s",
+                request_id,
+            )
+
         return {
             "message": "Permission request submitted",
-            "request_id": result.data,
+            "request_id": request_id,
         }
 
     except Exception:

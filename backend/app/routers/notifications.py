@@ -1,5 +1,5 @@
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.core.permissions import require_roles
 from app.core.supabase import admin_supabase
@@ -12,14 +12,20 @@ def get_notifications(
     user: dict = Depends(require_roles(
         "student", "faculty", "hod", "principal", "admin"
     )),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
 ):
-    return (
+    query = (
         admin_supabase.table("notifications")
         .select("*")
         .eq("user_id", user["id"])
         .order("created_at", desc=True)
-        .execute()
-    ).data
+    )
+
+    offset = (page - 1) * page_size
+    query = query.range(offset, offset + page_size - 1)
+
+    return query.execute().data
 
 
 @router.patch("/read-all")
