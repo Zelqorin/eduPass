@@ -37,13 +37,19 @@ def register_device(
         raise HTTPException(400, "Invalid device type")
 
     try:
-        existing = (
+        existing_response = (
             admin_supabase.table("device_tokens")
             .select("id")
             .eq("fcm_token", data.fcm_token)
             .maybe_single()
             .execute()
-        ).data
+        )
+
+        # Handle None response object or None .data (no existing token).
+        # Both mean "no existing token" and we should proceed to insert.
+        existing = None
+        if existing_response is not None:
+            existing = getattr(existing_response, "data", None)
 
         if existing:
             result = (
