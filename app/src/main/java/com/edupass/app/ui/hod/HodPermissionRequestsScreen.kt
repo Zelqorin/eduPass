@@ -160,6 +160,14 @@ fun HodPermissionRequestsScreen(
             .fillMaxSize()
             .imePadding(),
         containerColor = HodQueueColors.PageBg,
+        topBar = {
+            Surface(
+                color = HodQueueColors.PageBg,
+                shadowElevation = 4.dp
+            ) {
+                EduPassTopHeader(onNotificationClick = onNotificationClick)
+            }
+        },
         bottomBar = {
             Box(
                 modifier = Modifier
@@ -183,10 +191,6 @@ fun HodPermissionRequestsScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            item {
-                EduPassTopHeader(onNotificationClick = onNotificationClick)
-            }
-
             item {
                 HodQueueHeroCard(
                     departmentName = resolvedDeptLabel,
