@@ -1069,6 +1069,113 @@ class WorkflowNotificationServiceTests(unittest.TestCase):
         fake_send.assert_called_once()
 
 
+    # ------------------------------------------------------------------
+    # BATCH 9E: Duplicate-check None response handling
+    # ------------------------------------------------------------------
+    def test_notify_workflow_event_existing_none_proceeds_to_insert(self):
+        """TASK: notify_workflow_event proceeds to insert when duplicate-check
+        execute() returns None (existing is None)."""
+        from app.services.workflow_notifications import (
+            notify_workflow_event, EVENT_SUBMITTED
+        )
+        fake_send = MagicMock(return_value={
+            "sent": 1, "failed": 0, "skipped": False, "reason": None
+        })
+
+        # Duplicate-check execute() returns None.
+        mock_sb = MagicMock()
+        mock_sb.table.return_value.select.return_value.eq.return_value.eq.return_value.eq.return_value.maybe_single.return_value.execute.return_value = None
+
+        sb = self._sb_with(
+            permission_requests=self.request,
+            profiles=[self.student_profile],
+            notifications=[],
+        )
+
+        with patch(
+            "app.services.workflow_notifications.admin_supabase", mock_sb
+        ), patch(
+            "app.services.workflow_notifications.send_push_notification", fake_send
+        ):
+            result = notify_workflow_event(
+                user_id=self.student_id,
+                event_type=EVENT_SUBMITTED,
+                request_id=self.request_id,
+                title="Test",
+                message="Test message",
+            )
+
+        # Not treated as duplicate; proceeds to insert.
+        self.assertTrue(result["persisted"])
+        self.assertFalse(result["skipped"])
+        self.assertIsNone(result["reason"])
+        fake_send.assert_called_once()
+
+    def test_notify_workflow_event_existing_data_none_proceeds_to_insert(self):
+        """TASK: notify_workflow_event proceeds to insert when existing.data
+        is None (execute() returns object with data=None)."""
+        from app.services.workflow_notifications import (
+            notify_workflow_event, EVENT_SUBMITTED
+        )
+        fake_send = MagicMock(return_value={
+            "sent": 1, "failed": 0, "skipped": False, "reason": None
+        })
+
+        # Duplicate-check execute() returns object with data=None.
+        mock_response = SimpleNamespace(data=None)
+        mock_sb = MagicMock()
+        mock_sb.table.return_value.select.return_value.eq.return_value.eq.return_value.eq.return_value.maybe_single.return_value.execute.return_value = mock_response
+
+        sb = self._sb_with(
+            permission_requests=self.request,
+            profiles=[self.student_profile],
+            notifications=[],
+        )
+
+        with patch(
+            "app.services.workflow_notifications.admin_supabase", mock_sb
+        ), patch(
+            "app.services.workflow_notifications.send_push_notification", fake_send
+        ):
+            result = notify_workflow_event(
+                user_id=self.student_id,
+                event_type=EVENT_SUBMITTED,
+                request_id=self.request_id,
+                title="Test",
+                message="Test message",
+            )
+
+        # Not treated as duplicate; proceeds to insert.
+        self.assertTrue(result["persisted"])
+        self.assertFalse(result["skipped"])
+        self.assertIsNone(result["reason"])
+        fake_send.assert_called_once()
+
+    def test_notify_workflow_event_query_exception_propagates(self):
+        """TASK: A duplicate-check query exception propagates; it is not
+        swallowed or treated as "no duplicate"."""
+        from app.services.workflow_notifications import (
+            notify_workflow_event, EVENT_SUBMITTED
+        )
+
+        mock_sb = MagicMock()
+        mock_sb.table.return_value.select.return_value.eq.return_value.eq.return_value.eq.return_value.maybe_single.return_value.execute.side_effect = (
+            Exception("Database connection failed")
+        )
+
+        with patch(
+            "app.services.workflow_notifications.admin_supabase", mock_sb
+        ):
+            with self.assertRaises(Exception) as ctx:
+                notify_workflow_event(
+                    user_id=self.student_id,
+                    event_type=EVENT_SUBMITTED,
+                    request_id=self.request_id,
+                    title="Test",
+                    message="Test message",
+                )
+        self.assertIn("Database connection failed", str(ctx.exception))
+
 class WorkflowNotificationRouterTests(unittest.TestCase):
     """Integration tests: workflow triggers via the API routers."""
 

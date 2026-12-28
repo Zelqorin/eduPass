@@ -131,7 +131,9 @@ def notify_workflow_event(
         .maybe_single()
         .execute()
     )
-    if existing.data:
+    # Guard against None response object or None .data (no matching row).
+    # Both mean "no existing notification" and we should proceed to insert.
+    if existing is not None and getattr(existing, "data", None):
         return {
             "persisted": False,
             "sent": 0,
