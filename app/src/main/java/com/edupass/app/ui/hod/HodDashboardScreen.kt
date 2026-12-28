@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -50,7 +51,7 @@ private data class HodStat(
     val chipBg: Color,
     val badgeBg: Color,
     val badgeText: Color,
-    val icon: Int
+    val icon: ImageVector
 )
 
 @Composable
@@ -77,19 +78,23 @@ fun HodDashboardScreen(
     val stats = listOf(
         HodStat(
             "Pending requests", pendingCount.toString(), "Pending", FacultyColors.Blue,
-            FacultyColors.AmberSoft, FacultyColors.AmberSoft, FacultyColors.Amber, 0
+            FacultyColors.AmberSoft, FacultyColors.AmberSoft, FacultyColors.Amber,
+            FacultyIcons.Clock(FacultyColors.Amber)
         ),
         HodStat(
             "Approved", approvedCount.toString(), "Approved", FacultyColors.Teal,
-            FacultyColors.AquaSoft, FacultyColors.TealSoft, FacultyColors.Teal, 1
+            FacultyColors.AquaSoft, FacultyColors.TealSoft, FacultyColors.Teal,
+            FacultyIcons.CheckCircle(FacultyColors.Teal)
         ),
         HodStat(
             "Department sections", sectionsCount.toString(), "Sections", FacultyColors.Blue,
-            FacultyColors.BluePale, FacultyColors.BluePale, FacultyColors.Blue, 2
+            FacultyColors.BluePale, FacultyColors.BluePale, FacultyColors.Blue,
+            FacultyIcons.People(FacultyColors.Blue)
         ),
         HodStat(
             "Rejected", rejectedCount.toString(), "Rejected", FacultyColors.Blue,
-            FacultyColors.NeutralSoft, FacultyColors.NeutralSoft, FacultyColors.Slate, 3
+            FacultyColors.NeutralSoft, FacultyColors.NeutralSoft, FacultyColors.Slate,
+            FacultyIcons.Alert(FacultyColors.Slate)
         )
     )
 
@@ -283,12 +288,7 @@ private fun HodStatCard(
             .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 11.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            val icon = when (stat.icon) {
-                0 -> FacultyIcons.Clock(FacultyColors.Amber)
-                1 -> FacultyIcons.CheckCircle(FacultyColors.Teal)
-                2 -> FacultyIcons.People(FacultyColors.Blue)
-                else -> FacultyIcons.Alert(FacultyColors.Slate)
-            }
+            val icon = stat.icon
             FacultyIconChip(icon = icon, background = stat.chipBg, size = 22, iconSize = 14)
             Spacer(modifier = Modifier.width(9.dp))
             Text(

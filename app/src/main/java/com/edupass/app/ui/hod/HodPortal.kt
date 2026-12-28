@@ -9,6 +9,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -74,6 +75,11 @@ fun HodPortal(
     var showRequests by remember { mutableStateOf(false) }
     var selectedRequest by remember { mutableStateOf<FacultyRequestDetailDto?>(null) }
 
+    // Sync hodRequestDetail prop into local state so ReviewRequestScreen can show
+    LaunchedEffect(hodRequestDetail) {
+        selectedRequest = hodRequestDetail
+    }
+
     // BackHandler priority: notifications overlay > review detail > requests list > tab navigation
     BackHandler(enabled = showNotifications) {
         showNotifications = false
@@ -136,21 +142,35 @@ fun HodPortal(
                 },
             )
         } else if (showRequests) {
-            PermissionRequestsScreen(
+            HodPermissionRequestsScreen(
                 requests = hodRequests,
                 isLoading = isLoadingHodRequests,
                 errorMessage = hodRequestsError,
-                showBottomBar = false,
+                departmentName = resolveHodDepartmentName(hodName, dashboard?.department_name),
+                pendingCount = hodRequests.count {
+                    it.status.contains("pending", ignoreCase = true) ||
+                        it.status.contains("awaiting", ignoreCase = true)
+                },
+                studentCount = null,
                 onRetryClick = onLoadHodRequests,
                 onNotificationClick = { showNotifications = true },
                 onRequestClick = { requestId ->
-                    selectedRequest = null
                     onLoadHodRequestDetail(requestId)
                 },
-                onHomeTabClick = { showRequests = false; activeTab = HodTab.HOME },
-                onSectionsTabClick = { showRequests = false; activeTab = HodTab.HOME },
-                onLiveTabClick = { showRequests = false; activeTab = HodTab.HOME },
-                onProfileTabClick = { showRequests = false; activeTab = HodTab.HOME },
+                bottomBar = {
+                    HodBottomNavBar(
+                        selectedTabIndex = 0,
+                        onTabSelected = { index ->
+                            showRequests = false
+                            when (index) {
+                                0 -> { activeTab = HodTab.HOME; onHomeTabClick() }
+                                1 -> { activeTab = HodTab.DEPT_REPORTS; onDeptReportsTabClick(); onLoadHodDepartmentActivity() }
+                                2 -> { activeTab = HodTab.LIVE; onLiveTabClick() }
+                                3 -> { activeTab = HodTab.PROFILE; onProfileTabClick() }
+                            }
+                        }
+                    )
+                }
             )
         } else {
             Scaffold(
