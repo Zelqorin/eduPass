@@ -52,7 +52,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.edupass.app.R
 import com.edupass.app.data.remote.dto.PrincipalDepartmentActivityDto
-import com.edupass.app.ui.components.EduPassTopHeader
 import com.edupass.app.ui.theme.EduPassBlue
 import com.edupass.app.ui.theme.EduPassCardBorder
 import com.edupass.app.ui.theme.EduPassNavy
@@ -89,9 +88,6 @@ fun HodDepartmentReportsScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = EduPassScreenBg,
-        topBar = {
-            EduPassTopHeader(showNotificationBell = false)
-        }
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -99,6 +95,7 @@ fun HodDepartmentReportsScreen(
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 12.dp)
+                .padding(top = 28.dp)
                 .padding(bottom = 96.dp),
         horizontalAlignment = Alignment.Start
         ) {

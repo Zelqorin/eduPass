@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -208,7 +209,12 @@ fun HodPortal(
                 modifier = modifier.fillMaxSize(),
                 containerColor = FacultyColors.Background,
                 topBar = {
-                    EduPassTopHeader(onNotificationClick = { showNotifications = true })
+                    Surface(
+                        color = FacultyColors.Background,
+                        shadowElevation = 0.dp
+                    ) {
+                        EduPassTopHeader(onNotificationClick = { showNotifications = true })
+                    }
                 },
                 bottomBar = {
                     HodBottomNavBar(
@@ -233,7 +239,7 @@ fun HodPortal(
                     when (activeTab) {
                         HodTab.HOME -> {
                             HodDashboardScreen(
-                                modifier = Modifier.fillMaxSize().padding(innerPadding).padding(bottom = 96.dp),
+                                modifier = Modifier.fillMaxSize().padding(innerPadding),
                                 hodName = hodName,
                                 dashboard = dashboard,
                                 isLoading = isLoading,
