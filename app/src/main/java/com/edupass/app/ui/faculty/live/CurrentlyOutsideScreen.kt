@@ -53,6 +53,7 @@ fun CurrentlyOutsideScreen(
     students: List<FacultyOutsideStudentDto> = emptyList(),
     isLoading: Boolean = false,
     errorMessage: String? = null,
+    showBottomBar: Boolean = true,
     onRetryClick: () -> Unit = {},
     onNotificationClick: () -> Unit = {},
     onViewPassClick: (String) -> Unit = {},
@@ -84,17 +85,19 @@ fun CurrentlyOutsideScreen(
             EduPassTopHeader(onNotificationClick = onNotificationClick)
         },
         bottomBar = {
-            FacultyBottomNavBar(
-                selectedTabIndex = 2,
-                onTabSelected = { index ->
-                    when (index) {
-                        0 -> onHomeTabClick()
-                        1 -> onSectionsTabClick()
-                        2 -> onLiveTabClick()
-                        3 -> onProfileTabClick()
+            if (showBottomBar) {
+                FacultyBottomNavBar(
+                    selectedTabIndex = 2,
+                    onTabSelected = { index ->
+                        when (index) {
+                            0 -> onHomeTabClick()
+                            1 -> onSectionsTabClick()
+                            2 -> onLiveTabClick()
+                            3 -> onProfileTabClick()
+                        }
                     }
-                }
-            )
+                )
+            }
         }
     ) { innerPadding ->
         Column(
