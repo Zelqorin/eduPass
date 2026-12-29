@@ -2,6 +2,7 @@ package com.edupass.app.ui.student.permission
 
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -12,17 +13,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
@@ -35,13 +34,13 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -49,27 +48,38 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.launch
-import com.edupass.app.R
 import com.edupass.app.data.remote.dto.PermissionTypeDto
+import com.edupass.app.ui.components.EduPassSnackbarHost
+import com.edupass.app.ui.components.EduPassSnackbarTone
 import com.edupass.app.ui.components.EduPassTopHeader
+import com.edupass.app.ui.components.showEduPassSnackbar
 import com.edupass.app.ui.theme.EduPassBlue
 import com.edupass.app.ui.theme.EduPassCardBorder
+import com.edupass.app.ui.theme.EduPassDimens
 import com.edupass.app.ui.theme.EduPassFieldBg
 import com.edupass.app.ui.theme.EduPassFieldBorder
+import com.edupass.app.ui.theme.EduPassInfoBg
 import com.edupass.app.ui.theme.EduPassNavy
+import com.edupass.app.ui.theme.EduPassNeutralSoft
 import com.edupass.app.ui.theme.EduPassRed
 import com.edupass.app.ui.theme.EduPassScreenBg
 import com.edupass.app.ui.theme.EduPassTextMuted
@@ -77,17 +87,19 @@ import com.edupass.app.ui.theme.EduPassTextPrimary
 import com.edupass.app.ui.theme.EduPassTextSecondary
 import com.edupass.app.ui.theme.EduPassTheme
 import com.edupass.app.ui.theme.EduPassWhite
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZoneId
 
 // ---------------------------------------------------------------------------
-// Sample Data Model
+// Data Model
 // ---------------------------------------------------------------------------
 
 data class ApplicantIdentity(
     val studentName: String = "Arjun Kumar",
     val studentId: String = "22CSE1047",
-    val department: String = "Computer Science & Engineering",
+    val department: String = "CSE",
     val year: String = "3rd Year",
     val section: String = "B"
 )
@@ -110,7 +122,16 @@ fun ApplyPermissionScreen(
     onBackClick: () -> Unit = {},
     onNextClick: () -> Unit = {}
 ) {
-    var validationError by remember { mutableStateOf<String?>(null) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
+    val scrollState = rememberScrollState()
+
+    val showFeedback: (String, EduPassSnackbarTone) -> Unit = { message, tone ->
+        coroutineScope.launch {
+            snackbarHostState.showEduPassSnackbar(message = message, tone = tone)
+        }
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -119,141 +140,122 @@ fun ApplyPermissionScreen(
             EduPassTopHeader(
                 showBackButton = true,
                 onBackClick = onBackClick,
-                onNotificationClick = onNotificationClick,
+                onNotificationClick = onNotificationClick
             )
         },
-        bottomBar = {
-            Surface(
-                color = EduPassWhite,
-                shadowElevation = 0.dp,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    HorizontalDivider(thickness = 1.dp, color = EduPassCardBorder)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-                            .padding(horizontal = 20.dp, vertical = 14.dp)
-                    ) {
-                        Button(
-                            onClick = {
-                                val error = validatePermissionDraft(draft)
-                                if (error != null) {
-                                    validationError = error
-                                } else {
-                                    validationError = null
-                                    onNextClick()
-                                }
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = EduPassBlue,
-                                contentColor = EduPassWhite
-                            ),
-                            elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Text(
-                                    text = "Next step",
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "→",
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+        snackbarHost = {
+            EduPassSnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.imePadding()
+            )
         }
     ) { innerPadding ->
-        // Scrollable Content Column
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .background(EduPassScreenBg)
                 .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .consumeWindowInsets(innerPadding)
+                .imePadding()
+                .verticalScroll(scrollState)
+                .padding(
+                    start = EduPassDimens.ScreenPadding,
+                    end = EduPassDimens.ScreenPadding,
+                    top = 12.dp,
+                    bottom = 20.dp
+                ),
             horizontalAlignment = Alignment.Start
         ) {
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // 2. Section Subtitle and Screen Heading
+            // 1. Section Subtitle and Screen Heading (tight header-to-content spacing)
             Text(
                 text = "NEW PERMISSION",
                 color = EduPassTextSecondary,
-                fontSize = 11.5.sp,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 0.8.sp
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = "Request permission",
                 color = EduPassNavy,
-                fontSize = 28.sp,
+                fontSize = 26.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.5).sp
+                letterSpacing = (-0.4).sp
             )
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            // 3. Three-Segment Progress Indicator (Step 1 of 3 active)
+            // 2. Three-Segment Progress Indicator visually connected to the heading
             ThreeStepProgressIndicator(currentStep = 1)
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            // 4. Progress Card
+            // 3. Compact Progress Card
             ProgressCard()
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            // 5. Applicant Identity Card
+            // 4. Redesigned Applicant Identity Card
             ApplicantIdentityCard(applicant = applicant)
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            // 6. Purpose and Schedule Form Card
+            // 5. Purpose and Schedule Form Card
             PermissionDetailsCard(
                 draft = draft,
                 permissionTypes = permissionTypes,
                 isLoadingTypes = isLoadingTypes,
                 typesErrorMessage = typesErrorMessage,
                 onRetryLoadTypes = onRetryLoadTypes,
-                onDraftChange = {
-                    validationError = null
-                    onDraftChange(it)
-                }
+                onDraftChange = onDraftChange,
+                onFeedback = showFeedback
             )
 
-            if (validationError != null) {
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = validationError.orEmpty(),
-                    color = EduPassRed,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(horizontal = 4.dp)
-                )
-            }
-
             Spacer(modifier = Modifier.height(16.dp))
+
+            // 6. Next Step button inside page content (scrolls naturally, never floats over keyboard)
+            Button(
+                onClick = {
+                    focusManager.clearFocus()
+                    val today = LocalDate.now(ZoneId.systemDefault())
+                    val error = validatePermissionDraft(draft, today)
+                    if (error != null) {
+                        showFeedback(error, EduPassSnackbarTone.ERROR)
+                    } else {
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        onNextClick()
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(EduPassDimens.ButtonHeight),
+                shape = RoundedCornerShape(EduPassDimens.ControlCornerRadius),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = EduPassBlue,
+                    contentColor = EduPassWhite
+                ),
+                elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = "Next step",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "\u2192",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
         }
     }
 }
-
 
 // ---------------------------------------------------------------------------
 // 3-Segment Progress Bar
@@ -286,7 +288,7 @@ private fun ThreeStepProgressIndicator(currentStep: Int) {
 @Composable
 private fun ProgressCard() {
     Card(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(EduPassDimens.CardCornerRadius),
         colors = CardDefaults.cardColors(containerColor = EduPassWhite),
         border = BorderStroke(1.dp, EduPassCardBorder),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
@@ -295,27 +297,27 @@ private fun ProgressCard() {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp)
+                .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
             Text(
                 text = "PROGRESS",
                 color = EduPassTextSecondary,
-                fontSize = 11.sp,
+                fontSize = 10.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 0.8.sp
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = "Request details",
                 color = EduPassNavy,
-                fontSize = 18.sp,
+                fontSize = 16.5.sp,
                 fontWeight = FontWeight.Bold
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = "1 of 3 · Details first, review before submission",
+                text = "1 of 3 \u00B7 Details first, review before submission",
                 color = EduPassTextSecondary,
-                fontSize = 13.5.sp,
+                fontSize = 12.5.sp,
                 fontWeight = FontWeight.Normal
             )
         }
@@ -329,7 +331,7 @@ private fun ProgressCard() {
 @Composable
 private fun ApplicantIdentityCard(applicant: ApplicantIdentity) {
     Card(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(EduPassDimens.CardCornerRadius),
         colors = CardDefaults.cardColors(containerColor = EduPassWhite),
         border = BorderStroke(1.dp, EduPassCardBorder),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
@@ -338,117 +340,152 @@ private fun ApplicantIdentityCard(applicant: ApplicantIdentity) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp)
+                .padding(16.dp)
         ) {
             Text(
-                text = "APPLICANT",
+                text = "STUDENT IDENTITY",
                 color = EduPassTextSecondary,
-                fontSize = 11.sp,
+                fontSize = 10.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 0.8.sp
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "Student identity",
+                text = applicant.studentName,
                 color = EduPassNavy,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = applicant.studentId,
+                color = EduPassTextSecondary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(12.dp))
+            HorizontalDivider(thickness = 1.dp, color = EduPassNeutralSoft)
+            Spacer(modifier = Modifier.height(12.dp))
 
-            // Student Name & ID Row
-            Row(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Student",
-                        color = EduPassTextSecondary,
-                        fontSize = 12.5.sp
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = applicant.studentName,
-                        color = EduPassNavy,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Student ID",
-                        color = EduPassTextSecondary,
-                        fontSize = 12.5.sp
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = applicant.studentId,
-                        color = EduPassNavy,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            // Department Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "Department",
-                    color = EduPassNavy,
-                    fontSize = 14.5.sp,
-                    fontWeight = FontWeight.SemiBold
+                AcademicDetailItem(
+                    label = "Department",
+                    value = applicant.department,
+                    modifier = Modifier.weight(1.1f)
                 )
-                Text(
-                    text = applicant.department,
-                    color = EduPassTextSecondary,
-                    fontSize = 13.5.sp
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(30.dp)
+                        .background(EduPassNeutralSoft)
                 )
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-            HorizontalDivider(thickness = 1.dp, color = Color(0xFFF1F5F9))
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Year & Section Row
-            Row(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Year",
-                        color = EduPassNavy,
-                        fontSize = 14.5.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = applicant.year,
-                        color = EduPassTextSecondary,
-                        fontSize = 13.5.sp
-                    )
-                }
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Section",
-                        color = EduPassNavy,
-                        fontSize = 14.5.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = applicant.section,
-                        color = EduPassTextSecondary,
-                        fontSize = 13.5.sp
-                    )
-                }
+                AcademicDetailItem(
+                    label = "Year",
+                    value = applicant.year,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 12.dp)
+                )
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(30.dp)
+                        .background(EduPassNeutralSoft)
+                )
+                AcademicDetailItem(
+                    label = "Section",
+                    value = applicant.section,
+                    modifier = Modifier
+                        .weight(0.8f)
+                        .padding(start = 12.dp)
+                )
             }
         }
     }
+}
+
+@Composable
+private fun AcademicDetailItem(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier.padding(end = 6.dp)) {
+        Text(
+            text = label,
+            color = EduPassTextSecondary,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Normal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = value,
+            color = EduPassNavy,
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Required / Optional Field Label
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun FieldLabel(
+    text: String,
+    required: Boolean = false,
+    optional: Boolean = false
+) {
+    val label = buildAnnotatedString {
+        withStyle(
+            SpanStyle(
+                color = EduPassNavy,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        ) {
+            append(text)
+        }
+        if (required) {
+            withStyle(
+                SpanStyle(
+                    color = EduPassRed,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            ) {
+                append(" *")
+            }
+        } else if (optional) {
+            withStyle(
+                SpanStyle(
+                    color = EduPassTextMuted,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Normal
+                )
+            ) {
+                append(" (Optional)")
+            }
+        }
+    }
+    Text(
+        text = label,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -462,26 +499,39 @@ private fun PermissionDetailsCard(
     isLoadingTypes: Boolean,
     typesErrorMessage: String?,
     onRetryLoadTypes: () -> Unit,
-    onDraftChange: (StudentPermissionDraft) -> Unit
+    onDraftChange: (StudentPermissionDraft) -> Unit,
+    onFeedback: (String, EduPassSnackbarTone) -> Unit
 ) {
     val context = LocalContext.current
+    val density = LocalDensity.current
     val coroutineScope = rememberCoroutineScope()
     val reasonBringIntoView = remember { BringIntoViewRequester() }
     val orgBringIntoView = remember { BringIntoViewRequester() }
     val contactBringIntoView = remember { BringIntoViewRequester() }
-    var dropdownExpanded by remember { mutableStateOf(false) }
 
-    val openDatePicker: (LocalDate, (LocalDate) -> Unit) -> Unit = { initial, onPicked ->
-        DatePickerDialog(
-            context,
-            { _, year, month, dayOfMonth ->
-                onPicked(LocalDate.of(year, month + 1, dayOfMonth))
-            },
-            initial.year,
-            initial.monthValue - 1,
-            initial.dayOfMonth
-        ).show()
-    }
+    var dropdownExpanded by remember { mutableStateOf(false) }
+    var dropdownAnchorWidthPx by remember { mutableIntStateOf(0) }
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (dropdownExpanded) 180f else 0f,
+        label = "PermissionTypeChevronRotation"
+    )
+
+    val openDatePicker: (LocalDate, LocalDate, (LocalDate) -> Unit) -> Unit =
+        { initial, minDate, onPicked ->
+            val zoneId = ZoneId.systemDefault()
+            val safeInitial = if (initial.isBefore(minDate)) minDate else initial
+            val dialog = DatePickerDialog(
+                context,
+                { _, year, month, dayOfMonth ->
+                    onPicked(LocalDate.of(year, month + 1, dayOfMonth))
+                },
+                safeInitial.year,
+                safeInitial.monthValue - 1,
+                safeInitial.dayOfMonth
+            )
+            dialog.datePicker.minDate = localDateToPickerMinDateMillis(minDate, zoneId)
+            dialog.show()
+        }
 
     val openTimePicker: (LocalTime, (LocalTime) -> Unit) -> Unit = { initial, onPicked ->
         TimePickerDialog(
@@ -496,7 +546,7 @@ private fun PermissionDetailsCard(
     }
 
     Card(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(EduPassDimens.CardCornerRadius),
         colors = CardDefaults.cardColors(containerColor = EduPassWhite),
         border = BorderStroke(1.dp, EduPassCardBorder),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
@@ -505,42 +555,50 @@ private fun PermissionDetailsCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp)
+                .padding(16.dp)
         ) {
             Text(
                 text = "PURPOSE AND SCHEDULE",
                 color = EduPassTextSecondary,
-                fontSize = 11.sp,
+                fontSize = 10.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 0.8.sp
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = "Permission details",
                 color = EduPassNavy,
-                fontSize = 18.sp,
+                fontSize = 16.5.sp,
                 fontWeight = FontWeight.Bold
             )
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             // 1. Permission Type Dropdown Selector
-            Text(
-                text = "Permission type",
-                color = EduPassNavy,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Box {
+            FieldLabel(text = "Permission type", required = true)
+            Spacer(modifier = Modifier.height(6.dp))
+            Box(modifier = Modifier.fillMaxWidth()) {
+                val fieldBorderColor = if (dropdownExpanded) EduPassBlue else EduPassFieldBorder
+                val fieldBgColor = if (dropdownExpanded) EduPassWhite else EduPassFieldBg
+
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp)
-                        .background(EduPassFieldBg, RoundedCornerShape(12.dp))
-                        .border(1.dp, EduPassFieldBorder, RoundedCornerShape(12.dp))
-                        .clickable(enabled = permissionTypes.isNotEmpty()) { dropdownExpanded = true }
-                        .padding(horizontal = 16.dp),
+                        .onGloballyPositioned { coordinates ->
+                            dropdownAnchorWidthPx = coordinates.size.width
+                        }
+                        .clip(RoundedCornerShape(EduPassDimens.ControlCornerRadius))
+                        .background(fieldBgColor)
+                        .border(
+                            width = if (dropdownExpanded) 1.5.dp else 1.dp,
+                            color = fieldBorderColor,
+                            shape = RoundedCornerShape(EduPassDimens.ControlCornerRadius)
+                        )
+                        .clickable(enabled = permissionTypes.isNotEmpty()) {
+                            dropdownExpanded = !dropdownExpanded
+                        }
+                        .padding(horizontal = 14.dp),
                     contentAlignment = Alignment.CenterStart
                 ) {
                     Row(
@@ -556,8 +614,13 @@ private fun PermissionDetailsCard(
                                 else -> "Select permission type"
                             },
                             color = if (draft.permissionTypeName.isNotBlank()) EduPassTextPrimary else EduPassTextMuted,
-                            fontSize = 14.5.sp
+                            fontSize = 14.5.sp,
+                            fontWeight = if (draft.permissionTypeName.isNotBlank()) FontWeight.Medium else FontWeight.Normal,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
+                        Spacer(modifier = Modifier.width(8.dp))
                         if (isLoadingTypes) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(16.dp),
@@ -565,29 +628,74 @@ private fun PermissionDetailsCard(
                                 color = EduPassBlue
                             )
                         } else {
-                            Text(
-                                text = "v",
-                                color = EduPassTextSecondary,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold
+                            Image(
+                                imageVector = PermissionFormIcons.ChevronDown,
+                                contentDescription = if (dropdownExpanded) "Collapse options" else "Expand options",
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .rotate(chevronRotation)
                             )
                         }
                     }
                 }
 
+                val menuWidthModifier = if (dropdownAnchorWidthPx > 0) {
+                    Modifier.width(with(density) { dropdownAnchorWidthPx.toDp() })
+                } else {
+                    Modifier.fillMaxWidth()
+                }
+
                 DropdownMenu(
                     expanded = dropdownExpanded,
                     onDismissRequest = { dropdownExpanded = false },
-                    modifier = Modifier.background(EduPassWhite)
+                    shape = RoundedCornerShape(14.dp),
+                    containerColor = EduPassWhite,
+                    border = BorderStroke(1.dp, EduPassCardBorder),
+                    shadowElevation = 2.dp,
+                    modifier = menuWidthModifier
                 ) {
-                    permissionTypes.forEach { type ->
-                        DropdownMenuItem(
-                            text = { Text(text = type.name, color = EduPassNavy, fontSize = 14.sp) },
-                            onClick = {
-                                onDraftChange(draft.withPermissionType(type))
-                                dropdownExpanded = false
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        permissionTypes.forEach { type ->
+                            val isSelected = type.id == draft.permissionTypeId ||
+                                (draft.permissionTypeId.isBlank() && type.name == draft.permissionTypeName)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 44.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (isSelected) EduPassInfoBg else Color.Transparent)
+                                    .clickable {
+                                        onDraftChange(draft.withPermissionType(type))
+                                        dropdownExpanded = false
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = type.name,
+                                    color = if (isSelected) EduPassBlue else EduPassNavy,
+                                    fontSize = 14.sp,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (isSelected) {
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Image(
+                                        imageVector = PermissionFormIcons.CheckSelected,
+                                        contentDescription = "Selected",
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
                             }
-                        )
+                        }
                     }
                 }
             }
@@ -614,172 +722,112 @@ private fun PermissionDetailsCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             // 2. Start Date & End Date Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Start Date
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Start date",
-                        color = EduPassNavy,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .background(EduPassFieldBg, RoundedCornerShape(12.dp))
-                            .border(1.dp, EduPassFieldBorder, RoundedCornerShape(12.dp))
-                            .clickable {
-                                openDatePicker(draft.startDate) { picked ->
-                                    val adjustedEnd = if (draft.endDate.isBefore(picked)) picked else draft.endDate
-                                    onDraftChange(draft.copy(startDate = picked, endDate = adjustedEnd))
+                    FieldLabel(text = "Start date", required = true)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    PickerFieldBox(
+                        text = PermissionDateTimeFormatter.formatDate(draft.startDate),
+                        icon = PermissionFormIcons.Calendar,
+                        onClick = {
+                            val today = LocalDate.now(ZoneId.systemDefault())
+                            openDatePicker(draft.startDate, today) { picked ->
+                                val result = applyStartDateChange(draft, picked, today)
+                                onDraftChange(result.draft)
+                                result.message?.let { message ->
+                                    onFeedback(
+                                        message,
+                                        if (result.isError) EduPassSnackbarTone.ERROR else EduPassSnackbarTone.SUCCESS
+                                    )
                                 }
                             }
-                            .padding(horizontal = 16.dp),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        Text(
-                            text = PermissionDateTimeFormatter.formatDate(draft.startDate),
-                            color = EduPassTextPrimary,
-                            fontSize = 14.5.sp
-                        )
-                    }
+                        }
+                    )
                 }
 
-                // End Date
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "End date",
-                        color = EduPassNavy,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .background(EduPassFieldBg, RoundedCornerShape(12.dp))
-                            .border(1.dp, EduPassFieldBorder, RoundedCornerShape(12.dp))
-                            .clickable {
-                                openDatePicker(draft.endDate) { picked ->
-                                    onDraftChange(draft.copy(endDate = picked))
+                    FieldLabel(text = "End date", required = true)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    PickerFieldBox(
+                        text = PermissionDateTimeFormatter.formatDate(draft.endDate),
+                        icon = PermissionFormIcons.Calendar,
+                        onClick = {
+                            val today = LocalDate.now(ZoneId.systemDefault())
+                            val minimumEnd = minEndDate(draft.startDate, today)
+                            openDatePicker(draft.endDate, minimumEnd) { picked ->
+                                val result = applyEndDateChange(draft, picked, today)
+                                onDraftChange(result.draft)
+                                result.message?.let { message ->
+                                    onFeedback(message, EduPassSnackbarTone.ERROR)
                                 }
                             }
-                            .padding(horizontal = 16.dp),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        Text(
-                            text = PermissionDateTimeFormatter.formatDate(draft.endDate),
-                            color = EduPassTextPrimary,
-                            fontSize = 14.5.sp
-                        )
-                    }
+                        }
+                    )
                 }
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             // 3. Start Time & End Time Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Start Time
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Start time",
-                        color = EduPassNavy,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .background(EduPassFieldBg, RoundedCornerShape(12.dp))
-                            .border(1.dp, EduPassFieldBorder, RoundedCornerShape(12.dp))
-                            .clickable {
-                                openTimePicker(draft.startTime) { picked ->
-                                    onDraftChange(draft.copy(startTime = picked))
-                                }
+                    FieldLabel(text = "Start time", required = true)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    PickerFieldBox(
+                        text = PermissionDateTimeFormatter.formatTime12h(draft.startTime),
+                        icon = PermissionFormIcons.Clock,
+                        onClick = {
+                            openTimePicker(draft.startTime) { picked ->
+                                onDraftChange(draft.copy(startTime = picked))
                             }
-                            .padding(horizontal = 16.dp),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        Text(
-                            text = PermissionDateTimeFormatter.formatTime12h(draft.startTime),
-                            color = EduPassTextPrimary,
-                            fontSize = 14.5.sp
-                        )
-                    }
+                        }
+                    )
                 }
 
-                // End Time
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "End time",
-                        color = EduPassNavy,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .background(EduPassFieldBg, RoundedCornerShape(12.dp))
-                            .border(1.dp, EduPassFieldBorder, RoundedCornerShape(12.dp))
-                            .clickable {
-                                openTimePicker(draft.endTime) { picked ->
-                                    onDraftChange(draft.copy(endTime = picked))
-                                }
+                    FieldLabel(text = "End time", required = true)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    PickerFieldBox(
+                        text = PermissionDateTimeFormatter.formatTime12h(draft.endTime),
+                        icon = PermissionFormIcons.Clock,
+                        onClick = {
+                            openTimePicker(draft.endTime) { picked ->
+                                onDraftChange(draft.copy(endTime = picked))
                             }
-                            .padding(horizontal = 16.dp),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        Text(
-                            text = PermissionDateTimeFormatter.formatTime12h(draft.endTime),
-                            color = EduPassTextPrimary,
-                            fontSize = 14.5.sp
-                        )
-                    }
+                        }
+                    )
                 }
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             // 4. Reason / Description
-            Text(
-                text = "Reason / Description",
-                color = EduPassNavy,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(modifier = Modifier.height(8.dp))
+            FieldLabel(text = "Reason / Description", required = true)
+            Spacer(modifier = Modifier.height(6.dp))
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(100.dp)
+                    .height(92.dp)
                     .bringIntoViewRequester(reasonBringIntoView)
-                    .background(EduPassFieldBg, RoundedCornerShape(12.dp))
-                    .border(1.dp, EduPassFieldBorder, RoundedCornerShape(12.dp))
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .background(EduPassFieldBg, RoundedCornerShape(EduPassDimens.ControlCornerRadius))
+                    .border(1.dp, EduPassFieldBorder, RoundedCornerShape(EduPassDimens.ControlCornerRadius))
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
                 contentAlignment = Alignment.TopStart
             ) {
                 if (draft.reason.isEmpty()) {
                     Text(
                         text = "Briefly explain why you need this permission...",
                         color = EduPassTextMuted,
-                        fontSize = 14.5.sp
+                        fontSize = 14.sp
                     )
                 }
                 BasicTextField(
@@ -794,38 +842,34 @@ private fun PermissionDetailsCard(
                         },
                     textStyle = TextStyle(
                         color = EduPassTextPrimary,
-                        fontSize = 14.5.sp
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp
                     ),
                     cursorBrush = SolidColor(EduPassBlue),
                     maxLines = 4
                 )
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             // 5. Organization / Destination
-            Text(
-                text = "Organization / Destination",
-                color = EduPassNavy,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(modifier = Modifier.height(8.dp))
+            FieldLabel(text = "Organization / Destination", required = true)
+            Spacer(modifier = Modifier.height(6.dp))
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp)
                     .bringIntoViewRequester(orgBringIntoView)
-                    .background(EduPassFieldBg, RoundedCornerShape(12.dp))
-                    .border(1.dp, EduPassFieldBorder, RoundedCornerShape(12.dp))
-                    .padding(horizontal = 16.dp),
+                    .background(EduPassFieldBg, RoundedCornerShape(EduPassDimens.ControlCornerRadius))
+                    .border(1.dp, EduPassFieldBorder, RoundedCornerShape(EduPassDimens.ControlCornerRadius))
+                    .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
                 if (draft.organization.isEmpty()) {
                     Text(
                         text = "Company name or event venue",
                         color = EduPassTextMuted,
-                        fontSize = 14.5.sp
+                        fontSize = 14.sp
                     )
                 }
                 BasicTextField(
@@ -838,37 +882,32 @@ private fun PermissionDetailsCard(
                                 coroutineScope.launch { orgBringIntoView.bringIntoView() }
                             }
                         },
-                    textStyle = TextStyle(color = EduPassTextPrimary, fontSize = 14.5.sp),
+                    textStyle = TextStyle(color = EduPassTextPrimary, fontSize = 14.sp),
                     cursorBrush = SolidColor(EduPassBlue),
                     singleLine = true
                 )
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             // 6. Contact Details (Optional)
-            Text(
-                text = "Contact Details (Optional)",
-                color = EduPassNavy,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(modifier = Modifier.height(8.dp))
+            FieldLabel(text = "Contact Details", optional = true)
+            Spacer(modifier = Modifier.height(6.dp))
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp)
                     .bringIntoViewRequester(contactBringIntoView)
-                    .background(EduPassFieldBg, RoundedCornerShape(12.dp))
-                    .border(1.dp, EduPassFieldBorder, RoundedCornerShape(12.dp))
-                    .padding(horizontal = 16.dp),
+                    .background(EduPassFieldBg, RoundedCornerShape(EduPassDimens.ControlCornerRadius))
+                    .border(1.dp, EduPassFieldBorder, RoundedCornerShape(EduPassDimens.ControlCornerRadius))
+                    .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
                 if (draft.contactDetails.isEmpty()) {
                     Text(
                         text = "Contact person and phone number",
                         color = EduPassTextMuted,
-                        fontSize = 14.5.sp
+                        fontSize = 14.sp
                     )
                 }
                 BasicTextField(
@@ -881,7 +920,7 @@ private fun PermissionDetailsCard(
                                 coroutineScope.launch { contactBringIntoView.bringIntoView() }
                             }
                         },
-                    textStyle = TextStyle(color = EduPassTextPrimary, fontSize = 14.5.sp),
+                    textStyle = TextStyle(color = EduPassTextPrimary, fontSize = 14.sp),
                     cursorBrush = SolidColor(EduPassBlue),
                     singleLine = true
                 )
@@ -890,47 +929,124 @@ private fun PermissionDetailsCard(
     }
 }
 
+@Composable
+private fun PickerFieldBox(
+    text: String,
+    icon: ImageVector,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(50.dp)
+            .clip(RoundedCornerShape(EduPassDimens.ControlCornerRadius))
+            .background(EduPassFieldBg)
+            .border(1.dp, EduPassFieldBorder, RoundedCornerShape(EduPassDimens.ControlCornerRadius))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = text,
+            color = EduPassTextPrimary,
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Image(
+            imageVector = icon,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp)
+        )
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Standalone Vector Icons
 // ---------------------------------------------------------------------------
 
-private object PermissionIcons {
-    val NotificationBell: ImageVector = ImageVector.Builder(
-        name = "NotificationBell",
+private object PermissionFormIcons {
+    val ChevronDown: ImageVector = ImageVector.Builder(
+        name = "ChevronDown",
         defaultWidth = 24.dp,
         defaultHeight = 24.dp,
         viewportWidth = 24f,
         viewportHeight = 24f
     ).path(
-        stroke = SolidColor(EduPassNavy),
-        strokeLineWidth = 1.8f
+        stroke = SolidColor(EduPassTextSecondary),
+        strokeLineWidth = 2f
     ) {
-        moveTo(18f, 8f)
-        curveTo(18f, 5.79f, 16.21f, 4f, 14f, 4f)
-        lineTo(10f, 4f)
-        curveTo(7.79f, 4f, 6f, 5.79f, 6f, 8f)
-        curveTo(6f, 13f, 4f, 15f, 4f, 17f)
-        lineTo(20f, 17f)
-        curveTo(20f, 15f, 18f, 13f, 18f, 8f)
-        close()
-        moveTo(10f, 19f)
-        curveTo(10f, 20.1f, 10.9f, 21f, 12f, 21f)
-        curveTo(13.1f, 21f, 14f, 20.1f, 14f, 19f)
+        moveTo(6f, 9f)
+        lineTo(12f, 15f)
+        lineTo(18f, 9f)
     }.build()
 
-    val BackArrow: ImageVector = ImageVector.Builder(
-        name = "BackArrow",
+    val CheckSelected: ImageVector = ImageVector.Builder(
+        name = "CheckSelected",
         defaultWidth = 24.dp,
         defaultHeight = 24.dp,
         viewportWidth = 24f,
         viewportHeight = 24f
     ).path(
-        stroke = SolidColor(EduPassNavy),
+        stroke = SolidColor(EduPassBlue),
+        strokeLineWidth = 2.4f
+    ) {
+        moveTo(5f, 12.5f)
+        lineTo(10f, 17.5f)
+        lineTo(19f, 7.5f)
+    }.build()
+
+    val Calendar: ImageVector = ImageVector.Builder(
+        name = "CalendarIcon",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).path(
+        stroke = SolidColor(EduPassTextSecondary),
         strokeLineWidth = 1.8f
     ) {
-        moveTo(15f, 18f)
-        lineTo(9f, 12f)
-        lineTo(15f, 6f)
+        moveTo(5f, 6f)
+        lineTo(19f, 6f)
+        curveTo(20.1f, 6f, 21f, 6.9f, 21f, 8f)
+        lineTo(21f, 19f)
+        curveTo(21f, 20.1f, 20.1f, 21f, 19f, 21f)
+        lineTo(5f, 21f)
+        curveTo(3.9f, 21f, 3f, 20.1f, 3f, 19f)
+        lineTo(3f, 8f)
+        curveTo(3f, 6.9f, 3.9f, 6f, 5f, 6f)
+        close()
+        moveTo(3f, 10f)
+        lineTo(21f, 10f)
+        moveTo(8f, 3f)
+        lineTo(8f, 7f)
+        moveTo(16f, 3f)
+        lineTo(16f, 7f)
+    }.build()
+
+    val Clock: ImageVector = ImageVector.Builder(
+        name = "ClockIcon",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).path(
+        stroke = SolidColor(EduPassTextSecondary),
+        strokeLineWidth = 1.8f
+    ) {
+        moveTo(12f, 21f)
+        curveTo(16.97f, 21f, 21f, 16.97f, 21f, 12f)
+        curveTo(21f, 7.03f, 16.97f, 3f, 12f, 3f)
+        curveTo(7.03f, 3f, 3f, 7.03f, 3f, 12f)
+        curveTo(3f, 16.97f, 7.03f, 21f, 12f, 21f)
+        close()
+        moveTo(12f, 7f)
+        lineTo(12f, 12f)
+        lineTo(16f, 14f)
     }.build()
 }
 
@@ -946,6 +1062,17 @@ private object PermissionIcons {
 @Composable
 fun ApplyPermissionScreenPreview() {
     EduPassTheme {
-        ApplyPermissionScreen()
+        ApplyPermissionScreen(
+            permissionTypes = listOf(
+                PermissionTypeDto(id = "1", code = "HACKATHON", name = "Hackathon"),
+                PermissionTypeDto(id = "2", code = "INTERNSHIP", name = "Internship"),
+                PermissionTypeDto(id = "3", code = "OD", name = "On-Duty (OD)")
+            ),
+            draft = StudentPermissionDraft(
+                permissionTypeId = "1",
+                permissionTypeCode = "HACKATHON",
+                permissionTypeName = "Hackathon"
+            )
+        )
     }
 }

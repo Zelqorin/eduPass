@@ -31,6 +31,10 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarVisuals
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -98,7 +102,7 @@ fun EduPassTopHeader(
     modifier: Modifier = Modifier,
     title: String = "VignanPass",
     subtitle: String? = null,
-    containerColor: Color = EduPassScreenBg,
+    containerColor: Color = EduPassInfoBg,
     showBackButton: Boolean = false,
     onBackClick: () -> Unit = {},
     showNotificationBell: Boolean = true,
@@ -115,146 +119,152 @@ fun EduPassTopHeader(
         color = containerColor,
         modifier = modifier.fillMaxWidth()
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(start = startPadding, end = endPadding)
-                .height(60.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(start = startPadding, end = endPadding)
+                    .height(60.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                if (showBackButton) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(
-                                role = Role.Button,
-                                onClickLabel = "Navigate back",
-                                onClick = onBackClick
-                            )
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(11.dp),
-                            color = EduPassWhite,
-                            border = BorderStroke(1.dp, EduPassCardBorder),
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Image(
-                                    imageVector = SharedIcons.BackArrow,
-                                    contentDescription = "Back",
-                                    modifier = Modifier.size(18.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    if (showBackButton) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable(
+                                    role = Role.Button,
+                                    onClickLabel = "Navigate back",
+                                    onClick = onBackClick
                                 )
-                            }
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(4.dp))
-                }
-
-                Image(
-                    painter = painterResource(id = R.drawable.ic_edupass_logo),
-                    contentDescription = "$title Logo",
-                    modifier = Modifier.size(36.dp)
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Column {
-                    Text(
-                        text = title,
-                        color = EduPassNavy,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.2).sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (!subtitle.isNullOrBlank()) {
-                        Text(
-                            text = subtitle,
-                            color = EduPassTextSecondary,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            when {
-                trailingContent != null -> trailingContent()
-                !trailingLabel.isNullOrBlank() -> Text(
-                    text = trailingLabel,
-                    color = EduPassNavy,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1
-                )
-                showNotificationBell -> {
-                    val bellDescription = if (unreadNotificationCount > 0) {
-                        "Notifications, $unreadNotificationCount unread"
-                    } else {
-                        "Notifications"
-                    }
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(
-                                role = Role.Button,
-                                onClickLabel = "Open notifications",
-                                onClick = onNotificationClick
-                            )
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
+                        ) {
                             Surface(
                                 shape = RoundedCornerShape(11.dp),
                                 color = EduPassWhite,
-                                border = BorderStroke(1.dp, EduPassCardBorder),
+                                border = BorderStroke(1.dp, EduPassInfoBorder),
                                 modifier = Modifier.size(36.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Image(
-                                        imageVector = SharedIcons.NotificationBell,
-                                        contentDescription = bellDescription,
+                                        imageVector = SharedIcons.BackArrow,
+                                        contentDescription = "Back",
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
                             }
-                            if (unreadNotificationCount > 0) {
-                                val badgeText = if (unreadNotificationCount > 99) "99+" else unreadNotificationCount.toString()
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .offset(x = 4.dp, y = (-4).dp)
-                                        .defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
-                                        .clip(CircleShape)
-                                        .background(EduPassRed)
-                                        .padding(horizontal = 4.dp)
+                        }
+                        Spacer(modifier = Modifier.width(4.dp))
+                    }
+
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_edupass_logo),
+                        contentDescription = "$title Logo",
+                        modifier = Modifier.size(36.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = title,
+                            color = EduPassNavy,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.2).sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (!subtitle.isNullOrBlank()) {
+                            Text(
+                                text = subtitle,
+                                color = EduPassTextSecondary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                when {
+                    trailingContent != null -> trailingContent()
+                    !trailingLabel.isNullOrBlank() -> Text(
+                        text = trailingLabel,
+                        color = EduPassNavy,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1
+                    )
+                    showNotificationBell -> {
+                        val bellDescription = if (unreadNotificationCount > 0) {
+                            "Notifications, $unreadNotificationCount unread"
+                        } else {
+                            "Notifications"
+                        }
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable(
+                                    role = Role.Button,
+                                    onClickLabel = "Open notifications",
+                                    onClick = onNotificationClick
+                                )
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Surface(
+                                    shape = RoundedCornerShape(11.dp),
+                                    color = EduPassWhite,
+                                    border = BorderStroke(1.dp, EduPassInfoBorder),
+                                    modifier = Modifier.size(36.dp)
                                 ) {
-                                    Text(
-                                        text = badgeText,
-                                        color = EduPassWhite,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1
-                                    )
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Image(
+                                            imageVector = SharedIcons.NotificationBell,
+                                            contentDescription = bellDescription,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                                if (unreadNotificationCount > 0) {
+                                    val badgeText = if (unreadNotificationCount > 99) "99+" else unreadNotificationCount.toString()
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .offset(x = 4.dp, y = (-4).dp)
+                                            .defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
+                                            .clip(CircleShape)
+                                            .background(EduPassRed)
+                                            .padding(horizontal = 4.dp)
+                                    ) {
+                                        Text(
+                                            text = badgeText,
+                                            color = EduPassWhite,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
+            HorizontalDivider(
+                thickness = EduPassDimens.DividerThickness,
+                color = EduPassInfoBorder
+            )
         }
     }
 }
@@ -272,63 +282,68 @@ fun EduPassBottomNavBar(
 ) {
     Surface(
         color = EduPassWhite,
-        border = BorderStroke(1.dp, EduPassCardBorder),
         modifier = modifier.fillMaxWidth()
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .selectableGroup()
-                .padding(horizontal = 6.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            items.forEach { item ->
-                val color = if (item.isSelected) EduPassBlue else EduPassTextMuted
-                val interactionSource = remember { MutableInteractionSource() }
+        Column(modifier = Modifier.fillMaxWidth()) {
+            HorizontalDivider(
+                thickness = EduPassDimens.DividerThickness,
+                color = EduPassCardBorder
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .selectableGroup()
+                    .padding(horizontal = 6.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items.forEach { item ->
+                    val color = if (item.isSelected) EduPassBlue else EduPassTextMuted
+                    val interactionSource = remember { MutableInteractionSource() }
 
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 52.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .selectable(
-                            selected = item.isSelected,
-                            onClick = item.onClick,
-                            role = Role.Tab,
-                            interactionSource = interactionSource,
-                            indication = ripple(
-                                bounded = true,
-                                color = EduPassBlue.copy(alpha = 0.2f)
-                            )
-                        )
-                        .padding(horizontal = 4.dp, vertical = 6.dp)
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (item.isSelected) EduPassInfoBg else Color.Transparent)
-                            .padding(horizontal = 14.dp, vertical = 4.dp)
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .selectable(
+                                selected = item.isSelected,
+                                onClick = item.onClick,
+                                role = Role.Tab,
+                                interactionSource = interactionSource,
+                                indication = ripple(
+                                    bounded = true,
+                                    color = EduPassBlue.copy(alpha = 0.2f)
+                                )
+                            )
+                            .padding(horizontal = 4.dp, vertical = 4.dp)
                     ) {
-                        Image(
-                            imageVector = item.icon,
-                            contentDescription = null,
-                            modifier = Modifier.size(22.dp)
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(if (item.isSelected) EduPassInfoBg else Color.Transparent)
+                                .padding(horizontal = 14.dp, vertical = 3.dp)
+                        ) {
+                            Image(
+                                imageVector = item.icon,
+                                contentDescription = null,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = item.label,
+                            color = color,
+                            fontSize = 11.sp,
+                            fontWeight = if (item.isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text(
-                        text = item.label,
-                        color = color,
-                        fontSize = 11.sp,
-                        fontWeight = if (item.isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
                 }
             }
         }
@@ -1130,4 +1145,156 @@ fun EduPassErrorState(
             }
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// Shared Snackbar Feedback (Batch 1B)
+// ---------------------------------------------------------------------------
+
+/**
+ * Semantic feedback tone for [EduPassSnackbarHost].
+ */
+enum class EduPassSnackbarTone(
+    val containerColor: Color,
+    val borderColor: Color,
+    val iconColor: Color,
+    val textColor: Color
+) {
+    SUCCESS(
+        containerColor = EduPassSuccessSoft,
+        borderColor = EduPassSuccess.copy(alpha = 0.35f),
+        iconColor = EduPassSuccess,
+        textColor = EduPassNavy
+    ),
+    ERROR(
+        containerColor = EduPassErrorSoft,
+        borderColor = EduPassError.copy(alpha = 0.35f),
+        iconColor = EduPassError,
+        textColor = EduPassNavy
+    )
+}
+
+/**
+ * Custom [SnackbarVisuals] carrying an [EduPassSnackbarTone].
+ */
+data class EduPassSnackbarVisuals(
+    override val message: String,
+    val tone: EduPassSnackbarTone = EduPassSnackbarTone.ERROR,
+    override val actionLabel: String? = null,
+    override val withDismissAction: Boolean = false,
+    override val duration: SnackbarDuration = SnackbarDuration.Short
+) : SnackbarVisuals
+
+/**
+ * Dismisses any active snackbar before showing the next one so rapid taps
+ * never queue multiple snackbars for one validation attempt.
+ */
+suspend fun SnackbarHostState.showEduPassSnackbar(
+    message: String,
+    tone: EduPassSnackbarTone = EduPassSnackbarTone.ERROR,
+    duration: SnackbarDuration = SnackbarDuration.Short
+) {
+    currentSnackbarData?.dismiss()
+    showSnackbar(
+        EduPassSnackbarVisuals(
+            message = message,
+            tone = tone,
+            duration = duration
+        )
+    )
+}
+
+/**
+ * Shared styled snackbar host matching VignanPass semantic feedback tokens:
+ * - Success: green checkmark icon
+ * - Error: red exclamation icon
+ */
+@Composable
+fun EduPassSnackbarHost(
+    hostState: SnackbarHostState,
+    modifier: Modifier = Modifier
+) {
+    SnackbarHost(
+        hostState = hostState,
+        modifier = modifier
+    ) { data ->
+        val customVisuals = data.visuals as? EduPassSnackbarVisuals
+        val tone = customVisuals?.tone ?: EduPassSnackbarTone.ERROR
+        Surface(
+            shape = RoundedCornerShape(EduPassDimens.ControlCornerRadius),
+            color = tone.containerColor,
+            border = BorderStroke(EduPassDimens.DividerThickness, tone.borderColor),
+            shadowElevation = 2.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = EduPassDimens.ScreenPaddingCompact, vertical = 10.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(tone.iconColor.copy(alpha = 0.14f))
+                ) {
+                    Image(
+                        imageVector = if (tone == EduPassSnackbarTone.SUCCESS) {
+                            SnackbarIcons.check(tone.iconColor)
+                        } else {
+                            SnackbarIcons.exclamation(tone.iconColor)
+                        },
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+                Text(
+                    text = data.visuals.message,
+                    color = tone.textColor,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+private object SnackbarIcons {
+    fun check(color: Color): ImageVector = ImageVector.Builder(
+        name = "SnackbarCheck",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).path(
+        stroke = SolidColor(color),
+        strokeLineWidth = 2.6f
+    ) {
+        moveTo(5f, 12.5f)
+        lineTo(10f, 17.5f)
+        lineTo(19f, 7.5f)
+    }.build()
+
+    fun exclamation(color: Color): ImageVector = ImageVector.Builder(
+        name = "SnackbarExclamation",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).path(
+        stroke = SolidColor(color),
+        strokeLineWidth = 2.6f
+    ) {
+        moveTo(12f, 5f)
+        lineTo(12f, 13.5f)
+        moveTo(12f, 18f)
+        lineTo(12f, 18.6f)
+    }.build()
 }

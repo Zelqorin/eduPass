@@ -99,6 +99,7 @@ import com.edupass.app.ui.student.permission.RequestReviewData
 import com.edupass.app.ui.student.permission.RequestReviewScreen
 import com.edupass.app.ui.student.permission.StudentPermissionDraft
 import com.edupass.app.ui.student.permission.StudentRequestDetailScreen
+import com.edupass.app.ui.student.permission.normalizeDraftDatesForToday
 import com.edupass.app.ui.student.permission.readDocumentAsBase64
 import com.edupass.app.ui.student.profile.StudentProfileData
 import com.edupass.app.ui.student.profile.StudentProfileScreen
@@ -203,6 +204,9 @@ class MainActivity : ComponentActivity() {
                 AndroidColor.TRANSPARENT
             )
         )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
 
         val intent = intent
         val notificationEventType = intent.getStringExtra("event_type")
@@ -570,14 +574,15 @@ class MainActivity : ComponentActivity() {
                 }
 
                 fun mapToRecentRequest(dto: PermissionRequestDto): RecentRequest {
-                    val typeName = dto.permission_types?.name ?: "Permission"
-                    val title = dto.organization_name?.takeIf { it.isNotBlank() }
-                        ?.let { "$typeName · $it" }
-                        ?: dto.reason.take(48)
-                    val iconType = if (dto.permission_types?.code.equals("INTERNSHIP", ignoreCase = true)) {
-                        RequestIconType.INTERNSHIP
-                    } else {
-                        RequestIconType.WORKSHOP
+                    val typeName = dto.permission_types?.name?.trim()?.takeIf { it.isNotBlank() } ?: "Permission"
+                    val typeCode = dto.permission_types?.code?.trim()?.uppercase().orEmpty()
+                    val iconType = when {
+                        typeCode.contains("INTERNSHIP") -> RequestIconType.INTERNSHIP
+                        typeCode.contains("HACKATHON") -> RequestIconType.HACKATHON
+                        typeCode.contains("MEDICAL") || typeCode.contains("EMERGENCY") -> RequestIconType.MEDICAL
+                        typeCode == "OD" || typeCode.contains("ON_DUTY") -> RequestIconType.ON_DUTY
+                        typeCode.contains("WORKSHOP") || typeCode.contains("SEMINAR") -> RequestIconType.WORKSHOP
+                        else -> RequestIconType.GENERAL
                     }
                     val status = when (dto.status.lowercase()) {
                         "approved", "completed" -> RequestStatus.APPROVED
@@ -586,8 +591,8 @@ class MainActivity : ComponentActivity() {
                     }
                     return RecentRequest(
                         id = dto.id,
-                        title = title,
-                        timeSlot = PermissionDateTimeFormatter.formatIsoRangeCompact(dto.start_at, dto.end_at),
+                        title = typeName,
+                        timeSlot = PermissionDateTimeFormatter.formatIsoRecentRequestSchedule(dto.start_at, dto.end_at),
                         status = status,
                         iconType = iconType
                     )
@@ -1444,7 +1449,8 @@ class MainActivity : ComponentActivity() {
                 } ?: "Year Unavailable"
                 
                 val studentDetailsLine = academicProfile?.let {
-                    "$studentYear · ${it.department} · Section ${it.section}"
+                    val deptCode = it.department_code.trim().ifBlank { it.department }
+                    "$studentYear · $deptCode · Section ${it.section}"
                 } ?: "Academic details unavailable"
 
                 val onPrincipalSectionsUnavailable: () -> Unit = {
@@ -1784,6 +1790,7 @@ class MainActivity : ComponentActivity() {
 
                             onApplyPermissionClick = {
                                 submitPermissionError = null
+                                permissionDraft = normalizeDraftDatesForToday(permissionDraft)
                                 currentScreen = Screen.ApplyPermission
                             },
 
@@ -1843,7 +1850,10 @@ class MainActivity : ComponentActivity() {
                         val applicantIdentity = ApplicantIdentity(
                             studentName = studentFullName,
                             studentId = loggedInStudentProfile?.roll_number ?: loggedInStudentRoll,
-                            department = loggedInStudentProfile?.department ?: "Unavailable",
+                            department = loggedInStudentProfile?.department_code?.trim()
+                                ?.ifBlank { loggedInStudentProfile?.department.orEmpty() }
+                                ?.ifBlank { "Unavailable" }
+                                ?: "Unavailable",
                             year = studentYear,
                             section = loggedInStudentProfile?.section ?: "Unavailable"
                         )

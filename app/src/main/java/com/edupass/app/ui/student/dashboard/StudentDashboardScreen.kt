@@ -49,12 +49,21 @@ import com.edupass.app.ui.faculty.FacultyColors
 import com.edupass.app.ui.shared.CrAssignmentStore
 import com.edupass.app.ui.theme.EduPassBlue
 import com.edupass.app.ui.theme.EduPassCardBorder
+import com.edupass.app.ui.theme.EduPassError
+import com.edupass.app.ui.theme.EduPassErrorSoft
 import com.edupass.app.ui.theme.EduPassInfoBg
 import com.edupass.app.ui.theme.EduPassInfoBorder
 import com.edupass.app.ui.theme.EduPassNavy
+import com.edupass.app.ui.theme.EduPassNeutralSoft
 import com.edupass.app.ui.theme.EduPassScreenBg
+import com.edupass.app.ui.theme.EduPassSuccess
+import com.edupass.app.ui.theme.EduPassSuccessSoft
+import com.edupass.app.ui.theme.EduPassTeal
+import com.edupass.app.ui.theme.EduPassTealSoft
 import com.edupass.app.ui.theme.EduPassTextSecondary
 import com.edupass.app.ui.theme.EduPassTheme
+import com.edupass.app.ui.theme.EduPassWarning
+import com.edupass.app.ui.theme.EduPassWarningSoft
 import com.edupass.app.ui.theme.EduPassWhite
 
 // ---------------------------------------------------------------------------
@@ -62,9 +71,9 @@ import com.edupass.app.ui.theme.EduPassWhite
 // ---------------------------------------------------------------------------
 
 enum class RequestStatus(val label: String, val badgeBg: Color, val badgeText: Color) {
-    APPROVED("Approved", Color(0xFFDCFCE7), Color(0xFF15803D)),
-    PENDING("Pending", Color(0xFFFEF3C7), Color(0xFFB45309)),
-    REJECTED("Rejected", Color(0xFFFEE2E2), Color(0xFFB91C1C))
+    APPROVED("Approved", EduPassSuccessSoft, EduPassSuccess),
+    PENDING("Pending", EduPassWarningSoft, EduPassWarning),
+    REJECTED("Rejected", EduPassErrorSoft, EduPassError)
 }
 
 data class RecentRequest(
@@ -75,7 +84,7 @@ data class RecentRequest(
     val iconType: RequestIconType
 )
 
-enum class RequestIconType { WORKSHOP, INTERNSHIP }
+enum class RequestIconType { WORKSHOP, INTERNSHIP, HACKATHON, ON_DUTY, MEDICAL, GENERAL }
 
 data class CollegeEvent(
     val id: String,
@@ -165,7 +174,7 @@ fun StudentDashboardScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp)
+                .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 12.dp)
         ) {
             // 1. Greeting Section
             Row(
@@ -210,7 +219,9 @@ fun StudentDashboardScreen(
                 text = studentDetails,
                 color = EduPassTextSecondary,
                 fontSize = 14.sp,
-                fontWeight = FontWeight.Normal
+                fontWeight = FontWeight.Normal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
 
             Spacer(modifier = Modifier.height(18.dp))
@@ -313,7 +324,7 @@ fun StudentDashboardScreen(
                     }
                 }
                 else -> {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         recentRequests.forEach { request ->
                             RecentRequestItemView(
                                 item = request,
@@ -374,7 +385,7 @@ fun StudentDashboardScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(8.dp))
         }
     }
 }
@@ -606,71 +617,84 @@ private fun RecentRequestItemView(
     item: RecentRequest,
     onClick: () -> Unit
 ) {
+    val (iconBg, iconVector) = when (item.iconType) {
+        RequestIconType.WORKSHOP -> EduPassTealSoft to DashboardIcons.CalendarOutline
+        RequestIconType.INTERNSHIP -> EduPassWarningSoft to DashboardIcons.BriefcaseOutline
+        RequestIconType.HACKATHON -> EduPassInfoBg to DashboardIcons.HackathonBolt
+        RequestIconType.ON_DUTY -> EduPassSuccessSoft to DashboardIcons.OnDutyBadge
+        RequestIconType.MEDICAL -> EduPassErrorSoft to DashboardIcons.MedicalCross
+        RequestIconType.GENERAL -> EduPassNeutralSoft to DashboardIcons.DocumentOutline
+    }
+
+    val cardShape = RoundedCornerShape(14.dp)
+
     Card(
-        shape = RoundedCornerShape(18.dp),
+        shape = cardShape,
         colors = CardDefaults.cardColors(containerColor = EduPassWhite),
         border = BorderStroke(1.dp, EduPassCardBorder),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onClick() }
+            .clip(cardShape)
+            .clickable(onClick = onClick)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Icon container
-            val iconBg = if (item.iconType == RequestIconType.WORKSHOP) Color(0xFFE0F7F6) else Color(0xFFFEF3C7)
-
             Box(
                 modifier = Modifier
-                    .size(42.dp)
-                    .background(iconBg, RoundedCornerShape(12.dp)),
+                    .size(36.dp)
+                    .background(iconBg, RoundedCornerShape(10.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Image(
-                    imageVector = if (item.iconType == RequestIconType.WORKSHOP) DashboardIcons.CalendarOutline else DashboardIcons.BriefcaseOutline,
+                    imageVector = iconVector,
                     contentDescription = null,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(18.dp)
                 )
             }
 
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(10.dp))
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = item.title,
                     color = EduPassNavy,
-                    fontSize = 14.5.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(modifier = Modifier.height(3.dp))
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = item.timeSlot,
                     color = EduPassTextSecondary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Normal
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
             Spacer(modifier = Modifier.width(8.dp))
 
-            // Status Badge
+            // Compact Status Badge
             Box(
                 modifier = Modifier
-                    .background(item.status.badgeBg, RoundedCornerShape(50))
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                    .background(item.status.badgeBg, CircleShape)
+                    .padding(horizontal = 9.dp, vertical = 3.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = item.status.label,
                     color = item.status.badgeText,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }
@@ -771,7 +795,7 @@ private object DashboardIcons {
         viewportWidth = 24f,
         viewportHeight = 24f
     ).path(
-        stroke = SolidColor(EduPassBlue),
+        stroke = SolidColor(EduPassTeal),
         strokeLineWidth = 1.8f
     ) {
         moveTo(5f, 6f)
@@ -818,6 +842,97 @@ private object DashboardIcons {
         lineTo(14f, 4f)
         curveTo(14.6f, 4f, 15f, 4.4f, 15f, 5f)
         lineTo(15f, 8f)
+    }.build()
+
+    val HackathonBolt: ImageVector = ImageVector.Builder(
+        name = "HackathonBolt",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).path(
+        stroke = SolidColor(EduPassBlue),
+        strokeLineWidth = 1.8f
+    ) {
+        moveTo(13f, 3f)
+        lineTo(5.5f, 13f)
+        lineTo(11.5f, 13f)
+        lineTo(10.5f, 21f)
+        lineTo(18.5f, 11f)
+        lineTo(12.5f, 11f)
+        close()
+    }.build()
+
+    val OnDutyBadge: ImageVector = ImageVector.Builder(
+        name = "OnDutyBadge",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).path(
+        stroke = SolidColor(EduPassSuccess),
+        strokeLineWidth = 1.8f
+    ) {
+        moveTo(6f, 4f)
+        lineTo(18f, 4f)
+        curveTo(19.1f, 4f, 20f, 4.9f, 20f, 6f)
+        lineTo(20f, 18f)
+        curveTo(20f, 19.1f, 19.1f, 20f, 18f, 20f)
+        lineTo(6f, 20f)
+        curveTo(4.9f, 20f, 4f, 19.1f, 4f, 18f)
+        lineTo(4f, 6f)
+        curveTo(4f, 4.9f, 4.9f, 4f, 6f, 4f)
+        close()
+        moveTo(8.5f, 12f)
+        lineTo(11f, 14.5f)
+        lineTo(15.5f, 9.5f)
+    }.build()
+
+    val MedicalCross: ImageVector = ImageVector.Builder(
+        name = "MedicalCross",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).path(
+        stroke = SolidColor(EduPassError),
+        strokeLineWidth = 1.8f
+    ) {
+        moveTo(9f, 4f)
+        lineTo(15f, 4f)
+        lineTo(15f, 9f)
+        lineTo(20f, 9f)
+        lineTo(20f, 15f)
+        lineTo(15f, 15f)
+        lineTo(15f, 20f)
+        lineTo(9f, 20f)
+        lineTo(9f, 15f)
+        lineTo(4f, 15f)
+        lineTo(4f, 9f)
+        lineTo(9f, 9f)
+        close()
+    }.build()
+
+    val DocumentOutline: ImageVector = ImageVector.Builder(
+        name = "DocumentOutline",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).path(
+        stroke = SolidColor(EduPassTextSecondary),
+        strokeLineWidth = 1.8f
+    ) {
+        moveTo(7f, 4f)
+        lineTo(14f, 4f)
+        lineTo(18f, 8f)
+        lineTo(18f, 20f)
+        lineTo(7f, 20f)
+        close()
+        moveTo(10f, 12f)
+        lineTo(15f, 12f)
+        moveTo(10f, 16f)
+        lineTo(15f, 16f)
     }.build()
 
     val FlashSpark: ImageVector = ImageVector.Builder(
