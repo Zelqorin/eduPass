@@ -408,6 +408,16 @@ class MainActivity : ComponentActivity() {
                 var isLoadingHodDashboard by remember { mutableStateOf(false) }
                 var hodError by remember { mutableStateOf<String?>(null) }
 
+                // HOD requests & decision state (isolated from Faculty state)
+                var hodRequests by remember { mutableStateOf<List<FacultyRequestSummaryDto>>(emptyList()) }
+                var isLoadingHodRequests by remember { mutableStateOf(false) }
+                var hodRequestsError by remember { mutableStateOf<String?>(null) }
+                var hodRequestDetail by remember { mutableStateOf<FacultyRequestDetailDto?>(null) }
+                var isLoadingHodDetail by remember { mutableStateOf(false) }
+                var hodDetailError by remember { mutableStateOf<String?>(null) }
+                var isSubmittingHodDecision by remember { mutableStateOf(false) }
+                var hodDecisionError by remember { mutableStateOf<String?>(null) }
+
                 // HOD department activity state
                 var hodDeptActivity by remember { mutableStateOf<PrincipalDepartmentActivityDto?>(null) }
                 var isLoadingHodDeptActivity by remember { mutableStateOf(false) }
@@ -421,6 +431,14 @@ class MainActivity : ComponentActivity() {
                     hodDashboard = null
                     isLoadingHodDashboard = false
                     hodError = null
+                    hodRequests = emptyList()
+                    isLoadingHodRequests = false
+                    hodRequestsError = null
+                    hodRequestDetail = null
+                    isLoadingHodDetail = false
+                    hodDetailError = null
+                    isSubmittingHodDecision = false
+                    hodDecisionError = null
                     hodDeptActivity = null
                     isLoadingHodDeptActivity = false
                     hodDeptActivityError = null
@@ -859,6 +877,50 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                fun loadHodRequests() {
+                    val token = accessToken ?: return
+                    isLoadingHodRequests = true
+                    hodRequestsError = null
+                    coroutineScope.launch {
+                        hodRepository.getRequests(accessToken = token).onSuccess {
+                            hodRequests = it
+                        }.onFailure { err ->
+                            if (!handleSessionExpiredIfNeeded(err)) {
+                                hodRequestsError = err.message ?: "Unable to load department requests."
+                            }
+                        }
+                        isLoadingHodRequests = false
+                    }
+                }
+
+                fun loadHodRequestDetail(requestId: String) {
+                    val token = accessToken ?: return
+                    val cleanId = requestId.trim()
+                    if (cleanId.isEmpty()) {
+                        hodRequestDetail = null
+                        isLoadingHodDetail = false
+                        hodDetailError = "This permission request identifier is missing or invalid."
+                        return
+                    }
+                    isLoadingHodDetail = true
+                    hodDetailError = null
+                    hodDecisionError = null
+                    coroutineScope.launch {
+                        hodRepository.getRequestDetail(token, cleanId).onSuccess {
+                            if (selectedHodRequestId != null && selectedHodRequestId != cleanId) return@onSuccess
+                            hodRequestDetail = it
+                        }.onFailure { err ->
+                            if (selectedHodRequestId != null && selectedHodRequestId != cleanId) return@onFailure
+                            if (!handleSessionExpiredIfNeeded(err)) {
+                                hodDetailError = err.message ?: "Unable to load request details."
+                            }
+                        }
+                        if (selectedHodRequestId == null || selectedHodRequestId == cleanId) {
+                            isLoadingHodDetail = false
+                        }
+                    }
+                }
+
                 fun loadHodDepartmentActivity() {
                     val token = accessToken ?: return
                     val hodDeptId = loggedInProfile?.department_id
@@ -935,7 +997,6 @@ class MainActivity : ComponentActivity() {
                 fun loadFacultyRequestDetail(requestId: String) {
                     val token = accessToken ?: return
                     val isFacultyRole = loggedInProfile?.role?.equals("faculty", ignoreCase = true) == true
-                    val isHodRole = loggedInProfile?.role?.equals("hod", ignoreCase = true) == true
                     val cleanId = requestId.trim()
                     if (cleanId.isEmpty()) {
                         facultyRequestDetail = null
@@ -948,21 +1009,15 @@ class MainActivity : ComponentActivity() {
                     facultyDecisionError = null
                     coroutineScope.launch {
                         facultyRepository.getRequestDetail(token, cleanId).onSuccess {
-                            val isStale = (isFacultyRole && selectedFacultyRequestId != cleanId) ||
-                                (isHodRole && selectedHodRequestId != null && selectedHodRequestId != cleanId)
-                            if (isStale) return@onSuccess
+                            if (isFacultyRole && selectedFacultyRequestId != cleanId) return@onSuccess
                             facultyRequestDetail = it
                         }.onFailure { err ->
-                            val isStale = (isFacultyRole && selectedFacultyRequestId != cleanId) ||
-                                (isHodRole && selectedHodRequestId != null && selectedHodRequestId != cleanId)
-                            if (isStale) return@onFailure
+                            if (isFacultyRole && selectedFacultyRequestId != cleanId) return@onFailure
                             if (!handleSessionExpiredIfNeeded(err)) {
                                 facultyDetailError = err.message ?: "Unable to load request details."
                             }
                         }
-                        val isCurrent = (!isFacultyRole || selectedFacultyRequestId == cleanId) &&
-                            (!isHodRole || selectedHodRequestId == null || selectedHodRequestId == cleanId)
-                        if (isCurrent) {
+                        if (!isFacultyRole || selectedFacultyRequestId == cleanId) {
                             isLoadingFacultyDetail = false
                         }
                     }
@@ -988,32 +1043,32 @@ class MainActivity : ComponentActivity() {
                 fun openHodRequestsQueue() {
                     if (!isAuthenticatedHod()) return
                     selectedHodRequestId = null
-                    facultyRequestDetail = null
-                    facultyDetailError = null
-                    facultyDecisionError = null
+                    hodRequestDetail = null
+                    hodDetailError = null
+                    hodDecisionError = null
                     pendingHodOpenRequests = true
                     currentScreen = Screen.HodDashboard
                     loadHodDashboard()
-                    loadFacultyRequests()
+                    loadHodRequests()
                 }
 
                 fun openHodRequestDetail(requestId: String?) {
                     if (!isAuthenticatedHod()) return
                     val cleanId = requestId?.trim()
-                    facultyRequestDetail = null
-                    facultyDetailError = null
-                    facultyDecisionError = null
+                    hodRequestDetail = null
+                    hodDetailError = null
+                    hodDecisionError = null
                     pendingHodOpenRequests = true
                     currentScreen = Screen.HodDashboard
                     loadHodDashboard()
-                    loadFacultyRequests()
+                    loadHodRequests()
                     if (cleanId.isNullOrEmpty()) {
                         selectedHodRequestId = null
-                        isLoadingFacultyDetail = false
-                        facultyDetailError = "This permission request identifier is missing or invalid."
+                        isLoadingHodDetail = false
+                        hodDetailError = "This permission request identifier is missing or invalid."
                     } else {
                         selectedHodRequestId = cleanId
-                        loadFacultyRequestDetail(cleanId)
+                        loadHodRequestDetail(cleanId)
                     }
                 }
 
@@ -1192,6 +1247,7 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(isHodSession) {
                     if (isHodSession) {
                         loadHodDashboard()
+                        loadHodRequests()
                     }
                 }
 
@@ -2306,15 +2362,15 @@ class MainActivity : ComponentActivity() {
                             onDeptReportsTabClick = { currentScreen = Screen.HodDashboard },
                             onLiveTabClick = { currentScreen = Screen.HodDashboard },
                             onProfileTabClick = { currentScreen = Screen.HodDashboard },
-                            // HOD requests state
-                            hodRequests = facultyRequests,
-                            isLoadingHodRequests = isLoadingFacultyRequests,
-                            hodRequestsError = facultyRequestsError,
-                            hodRequestDetail = facultyRequestDetail,
-                            isLoadingHodDetail = isLoadingFacultyDetail,
-                            hodDetailError = facultyDetailError,
-                            isSubmittingHodDecision = isSubmittingFacultyDecision,
-                            hodDecisionError = facultyDecisionError,
+                            // HOD requests state (isolated from Faculty state)
+                            hodRequests = hodRequests,
+                            isLoadingHodRequests = isLoadingHodRequests,
+                            hodRequestsError = hodRequestsError,
+                            hodRequestDetail = hodRequestDetail,
+                            isLoadingHodDetail = isLoadingHodDetail,
+                            hodDetailError = hodDetailError,
+                            isSubmittingHodDecision = isSubmittingHodDecision,
+                            hodDecisionError = hodDecisionError,
                             // HOD department activity state
                             hodDeptActivity = hodDeptActivity,
                             isLoadingHodDeptActivity = isLoadingHodDeptActivity,
@@ -2327,16 +2383,16 @@ class MainActivity : ComponentActivity() {
                             },
                             onClearSelectedRequest = {
                                 selectedHodRequestId = null
-                                facultyRequestDetail = null
-                                facultyDetailError = null
-                                facultyDecisionError = null
+                                hodRequestDetail = null
+                                hodDetailError = null
+                                hodDecisionError = null
                             },
                             // HOD requests callbacks
-                            onLoadHodRequests = { loadFacultyRequests() },
+                            onLoadHodRequests = { loadHodRequests() },
                             onLoadHodRequestDetail = { reqId ->
                                 selectedHodRequestId = reqId
-                                facultyRequestDetail = null
-                                loadFacultyRequestDetail(reqId)
+                                hodRequestDetail = null
+                                loadHodRequestDetail(reqId)
                             },
                             onNotificationItemClick = { item ->
                                 navigateFromNotification(
@@ -2346,11 +2402,11 @@ class MainActivity : ComponentActivity() {
                             },
                             onHodApproveClick = { reqId, remarks ->
                                 val token = accessToken
-                                if (token != null && !isSubmittingFacultyDecision) {
-                                    isSubmittingFacultyDecision = true
-                                    facultyDecisionError = null
+                                if (token != null && !isSubmittingHodDecision) {
+                                    isSubmittingHodDecision = true
+                                    hodDecisionError = null
                                     coroutineScope.launch {
-                                        facultyRepository.submitDecision(
+                                        hodRepository.submitDecision(
                                             accessToken = token,
                                             requestId = reqId,
                                             decision = "approved",
@@ -2361,26 +2417,26 @@ class MainActivity : ComponentActivity() {
                                                 "Request approved and forwarded.",
                                                 Toast.LENGTH_SHORT
                                             ).show()
+                                            selectedHodRequestId = null
+                                            hodRequestDetail = null
                                             loadHodDashboard()
-                                            loadFacultyDashboard()
-                                            loadFacultySections()
-                                            loadFacultyRequests()
+                                            loadHodRequests()
                                         }.onFailure { err ->
                                             if (!handleSessionExpiredIfNeeded(err)) {
-                                                facultyDecisionError = err.message ?: "Approval failed."
+                                                hodDecisionError = err.message ?: "Approval failed."
                                             }
                                         }
-                                        isSubmittingFacultyDecision = false
+                                        isSubmittingHodDecision = false
                                     }
                                 }
                             },
                             onHodRejectClick = { reqId, reason ->
                                 val token = accessToken
-                                if (token != null && !isSubmittingFacultyDecision) {
-                                    isSubmittingFacultyDecision = true
-                                    facultyDecisionError = null
+                                if (token != null && !isSubmittingHodDecision) {
+                                    isSubmittingHodDecision = true
+                                    hodDecisionError = null
                                     coroutineScope.launch {
-                                        facultyRepository.submitDecision(
+                                        hodRepository.submitDecision(
                                             accessToken = token,
                                             requestId = reqId,
                                             decision = "rejected",
@@ -2391,16 +2447,16 @@ class MainActivity : ComponentActivity() {
                                                 "Request rejected.",
                                                 Toast.LENGTH_SHORT
                                             ).show()
+                                            selectedHodRequestId = null
+                                            hodRequestDetail = null
                                             loadHodDashboard()
-                                            loadFacultyDashboard()
-                                            loadFacultySections()
-                                            loadFacultyRequests()
+                                            loadHodRequests()
                                         }.onFailure { err ->
                                             if (!handleSessionExpiredIfNeeded(err)) {
-                                                facultyDecisionError = err.message ?: "Rejection failed."
+                                                hodDecisionError = err.message ?: "Rejection failed."
                                             }
                                         }
-                                        isSubmittingFacultyDecision = false
+                                        isSubmittingHodDecision = false
                                     }
                                 }
                             },
@@ -2437,7 +2493,6 @@ class MainActivity : ComponentActivity() {
                                 authError = null
                                 passwordChangeError = null
                                 resetHodWorkflowState()
-                                resetFacultyWorkflowState()
                                 currentScreen = Screen.Login
                             },
                         )

@@ -165,6 +165,27 @@ interface ApiService {
         @Header("Authorization") authorization: String
     ): HodDashboardDto
 
+    @GET("api/v1/hod/requests")
+    suspend fun getHodRequests(
+        @Header("Authorization") authorization: String,
+        @Query("status") status: String? = null,
+        @Query("awaiting_my_action") awaitingMyAction: Boolean = false,
+        @Query("search") search: String? = null
+    ): List<FacultyRequestSummaryDto>
+
+    @GET("api/v1/hod/requests/{requestId}")
+    suspend fun getHodRequestDetail(
+        @Header("Authorization") authorization: String,
+        @Path("requestId") requestId: String
+    ): FacultyRequestDetailDto
+
+    @POST("api/v1/hod/requests/{requestId}/decision")
+    suspend fun submitHodDecision(
+        @Header("Authorization") authorization: String,
+        @Path("requestId") requestId: String,
+        @Body request: FacultyDecisionRequest
+    ): FacultyDecisionResponse
+
     // Principal endpoints
     @GET("api/v1/principal/profile")
     suspend fun getPrincipalProfile(

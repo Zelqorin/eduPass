@@ -63,6 +63,8 @@ fun ReviewRequestScreen(
     errorMessage: String? = null,
     isSubmitting: Boolean = false,
     decisionError: String? = null,
+    canAct: Boolean? = null,
+    decisionTitle: String = "Faculty decision",
     onRetryClick: () -> Unit = {},
     onApproveClick: (String?) -> Unit = {},
     onRejectClick: (String) -> Unit = {},
@@ -175,10 +177,11 @@ fun ReviewRequestScreen(
                 }
             }
             detail != null -> {
+                val isActionable = canAct ?: detail.can_faculty_act
                 val (statusLabel, statusBg, statusFg) = when {
                     detail.can_faculty_act -> Triple("Pending faculty approval", FacultyColors.AmberSoft, FacultyColors.Amber)
                     detail.status == "pending" && detail.current_approver_role == "hod" ->
-                        Triple("Pending HOD approval", FacultyColors.BlueSoft, FacultyColors.Blue)
+                        Triple("Pending HOD approval", if (isActionable) FacultyColors.AmberSoft else FacultyColors.BlueSoft, if (isActionable) FacultyColors.Amber else FacultyColors.Blue)
                     detail.status == "pending" && detail.current_approver_role == "principal" ->
                         Triple("Pending Principal approval", FacultyColors.BlueSoft, FacultyColors.Blue)
                     detail.status == "approved" -> Triple("Approved", FacultyColors.TealSoft, FacultyColors.Teal)
@@ -496,7 +499,7 @@ fun ReviewRequestScreen(
                     }
                 }
 
-                if (detail.can_faculty_act) {
+                if (canAct ?: detail.can_faculty_act) {
                     Spacer(modifier = Modifier.height(18.dp))
 
                     Column(
@@ -507,7 +510,7 @@ fun ReviewRequestScreen(
                             .padding(18.dp)
                     ) {
                         Text(
-                            text = "Faculty decision",
+                            text = decisionTitle,
                             color = FacultyColors.Navy,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold

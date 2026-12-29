@@ -129,11 +129,12 @@ fun HodPermissionRequestsScreen(
     onNotificationClick: () -> Unit,
     onRequestClick: (String) -> Unit,
     bottomBar: @Composable () -> Unit,
+    initialFilter: HodRequestFilter = HodRequestFilter.PENDING,
     extraBottomPadding: Dp = 24.dp,
     modifier: Modifier = Modifier
 ) {
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    var selectedFilter by rememberSaveable { mutableStateOf(HodRequestFilter.PENDING) }
+    var selectedFilter by rememberSaveable(initialFilter) { mutableStateOf(initialFilter) }
     var selectedRequestId by rememberSaveable { mutableStateOf<String?>(null) }
 
     val resolvedDeptLabel = remember(departmentName) {
@@ -145,10 +146,14 @@ fun HodPermissionRequestsScreen(
         requests.filter { item ->
             val statusMatch = when (selectedFilter) {
                 HodRequestFilter.ALL -> true
-                HodRequestFilter.PENDING -> item.status.contains("pending", ignoreCase = true) ||
-                    item.status.contains("awaiting", ignoreCase = true)
-                HodRequestFilter.APPROVED -> item.status.contains("approved", ignoreCase = true)
-                HodRequestFilter.REJECTED -> item.status.contains("rejected", ignoreCase = true)
+                HodRequestFilter.PENDING -> item.hod_decision_status?.equals("pending", ignoreCase = true)
+                    ?: (item.can_hod_act ||
+                        (item.status.equals("pending", ignoreCase = true) &&
+                            item.current_approver_role.equals("hod", ignoreCase = true)))
+                HodRequestFilter.APPROVED -> item.hod_decision_status?.equals("approved", ignoreCase = true)
+                    ?: item.status.equals("approved", ignoreCase = true)
+                HodRequestFilter.REJECTED -> item.hod_decision_status?.equals("rejected", ignoreCase = true)
+                    ?: item.status.equals("rejected", ignoreCase = true)
             }
             val queryMatch = query.isEmpty() || item.searchableText().contains(query, ignoreCase = true)
             statusMatch && queryMatch
@@ -484,14 +489,39 @@ private fun HodRequestQueueCard(
     onClick: () -> Unit
 ) {
     val badge = when {
+        item.hod_decision_status.equals("approved", ignoreCase = true) -> QueueBadgeStyle(
+            HodQueueColors.ApprovedBg,
+            HodQueueColors.ApprovedText,
+            if (item.status.equals("pending", ignoreCase = true)) "HOD Approved" else "Approved",
+            FacultyIcons.Check(FacultyColors.Slate)
+        )
+        item.hod_decision_status.equals("rejected", ignoreCase = true) -> QueueBadgeStyle(
+            HodQueueColors.RejectedBg,
+            HodQueueColors.RejectedText,
+            "Rejected",
+            FacultyIcons.Check(FacultyColors.Slate)
+        )
+        item.hod_decision_status.equals("pending", ignoreCase = true) -> QueueBadgeStyle(
+            HodQueueColors.PendingBg,
+            HodQueueColors.PendingText,
+            "Needs HOD approval",
+            FacultyIcons.Bell(FacultyColors.Slate)
+        )
         item.status.equals("approved", ignoreCase = true) -> QueueBadgeStyle(
             HodQueueColors.ApprovedBg, HodQueueColors.ApprovedText, "Approved", FacultyIcons.Check(FacultyColors.Slate)
         )
         item.status.equals("rejected", ignoreCase = true) -> QueueBadgeStyle(
             HodQueueColors.RejectedBg, HodQueueColors.RejectedText, "Rejected", FacultyIcons.Check(FacultyColors.Slate)
         )
-        else -> QueueBadgeStyle(
+        item.can_hod_act || item.current_approver_role.equals("hod", ignoreCase = true) -> QueueBadgeStyle(
             HodQueueColors.PendingBg, HodQueueColors.PendingText, "Needs HOD approval", FacultyIcons.Bell(FacultyColors.Slate)
+        )
+        else -> QueueBadgeStyle(
+            HodQueueColors.MetaChipBg,
+            HodQueueColors.TextSecondary,
+            item.current_approver_role?.replaceFirstChar { it.uppercase() }?.let { "At $it" }
+                ?: item.status.replaceFirstChar { it.uppercase() },
+            FacultyIcons.Bell(FacultyColors.Slate)
         )
     }
 

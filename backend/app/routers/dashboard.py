@@ -271,18 +271,17 @@ def faculty_dashboard(
 def hod_dashboard(
     user: dict = Depends(require_roles("hod")),
 ):
-    sections = (
-        admin_supabase.table("sections")
-        .select("id")
-        .eq("department_id", user["department_id"])
-        .execute()
-    ).data
+    from app.routers.hod import (
+        _build_hod_decisions_map,
+        _build_workflow_map,
+        _get_hod_decision_status,
+    )
 
-    section_ids = [item["id"] for item in sections]
+    dept_id = user.get("department_id")
 
     # Look up department name for the HOD's department
     department_name = None
-    dept_id = user.get("department_id")
+    section_ids: list[str] = []
     if dept_id:
         dept = (
             admin_supabase.table("departments")
@@ -293,6 +292,14 @@ def hod_dashboard(
         ).data
         if dept:
             department_name = dept["name"]
+
+        sections = (
+            admin_supabase.table("sections")
+            .select("id")
+            .eq("department_id", dept_id)
+            .execute()
+        ).data or []
+        section_ids = [item["id"] for item in sections]
 
     if not section_ids:
         return {
@@ -305,16 +312,20 @@ def hod_dashboard(
 
     requests = (
         admin_supabase.table("permission_requests")
-        .select("id, status")
+        .select("id, permission_type_id, status, current_step_order")
         .in_("section_id", section_ids)
         .execute()
-    ).data
+    ).data or []
+
+    wf_map = _build_workflow_map([r["permission_type_id"] for r in requests])
+    hod_decisions = _build_hod_decisions_map([r["id"] for r in requests], requests, wf_map)
+    statuses = [_get_hod_decision_status(r, wf_map, hod_decisions) for r in requests]
 
     return {
         "department_sections": len(section_ids),
-        "pending_requests": sum(r["status"] == "pending" for r in requests),
-        "approved_requests": sum(r["status"] == "approved" for r in requests),
-        "rejected_requests": sum(r["status"] == "rejected" for r in requests),
+        "pending_requests": sum(s == "pending" for s in statuses),
+        "approved_requests": sum(s == "approved" for s in statuses),
+        "rejected_requests": sum(s == "rejected" for s in statuses),
         "department_name": department_name,
     }
 

@@ -33,6 +33,8 @@ data class FacultyRequestSummaryDto(
     val current_approver_role: String? = null,
     val requires_principal: Boolean = false,
     val can_faculty_act: Boolean = false,
+    val can_hod_act: Boolean = false,
+    val hod_decision_status: String? = null,
     val submitted_at: String? = null,
     val created_at: String? = null
 )
@@ -111,6 +113,8 @@ data class FacultyRequestDetailDto(
     val current_approver_role: String? = null,
     val requires_principal: Boolean = false,
     val can_faculty_act: Boolean = false,
+    val can_hod_act: Boolean = false,
+    val hod_decision_status: String? = null,
     val submitted_at: String? = null,
     val created_at: String? = null,
     val workflow_steps: List<WorkflowStepDto> = emptyList(),

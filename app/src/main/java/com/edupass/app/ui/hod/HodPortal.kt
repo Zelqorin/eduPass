@@ -80,6 +80,7 @@ fun HodPortal(
     var activeTab by remember { mutableStateOf(HodTab.HOME) }
     var showNotifications by remember { mutableStateOf(false) }
     var showRequests by remember { mutableStateOf(false) }
+    var selectedQueueFilter by remember { mutableStateOf(HodRequestFilter.PENDING) }
     var selectedRequest by remember { mutableStateOf<FacultyRequestDetailDto?>(null) }
 
     // Sync deep-link requests queue trigger
@@ -141,6 +142,8 @@ fun HodPortal(
                 errorMessage = hodDetailError,
                 isSubmitting = isSubmittingHodDecision,
                 decisionError = hodDecisionError,
+                canAct = detail?.can_hod_act == true,
+                decisionTitle = "HOD decision",
                 onRetryClick = {
                     retryRequestId?.let { onLoadHodRequestDetail(it) }
                 },
@@ -176,10 +179,13 @@ fun HodPortal(
                 errorMessage = hodRequestsError,
                 departmentName = resolveHodDepartmentName(hodName, dashboard?.department_name),
                 pendingCount = hodRequests.count {
-                    it.status.contains("pending", ignoreCase = true) ||
-                        it.status.contains("awaiting", ignoreCase = true)
+                    it.hod_decision_status?.equals("pending", ignoreCase = true)
+                        ?: (it.can_hod_act ||
+                            (it.status.equals("pending", ignoreCase = true) &&
+                                it.current_approver_role.equals("hod", ignoreCase = true)))
                 },
                 studentCount = null,
+                initialFilter = selectedQueueFilter,
                 onRetryClick = onLoadHodRequests,
                 onNotificationClick = { showNotifications = true },
                 onRequestClick = { requestId ->
@@ -272,12 +278,32 @@ fun HodPortal(
                                 errorMessage = errorMessage,
                                 onRetryClick = onRetryClick,
                                 onNotificationClick = { showNotifications = true },
-                                onPendingRequestsClick = { showRequests = true },
-                                onApprovedRequestsClick = { showRequests = true },
+                                onPendingRequestsClick = {
+                                    selectedQueueFilter = HodRequestFilter.PENDING
+                                    showRequests = true
+                                    onLoadHodRequests()
+                                },
+                                onApprovedRequestsClick = {
+                                    selectedQueueFilter = HodRequestFilter.APPROVED
+                                    showRequests = true
+                                    onLoadHodRequests()
+                                },
                                 onOutsideClick = { activeTab = HodTab.LIVE },
-                                onRejectedClick = { showRequests = true },
-                                onReportsClick = { showRequests = true },
-                                onQueueClick = { showRequests = true }
+                                onRejectedClick = {
+                                    selectedQueueFilter = HodRequestFilter.REJECTED
+                                    showRequests = true
+                                    onLoadHodRequests()
+                                },
+                                onReportsClick = {
+                                    selectedQueueFilter = HodRequestFilter.ALL
+                                    showRequests = true
+                                    onLoadHodRequests()
+                                },
+                                onQueueClick = {
+                                    selectedQueueFilter = HodRequestFilter.PENDING
+                                    showRequests = true
+                                    onLoadHodRequests()
+                                }
                             )
                         }
                         HodTab.DEPT_REPORTS -> {
