@@ -27,13 +27,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,38 +39,82 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.edupass.app.ui.cr.CrStudent
+import com.edupass.app.data.remote.dto.FacultySectionDto
+import com.edupass.app.data.remote.dto.FacultySectionStudentDto
+import com.edupass.app.ui.components.EduPassErrorState
 import com.edupass.app.ui.faculty.FacultyColors
 import com.edupass.app.ui.faculty.FacultyDimens
 import com.edupass.app.ui.faculty.FacultyIcons
-import com.edupass.app.ui.shared.CrAssignResult
-import com.edupass.app.ui.shared.CrAssignmentStore
+import com.edupass.app.ui.faculty.requests.cleanSectionDisplayName
 import com.edupass.app.ui.theme.EduPassTheme
 
+const val MAX_CRS_PER_SECTION = 4
+
 /**
- * Isolated "Assign CR" tab items rendered inside the parent's single LazyColumn
- * so there is never a nested vertical scroll container or duplicate Scaffold.
- * Supports up to 2 CRs per section (matching backend SQL constraint).
+ * Real-data "Assign CR" tab items rendered inside SectionOverviewScreen's single LazyColumn.
+ * Strictly lists ONLY the faculty member's assigned sections and real students fetched
+ * from GET /api/v1/faculty/sections/{section_id}/students.
+ * Supports up to [MAX_CRS_PER_SECTION] (4) CRs per section.
  */
 fun LazyListScope.crAssignItems(
-    selectedSection: String,
+    assignedSections: List<FacultySectionDto>,
+    selectedSectionId: String?,
+    students: List<FacultySectionStudentDto>,
+    isLoadingStudents: Boolean,
+    studentsError: String?,
+    isMutatingCr: Boolean,
+    mutatingStudentId: String?,
     feedbackMessage: String?,
     feedbackIsWarning: Boolean,
-    onSectionSelected: (String) -> Unit,
-    onAssignCr: (section: String, student: CrStudent) -> Unit,
-    onRemoveCr: (section: String, student: CrStudent) -> Unit,
+    maxCrs: Int = MAX_CRS_PER_SECTION,
+    onSectionSelected: (FacultySectionDto) -> Unit,
+    onRetryStudentsClick: () -> Unit,
+    onAssignCr: (section: FacultySectionDto, student: FacultySectionStudentDto) -> Unit,
+    onRemoveCr: (section: FacultySectionDto, student: FacultySectionStudentDto) -> Unit,
     onLimitHit: () -> Unit
 ) {
-    val allSections = CrAssignmentStore.allSections
-    val sectionStudents = CrAssignmentStore.getStudentsForSection(selectedSection)
-    val assignedCrs = CrAssignmentStore.getCrsForSection(selectedSection)
-    val assignedRolls = CrAssignmentStore.getCrRollsForSection(selectedSection)
-    val isSectionFull = assignedCrs.size >= CrAssignmentStore.MAX_CRS_PER_SECTION
+    if (assignedSections.isEmpty()) {
+        item(key = "cr_assign_no_sections") {
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = FacultyColors.White),
+                border = BorderStroke(1.dp, FacultyColors.Border),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp)
+                ) {
+                    Text(
+                        text = "No sections assigned yet.",
+                        color = FacultyColors.Navy,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "You can assign CRs once an administrator assigns sections to your faculty profile.",
+                        color = FacultyColors.Slate,
+                        fontSize = 13.5.sp
+                    )
+                }
+            }
+        }
+        return
+    }
+
+    val selectedSection = assignedSections.firstOrNull { it.id == selectedSectionId }
+        ?: assignedSections.first()
+    val selectedDisplayName = cleanSectionDisplayName(selectedSection.name).ifBlank { selectedSection.name }
+    val assignedCrs = students.filter { it.is_cr }
+    val isSectionFull = assignedCrs.size >= maxCrs
 
     item(key = "cr_assign_selector") {
         Column(modifier = Modifier.fillMaxWidth()) {
             Text(
-                text = "Select section",
+                text = "Assigned sections",
                 color = FacultyColors.Slate,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium
@@ -86,27 +127,30 @@ fun LazyListScope.crAssignItems(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                allSections.forEach { section ->
-                    val isSelected = selectedSection == section
-                    val count = CrAssignmentStore.getCrRollsForSection(section).size
+                assignedSections.forEach { section ->
+                    val isSelected = section.id == selectedSection.id
+                    val label = cleanSectionDisplayName(section.name).ifBlank { section.name }
+                    val crCountText = if (isSelected && !isLoadingStudents && studentsError == null) {
+                        " \u00B7 ${assignedCrs.size}/$maxCrs"
+                    } else {
+                        ""
+                    }
                     Box(
                         modifier = Modifier
                             .height(36.dp)
                             .clip(RoundedCornerShape(20.dp))
-                            .background(
-                                if (isSelected) FacultyColors.Blue else FacultyColors.White
-                            )
+                            .background(if (isSelected) FacultyColors.Blue else FacultyColors.White)
                             .border(
                                 1.dp,
                                 if (isSelected) FacultyColors.Blue else FacultyColors.Border,
                                 RoundedCornerShape(20.dp)
                             )
-                            .clickable { onSectionSelected(section) }
+                            .clickable(enabled = !isMutatingCr) { onSectionSelected(section) }
                             .padding(horizontal = 14.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = if (count > 0) "Section $section \u00B7 $count" else "Section $section",
+                            text = "$label$crCountText",
                             color = if (isSelected) FacultyColors.White else FacultyColors.Navy,
                             fontSize = 13.sp,
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
@@ -116,15 +160,18 @@ fun LazyListScope.crAssignItems(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
         }
     }
 
     item(key = "cr_assign_summary") {
         Column(modifier = Modifier.fillMaxWidth()) {
             AssignedCrsSummaryCard(
-                section = selectedSection,
+                sectionLabel = selectedDisplayName,
                 assignedCrs = assignedCrs,
+                maxCrs = maxCrs,
+                isMutatingCr = isMutatingCr,
+                mutatingStudentId = mutatingStudentId,
                 onRemoveClick = { student -> onRemoveCr(selectedSection, student) }
             )
 
@@ -168,7 +215,7 @@ fun LazyListScope.crAssignItems(
                 }
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -176,7 +223,7 @@ fun LazyListScope.crAssignItems(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Students \u00B7 Section $selectedSection",
+                    text = "Students \u00B7 $selectedDisplayName",
                     color = FacultyColors.Navy,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
@@ -184,86 +231,119 @@ fun LazyListScope.crAssignItems(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "${sectionStudents.size} listed",
-                    color = FacultyColors.Slate,
-                    fontSize = 12.sp,
-                    maxLines = 1
-                )
+                if (!isLoadingStudents && studentsError == null) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "${students.size} ${if (students.size == 1) "student" else "students"}",
+                        color = FacultyColors.Slate,
+                        fontSize = 12.sp,
+                        maxLines = 1
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
         }
     }
 
-    if (sectionStudents.isEmpty()) {
-        item(key = "cr_assign_empty") {
-            Card(
-                shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = FacultyColors.White),
-                border = BorderStroke(1.dp, FacultyColors.Border),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+    when {
+        isLoadingStudents -> {
+            item(key = "cr_assign_loading") {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 28.dp, horizontal = 16.dp),
+                        .padding(vertical = 36.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "No students found in Section $selectedSection.",
-                        color = FacultyColors.Slate,
-                        fontSize = 14.sp
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(26.dp),
+                        strokeWidth = 2.5.dp,
+                        color = FacultyColors.Blue
                     )
                 }
             }
         }
-    } else {
-        items(
-            items = sectionStudents,
-            key = { student -> "sec_${selectedSection}_${student.rollNumber}" }
-        ) { student ->
-            val isAssignedCr = assignedRolls.any { it.equals(student.rollNumber, ignoreCase = true) }
-            CrAssignStudentRow(
-                student = student,
-                isAssignedCr = isAssignedCr,
-                isSectionFull = isSectionFull,
-                onAssignClick = { onAssignCr(selectedSection, student) },
-                onFullClick = onLimitHit
-            )
-            Spacer(modifier = Modifier.height(10.dp))
+        studentsError != null && students.isEmpty() -> {
+            item(key = "cr_assign_error") {
+                EduPassErrorState(
+                    message = studentsError,
+                    onRetryClick = onRetryStudentsClick
+                )
+            }
+        }
+        students.isEmpty() -> {
+            item(key = "cr_assign_empty") {
+                Card(
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = FacultyColors.White),
+                    border = BorderStroke(1.dp, FacultyColors.Border),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 28.dp, horizontal = 16.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "No students found in $selectedDisplayName.",
+                            color = FacultyColors.Slate,
+                            fontSize = 14.sp
+                        )
+                    }
+                }
+            }
+        }
+        else -> {
+            items(
+                items = students,
+                key = { student -> "sec_${selectedSection.id}_${student.student_id}" }
+            ) { student ->
+                CrAssignStudentRow(
+                    student = student,
+                    isSectionFull = isSectionFull,
+                    isMutatingThisRow = isMutatingCr && mutatingStudentId == student.student_id,
+                    controlsEnabled = !isMutatingCr,
+                    onAssignClick = { onAssignCr(selectedSection, student) },
+                    onFullClick = onLimitHit
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+            }
         }
     }
 }
 
 @Composable
 private fun AssignedCrsSummaryCard(
-    section: String,
-    assignedCrs: List<CrStudent>,
-    onRemoveClick: (CrStudent) -> Unit
+    sectionLabel: String,
+    assignedCrs: List<FacultySectionStudentDto>,
+    maxCrs: Int,
+    isMutatingCr: Boolean,
+    mutatingStudentId: String?,
+    onRemoveClick: (FacultySectionStudentDto) -> Unit
 ) {
     val count = assignedCrs.size
-    val maxCount = CrAssignmentStore.MAX_CRS_PER_SECTION
+    val remaining = (maxCrs - count).coerceAtLeast(0)
     val guidanceText = when {
-        count == 0 -> "Assign up to $maxCount CRs for this section"
-        count < maxCount -> "${maxCount - count} CR slot remaining"
-        else -> "Maximum $maxCount CRs reached"
+        count == 0 -> "Assign up to $maxCrs CRs for this section"
+        remaining == 1 -> "1 CR slot remaining"
+        remaining > 1 -> "$remaining CR slots remaining"
+        else -> "Maximum $maxCrs CRs reached"
     }
     val guidanceColor = when {
         count == 0 -> FacultyColors.Amber
-        count < maxCount -> FacultyColors.TealDeep
+        remaining > 0 -> FacultyColors.TealDeep
         else -> FacultyColors.Slate
     }
     val counterBg = when {
         count == 0 -> FacultyColors.AmberSoft
-        count < maxCount -> FacultyColors.TealSoft
+        remaining > 0 -> FacultyColors.TealSoft
         else -> FacultyColors.BlueSoft
     }
     val counterFg = when {
         count == 0 -> FacultyColors.Amber
-        count < maxCount -> FacultyColors.TealDeep
+        remaining > 0 -> FacultyColors.TealDeep
         else -> FacultyColors.Blue
     }
 
@@ -285,7 +365,7 @@ private fun AssignedCrsSummaryCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Section $section CRs",
+                        text = "$sectionLabel CRs",
                         color = FacultyColors.Navy,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
@@ -310,10 +390,10 @@ private fun AssignedCrsSummaryCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "CRs assigned: $count / $maxCount",
+                        text = "$count / $maxCrs",
                         color = counterFg,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1
                     )
                 }
@@ -338,6 +418,7 @@ private fun AssignedCrsSummaryCard(
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     assignedCrs.forEach { cr ->
+                        val isRemovingThis = isMutatingCr && mutatingStudentId == cr.student_id
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -361,7 +442,7 @@ private fun AssignedCrsSummaryCard(
                             Spacer(modifier = Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = cr.name,
+                                    text = cr.full_name.ifBlank { "Student" },
                                     color = FacultyColors.Navy,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
@@ -369,7 +450,7 @@ private fun AssignedCrsSummaryCard(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = cr.rollNumber,
+                                    text = cr.roll_number,
                                     color = FacultyColors.Slate,
                                     fontSize = 11.5.sp,
                                     maxLines = 1,
@@ -379,17 +460,26 @@ private fun AssignedCrsSummaryCard(
                             Spacer(modifier = Modifier.width(6.dp))
                             TextButton(
                                 onClick = { onRemoveClick(cr) },
+                                enabled = !isMutatingCr,
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                 colors = ButtonDefaults.textButtonColors(contentColor = FacultyColors.Red),
                                 modifier = Modifier.height(36.dp)
                             ) {
-                                Text(
-                                    text = "Remove",
-                                    color = FacultyColors.Red,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1
-                                )
+                                if (isRemovingThis) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(14.dp),
+                                        strokeWidth = 2.dp,
+                                        color = FacultyColors.Red
+                                    )
+                                } else {
+                                    Text(
+                                        text = "Remove",
+                                        color = FacultyColors.Red,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
                     }
@@ -401,12 +491,15 @@ private fun AssignedCrsSummaryCard(
 
 @Composable
 private fun CrAssignStudentRow(
-    student: CrStudent,
-    isAssignedCr: Boolean,
+    student: FacultySectionStudentDto,
     isSectionFull: Boolean,
+    isMutatingThisRow: Boolean,
+    controlsEnabled: Boolean,
     onAssignClick: () -> Unit,
     onFullClick: () -> Unit
 ) {
+    val isAssignedCr = student.is_cr
+
     Card(
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = FacultyColors.White),
@@ -426,11 +519,16 @@ private fun CrAssignStudentRow(
             Box(
                 modifier = Modifier
                     .size(34.dp)
-                    .background(FacultyColors.NeutralSoft, CircleShape),
+                    .background(
+                        if (isAssignedCr) FacultyColors.TealSoft else FacultyColors.NeutralSoft,
+                        CircleShape
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Image(
-                    imageVector = FacultyIcons.User(FacultyColors.Slate),
+                    imageVector = FacultyIcons.User(
+                        if (isAssignedCr) FacultyColors.TealDeep else FacultyColors.Slate
+                    ),
                     contentDescription = null,
                     modifier = Modifier.size(16.dp)
                 )
@@ -440,7 +538,7 @@ private fun CrAssignStudentRow(
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = student.name,
+                    text = student.full_name.ifBlank { "Student" },
                     color = FacultyColors.Navy,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
@@ -449,7 +547,7 @@ private fun CrAssignStudentRow(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = student.rollNumber,
+                    text = student.roll_number,
                     color = FacultyColors.Slate,
                     fontSize = 12.sp,
                     maxLines = 1,
@@ -463,7 +561,7 @@ private fun CrAssignStudentRow(
                 isAssignedCr -> {
                     Box(
                         modifier = Modifier
-                            .height(36.dp)
+                            .height(34.dp)
                             .background(FacultyColors.TealSoft, CircleShape)
                             .padding(horizontal = 14.dp),
                         contentAlignment = Alignment.Center
@@ -477,14 +575,30 @@ private fun CrAssignStudentRow(
                         )
                     }
                 }
+                isMutatingThisRow -> {
+                    Box(
+                        modifier = Modifier
+                            .height(34.dp)
+                            .width(68.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(FacultyColors.BlueSoft),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(15.dp),
+                            strokeWidth = 2.dp,
+                            color = FacultyColors.Blue
+                        )
+                    }
+                }
                 isSectionFull -> {
                     Box(
                         modifier = Modifier
-                            .height(36.dp)
+                            .height(34.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(FacultyColors.NeutralSoft)
                             .border(1.dp, FacultyColors.Border, RoundedCornerShape(10.dp))
-                            .clickable { onFullClick() }
+                            .clickable(enabled = controlsEnabled) { onFullClick() }
                             .padding(horizontal = 14.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -500,11 +614,11 @@ private fun CrAssignStudentRow(
                 else -> {
                     Box(
                         modifier = Modifier
-                            .height(36.dp)
+                            .height(34.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(FacultyColors.BlueSoft)
                             .border(1.dp, FacultyColors.BlueMuted, RoundedCornerShape(10.dp))
-                            .clickable { onAssignClick() }
+                            .clickable(enabled = controlsEnabled) { onAssignClick() }
                             .padding(horizontal = 14.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -522,20 +636,24 @@ private fun CrAssignStudentRow(
     }
 }
 
-/**
- * Standalone wrapper retained for previews or isolated display.
- * Uses a single LazyColumn (never nested inside another verticalScroll).
- */
 @Composable
 fun CrAssignScreen(
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    assignedSections: List<FacultySectionDto> = emptyList(),
+    selectedSectionId: String? = assignedSections.firstOrNull()?.id,
+    students: List<FacultySectionStudentDto> = emptyList(),
+    isLoadingStudents: Boolean = false,
+    studentsError: String? = null,
+    isMutatingCr: Boolean = false,
+    mutatingStudentId: String? = null,
+    feedbackMessage: String? = null,
+    feedbackIsWarning: Boolean = false,
+    onSectionSelected: (FacultySectionDto) -> Unit = {},
+    onRetryStudentsClick: () -> Unit = {},
+    onAssignCr: (section: FacultySectionDto, student: FacultySectionStudentDto) -> Unit = { _, _ -> },
+    onRemoveCr: (section: FacultySectionDto, student: FacultySectionStudentDto) -> Unit = { _, _ -> },
+    onLimitHit: () -> Unit = {}
 ) {
-    var selectedSection by remember {
-        mutableStateOf(CrAssignmentStore.allSections.firstOrNull() ?: CrAssignmentStore.DEFAULT_SECTION)
-    }
-    var feedbackMessage by remember { mutableStateOf<String?>(null) }
-    var feedbackIsWarning by remember { mutableStateOf(false) }
-
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
@@ -548,40 +666,20 @@ fun CrAssignScreen(
         )
     ) {
         crAssignItems(
-            selectedSection = selectedSection,
+            assignedSections = assignedSections,
+            selectedSectionId = selectedSectionId,
+            students = students,
+            isLoadingStudents = isLoadingStudents,
+            studentsError = studentsError,
+            isMutatingCr = isMutatingCr,
+            mutatingStudentId = mutatingStudentId,
             feedbackMessage = feedbackMessage,
             feedbackIsWarning = feedbackIsWarning,
-            onSectionSelected = { section ->
-                selectedSection = section
-                feedbackMessage = null
-                feedbackIsWarning = false
-            },
-            onAssignCr = { section, student ->
-                when (CrAssignmentStore.assignCr(section, student.rollNumber)) {
-                    CrAssignResult.ASSIGNED -> {
-                        val count = CrAssignmentStore.getCrRollsForSection(section).size
-                        feedbackMessage = "${student.name} assigned as CR ($count/${CrAssignmentStore.MAX_CRS_PER_SECTION})"
-                        feedbackIsWarning = false
-                    }
-                    CrAssignResult.ALREADY_ASSIGNED -> {
-                        feedbackMessage = "${student.name} is already a CR for Section $section"
-                        feedbackIsWarning = false
-                    }
-                    CrAssignResult.LIMIT_REACHED -> {
-                        feedbackMessage = "Maximum ${CrAssignmentStore.MAX_CRS_PER_SECTION} CRs allowed per section. Remove one first."
-                        feedbackIsWarning = true
-                    }
-                }
-            },
-            onRemoveCr = { section, student ->
-                CrAssignmentStore.removeCr(section, student.rollNumber)
-                feedbackMessage = "${student.name} removed from CRs"
-                feedbackIsWarning = false
-            },
-            onLimitHit = {
-                feedbackMessage = "Maximum ${CrAssignmentStore.MAX_CRS_PER_SECTION} CRs allowed per section. Remove one first."
-                feedbackIsWarning = true
-            }
+            onSectionSelected = onSectionSelected,
+            onRetryStudentsClick = onRetryStudentsClick,
+            onAssignCr = onAssignCr,
+            onRemoveCr = onRemoveCr,
+            onLimitHit = onLimitHit
         )
     }
 }

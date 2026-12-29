@@ -22,6 +22,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/faculty", tags=["Faculty Management"])
 
 DOCUMENT_BUCKET = "permission-documents"
+MAX_CRS_PER_SECTION = 4
 
 
 class AssignSectionRequest(BaseModel):
@@ -1057,6 +1058,10 @@ def assign_cr(
     data: AssignCRRequest,
     user: dict = Depends(require_roles("faculty")),
 ):
+    assigned_ids = _get_assigned_section_ids(user["id"])
+    if str(data.section_id) not in assigned_ids:
+        raise HTTPException(403, "You are not assigned to this section")
+
     student = (
         admin_supabase.table("students")
         .select("profile_id, section_id")
@@ -1070,13 +1075,16 @@ def assign_cr(
 
     existing = (
         admin_supabase.table("cr_assignments")
-        .select("id")
+        .select("id, student_id")
         .eq("section_id", str(data.section_id))
         .execute()
-    ).data
+    ).data or []
 
-    if len(existing) >= 2:
-        raise HTTPException(400, "This section already has two CRs")
+    if any(item["student_id"] == str(data.student_id) for item in existing):
+        raise HTTPException(409, "Student is already assigned as a CR")
+
+    if len(existing) >= MAX_CRS_PER_SECTION:
+        raise HTTPException(400, f"This section already has {MAX_CRS_PER_SECTION} CRs")
 
     try:
         result = admin_supabase.table("cr_assignments").insert({
@@ -1087,8 +1095,11 @@ def assign_cr(
 
         return {"message": "CR assigned successfully", "data": result.data}
 
-    except Exception:
-        raise HTTPException(400, "Could not assign CR. Check existing assignment.")
+    except Exception as error:
+        detail = str(error)
+        if "four CRs" in detail or "two CRs" in detail:
+            raise HTTPException(400, detail) from error
+        raise HTTPException(400, "Could not assign CR. Check existing assignment.") from error
 
 
 @router.delete("/remove-cr/{student_id}")
@@ -1096,14 +1107,21 @@ def remove_cr(
     student_id: UUID,
     user: dict = Depends(require_roles("faculty")),
 ):
-    result = (
+    assigned_ids = _get_assigned_section_ids(user["id"])
+    existing = (
         admin_supabase.table("cr_assignments")
-        .delete()
+        .select("id, section_id")
         .eq("student_id", str(student_id))
+        .maybe_single()
         .execute()
-    )
+    ).data
 
-    if not result.data:
+    if not existing:
         raise HTTPException(404, "CR assignment not found")
+
+    if existing["section_id"] not in assigned_ids:
+        raise HTTPException(403, "You are not assigned to this student's section")
+
+    admin_supabase.table("cr_assignments").delete().eq("id", existing["id"]).execute()
 
     return {"message": "CR access removed successfully"}

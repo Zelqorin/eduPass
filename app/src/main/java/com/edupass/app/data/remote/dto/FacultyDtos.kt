@@ -132,6 +132,15 @@ data class FacultyDecisionResponse(
     val next_approver: String? = null
 )
 
+data class AssignCrRequest(
+    val student_id: String,
+    val section_id: String
+)
+
+data class CrActionResponse(
+    val message: String = ""
+)
+
 data class FacultyOutsideStudentDto(
     val request_id: String,
     val student_name: String,

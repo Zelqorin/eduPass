@@ -29,6 +29,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import com.edupass.app.data.fcm.FcmTokenManager
 import com.edupass.app.data.remote.dto.ActivePassDto
+import com.edupass.app.data.remote.dto.CrRequestDto
+import com.edupass.app.data.remote.dto.CrSectionSummaryDto
+import com.edupass.app.data.remote.dto.CrStatusDto
 import com.edupass.app.data.remote.dto.FacultyDashboardDto
 import com.edupass.app.data.remote.dto.FacultyOutsideStudentDto
 import com.edupass.app.data.remote.dto.HodDashboardDto
@@ -36,6 +39,7 @@ import com.edupass.app.data.remote.dto.FacultyProfileDto
 import com.edupass.app.data.remote.dto.FacultyRequestDetailDto
 import com.edupass.app.data.remote.dto.FacultyRequestSummaryDto
 import com.edupass.app.data.remote.dto.FacultySectionDto
+import com.edupass.app.data.remote.dto.FacultySectionStudentDto
 import com.edupass.app.data.remote.dto.NotificationDto
 import com.edupass.app.data.remote.dto.PermissionCreateRequest
 import com.edupass.app.data.remote.dto.PermissionRequestDto
@@ -49,6 +53,8 @@ import com.edupass.app.data.remote.dto.PrincipalRequestSummaryDto
 import com.edupass.app.data.remote.dto.StudentProfile
 import com.edupass.app.data.repository.AuthRepository
 import com.edupass.app.data.repository.AuthResult
+import com.edupass.app.data.repository.CrNotAssignedException
+import com.edupass.app.data.repository.CrRepository
 import com.edupass.app.data.repository.FacultyRepository
 import com.edupass.app.data.repository.HodRepository
 import com.edupass.app.data.repository.NotificationRepository
@@ -68,6 +74,8 @@ import com.edupass.app.ui.faculty.reports.FacultyReportsScreen
 import com.edupass.app.ui.faculty.requests.FacultyRequestFilter
 import com.edupass.app.ui.faculty.requests.PermissionRequestsScreen
 import com.edupass.app.ui.faculty.requests.ReviewRequestScreen
+import com.edupass.app.ui.faculty.requests.cleanSectionDisplayName
+import com.edupass.app.ui.faculty.sections.MAX_CRS_PER_SECTION
 import com.edupass.app.ui.faculty.sections.SectionOverviewScreen
 import com.edupass.app.ui.hod.HodPortal
 import com.edupass.app.ui.login.ChangePasswordScreen
@@ -336,6 +344,14 @@ class MainActivity : ComponentActivity() {
                 var isLoadingQr by remember { mutableStateOf(false) }
                 var qrError by remember { mutableStateOf<String?>(null) }
 
+                // Real CR Workspace state (backed by GET /api/v1/cr/*)
+                val crRepository = remember { CrRepository() }
+                var studentCrStatus by remember { mutableStateOf<CrStatusDto?>(null) }
+                var crSectionSummary by remember { mutableStateOf<CrSectionSummaryDto?>(null) }
+                var crRequests by remember { mutableStateOf<List<CrRequestDto>>(emptyList()) }
+                var isLoadingCrPanel by remember { mutableStateOf(false) }
+                var crPanelError by remember { mutableStateOf<String?>(null) }
+
                 fun resetStudentWorkflowState() {
                     permissionTypes = emptyList()
                     permissionTypesError = null
@@ -360,6 +376,11 @@ class MainActivity : ComponentActivity() {
                     selectedPassRequestId = null
                     qrToken = null
                     qrError = null
+                    studentCrStatus = null
+                    crSectionSummary = null
+                    crRequests = emptyList()
+                    isLoadingCrPanel = false
+                    crPanelError = null
                 }
 
                 // Faculty workflow state
@@ -374,6 +395,17 @@ class MainActivity : ComponentActivity() {
                 var isLoadingFacultySections by remember { mutableStateOf(false) }
                 var facultySectionsError by remember { mutableStateOf<String?>(null) }
                 var selectedFacultySection by remember { mutableStateOf<FacultySectionDto?>(null) }
+
+                // Faculty Assign CR real roster & mutation state
+                var selectedCrSectionId by remember { mutableStateOf<String?>(null) }
+                var facultySectionStudents by remember { mutableStateOf<List<FacultySectionStudentDto>>(emptyList()) }
+                var isLoadingFacultySectionStudents by remember { mutableStateOf(false) }
+                var facultySectionStudentsError by remember { mutableStateOf<String?>(null) }
+                var facultySectionStudentsLoadToken by remember { mutableStateOf(0) }
+                var isMutatingCr by remember { mutableStateOf(false) }
+                var mutatingCrStudentId by remember { mutableStateOf<String?>(null) }
+                var crFeedbackMessage by remember { mutableStateOf<String?>(null) }
+                var crFeedbackIsWarning by remember { mutableStateOf(false) }
 
                 var facultyRequests by remember { mutableStateOf<List<FacultyRequestSummaryDto>>(emptyList()) }
                 var isLoadingFacultyRequests by remember { mutableStateOf(false) }
@@ -408,6 +440,15 @@ class MainActivity : ComponentActivity() {
                     facultySections = emptyList()
                     facultySectionsError = null
                     selectedFacultySection = null
+                    selectedCrSectionId = null
+                    facultySectionStudents = emptyList()
+                    isLoadingFacultySectionStudents = false
+                    facultySectionStudentsError = null
+                    facultySectionStudentsLoadToken = 0
+                    isMutatingCr = false
+                    mutatingCrStudentId = null
+                    crFeedbackMessage = null
+                    crFeedbackIsWarning = false
                     facultyRequests = emptyList()
                     facultyRequestsError = null
                     facultyRequestSearch = ""
@@ -829,6 +870,65 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                fun loadStudentCrData(refreshStatus: Boolean = true) {
+                    val token = accessToken ?: return
+                    isLoadingCrPanel = true
+                    crPanelError = null
+                    coroutineScope.launch {
+                        var isActiveCr = loggedInStudentProfile?.is_cr == true
+                        if (refreshStatus) {
+                            crRepository.getStatus(token).onSuccess { status ->
+                                studentCrStatus = status
+                                isActiveCr = status.is_cr
+                            }.onFailure { err ->
+                                if (handleSessionExpiredIfNeeded(err)) {
+                                    isLoadingCrPanel = false
+                                    return@launch
+                                }
+                            }
+                        }
+                        if (!isActiveCr) {
+                            crSectionSummary = null
+                            crRequests = emptyList()
+                            isLoadingCrPanel = false
+                            return@launch
+                        }
+                        val secResult = crRepository.getSection(token)
+                        secResult.onSuccess { summary ->
+                            crSectionSummary = summary
+                        }.onFailure { err ->
+                            when {
+                                handleSessionExpiredIfNeeded(err) -> {
+                                    isLoadingCrPanel = false
+                                    return@launch
+                                }
+                                err is CrNotAssignedException -> {
+                                    studentCrStatus = CrStatusDto(is_cr = false)
+                                    crSectionSummary = null
+                                    crRequests = emptyList()
+                                    isLoadingCrPanel = false
+                                    return@launch
+                                }
+                                else -> {
+                                    crPanelError = err.message ?: "Unable to load section details."
+                                }
+                            }
+                        }
+                        crRepository.getRequests(token).onSuccess { list ->
+                            crRequests = list
+                        }.onFailure { err ->
+                            if (err is CrNotAssignedException) {
+                                studentCrStatus = CrStatusDto(is_cr = false)
+                                crSectionSummary = null
+                                crRequests = emptyList()
+                            } else if (!handleSessionExpiredIfNeeded(err) && crPanelError == null) {
+                                crPanelError = err.message ?: "Unable to load permission letters."
+                            }
+                        }
+                        isLoadingCrPanel = false
+                    }
+                }
+
                 val isStudentSession = accessToken != null &&
                     loggedInProfile?.role?.equals("student", ignoreCase = true) == true &&
                     loggedInProfile?.must_change_password != true
@@ -838,13 +938,18 @@ class MainActivity : ComponentActivity() {
                         loadPermissionTypes()
                         loadRecentRequests()
                         loadActivePasses()
+                        loadStudentCrData(refreshStatus = true)
                     }
                 }
 
                 LaunchedEffect(currentScreen, isStudentSession) {
                     if (isStudentSession) {
                         when (currentScreen) {
-                            Screen.StudentDashBoard -> loadRecentRequests()
+                            Screen.StudentDashBoard -> {
+                                loadRecentRequests()
+                                loadStudentCrData(refreshStatus = true)
+                            }
+                            Screen.StudentCrPanel -> loadStudentCrData(refreshStatus = true)
                             Screen.MyRequests -> loadMyRequests()
                             Screen.Passes -> loadActivePasses()
                             Screen.ApplyPermission -> {
@@ -983,6 +1088,87 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         isLoadingFacultySections = false
+                    }
+                }
+
+                fun loadFacultySectionStudents(sectionId: String) {
+                    val token = accessToken ?: return
+                    val loadToken = ++facultySectionStudentsLoadToken
+                    isLoadingFacultySectionStudents = true
+                    facultySectionStudentsError = null
+                    facultySectionStudents = emptyList()
+                    coroutineScope.launch {
+                        facultyRepository.getSectionStudents(token, sectionId).onSuccess { list ->
+                            if (loadToken == facultySectionStudentsLoadToken) {
+                                facultySectionStudents = list
+                            }
+                        }.onFailure { err ->
+                            if (loadToken == facultySectionStudentsLoadToken && !handleSessionExpiredIfNeeded(err)) {
+                                facultySectionStudentsError = err.message ?: "Unable to load students for this section."
+                            }
+                        }
+                        if (loadToken == facultySectionStudentsLoadToken) {
+                            isLoadingFacultySectionStudents = false
+                        }
+                    }
+                }
+
+                fun assignFacultyCr(section: FacultySectionDto, student: FacultySectionStudentDto) {
+                    val token = accessToken ?: return
+                    if (isMutatingCr) return
+                    val currentCrCount = facultySectionStudents.count { it.is_cr }
+                    if (currentCrCount >= MAX_CRS_PER_SECTION) {
+                        crFeedbackMessage = "Maximum $MAX_CRS_PER_SECTION CRs allowed per section. Remove one first."
+                        crFeedbackIsWarning = true
+                        return
+                    }
+                    isMutatingCr = true
+                    mutatingCrStudentId = student.student_id
+                    crFeedbackMessage = null
+                    crFeedbackIsWarning = false
+                    coroutineScope.launch {
+                        facultyRepository.assignCr(token, student.student_id, section.id).onSuccess {
+                            facultySectionStudents = facultySectionStudents.map {
+                                if (it.student_id == student.student_id) it.copy(is_cr = true) else it
+                            }
+                            val newCount = facultySectionStudents.count { it.is_cr }
+                            val name = student.full_name.ifBlank { "Student" }
+                            crFeedbackMessage = "$name assigned as CR ($newCount/$MAX_CRS_PER_SECTION)"
+                            crFeedbackIsWarning = false
+                        }.onFailure { err ->
+                            if (!handleSessionExpiredIfNeeded(err)) {
+                                crFeedbackMessage = err.message ?: "Unable to assign CR."
+                                crFeedbackIsWarning = true
+                            }
+                        }
+                        mutatingCrStudentId = null
+                        isMutatingCr = false
+                    }
+                }
+
+                fun removeFacultyCr(section: FacultySectionDto, student: FacultySectionStudentDto) {
+                    val token = accessToken ?: return
+                    if (isMutatingCr) return
+                    isMutatingCr = true
+                    mutatingCrStudentId = student.student_id
+                    crFeedbackMessage = null
+                    crFeedbackIsWarning = false
+                    coroutineScope.launch {
+                        facultyRepository.removeCr(token, student.student_id).onSuccess {
+                            facultySectionStudents = facultySectionStudents.map {
+                                if (it.student_id == student.student_id) it.copy(is_cr = false) else it
+                            }
+                            val name = student.full_name.ifBlank { "Student" }
+                            crFeedbackMessage = "$name removed from CRs"
+                            crFeedbackIsWarning = false
+                        }.onFailure { err ->
+                            if (!handleSessionExpiredIfNeeded(err)) {
+                                crFeedbackMessage = err.message ?: "Unable to remove CR."
+                                crFeedbackIsWarning = true
+                            }
+                        }
+                        mutatingCrStudentId = null
+                        isMutatingCr = false
                     }
                 }
 
@@ -1495,20 +1681,29 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // Reactive CR lookup bound to the logged-in student roll number.
-                val assignedCrSection =
-                    CrAssignmentStore.getAssignedSectionForStudent(loggedInStudentRoll)
+                // Real CR assignment status from backend (GET /api/v1/cr/status + student profile)
+                val studentIsCr = studentCrStatus?.is_cr ?: (loggedInStudentProfile?.is_cr == true)
+                val crDepartmentCode = crSectionSummary?.department_code?.ifBlank { null }
+                    ?: studentCrStatus?.department_code?.ifBlank { null }
+                    ?: loggedInStudentProfile?.department_code?.ifBlank { null }
+                    ?: ""
+                val crSectionNameRaw = crSectionSummary?.section_name?.ifBlank { null }
+                    ?: studentCrStatus?.section_name?.ifBlank { null }
+                    ?: loggedInStudentProfile?.section
+                    ?: ""
+                val assignedCrSection: String? = if (studentIsCr) {
+                    cleanSectionDisplayName(crSectionNameRaw).ifBlank { crSectionNameRaw.ifBlank { "Section" } }
+                } else {
+                    null
+                }
 
-                val studentRecord = CrAssignmentStore.findStudentByRoll(loggedInStudentRoll)
-                    
                 val studentFullName =
                     loggedInProfile?.full_name
                         ?.takeIf { it.isNotBlank() }
-                        ?: studentRecord?.second?.name
                         ?: "Student"
-                        
+
                 val studentDisplayName =
-                    studentFullName.substringBefore(" ")                    
+                    studentFullName.substringBefore(" ")
 
                 val studentInitials = studentFullName
                     .split(" ")
@@ -1516,9 +1711,6 @@ class MainActivity : ComponentActivity() {
                     .take(2)
                     .joinToString("") { it.take(1).uppercase() }
                     .ifEmpty { "ST" }
-
-                val studentSectionLetter =
-                    studentRecord?.first ?: CrAssignmentStore.DEFAULT_SECTION
 
                 val academicProfile = loggedInStudentProfile
                 
@@ -1860,13 +2052,17 @@ class MainActivity : ComponentActivity() {
                             studentName = studentDisplayName,
                             studentDetails = studentDetailsLine,
                             assignedCrSection = assignedCrSection,
+                            crDepartmentCode = crDepartmentCode,
+                            crStudentCount = crSectionSummary?.total_students,
+                            crPermissionCount = crRequests.size.takeIf { crSectionSummary != null },
                             recentRequests = recentRequests,
                             isLoadingRequests = isLoadingRecentRequests,
                             requestsErrorMessage = recentRequestsError,
                             onRetryRequestsClick = { loadRecentRequests() },
 
                             onOpenCrPanelClick = {
-                                if (assignedCrSection != null) {
+                                if (studentIsCr) {
+                                    loadStudentCrData(refreshStatus = true)
                                     currentScreen = Screen.StudentCrPanel
                                 }
                             },
@@ -1920,7 +2116,15 @@ class MainActivity : ComponentActivity() {
                     // -----------------------------------------
                     Screen.StudentCrPanel -> {
                         CrPanelScreen(
-                            sectionLetter = assignedCrSection,
+                            isCr = studentIsCr,
+                            crStatus = studentCrStatus,
+                            sectionSummary = crSectionSummary,
+                            requests = crRequests,
+                            fallbackDepartmentCode = crDepartmentCode,
+                            fallbackSectionName = crSectionNameRaw,
+                            isLoading = isLoadingCrPanel,
+                            errorMessage = crPanelError,
+                            onRetryClick = { loadStudentCrData(refreshStatus = true) },
                             onBackClick = {
                                 currentScreen = Screen.StudentDashBoard
                             },
@@ -2663,6 +2867,14 @@ class MainActivity : ComponentActivity() {
                                 sections = facultySections,
                                 isLoading = isLoadingFacultySections,
                                 errorMessage = facultySectionsError,
+                                selectedCrSectionId = selectedCrSectionId,
+                                sectionStudents = facultySectionStudents,
+                                isLoadingStudents = isLoadingFacultySectionStudents,
+                                studentsError = facultySectionStudentsError,
+                                isMutatingCr = isMutatingCr,
+                                mutatingCrStudentId = mutatingCrStudentId,
+                                crFeedbackMessage = crFeedbackMessage,
+                                crFeedbackIsWarning = crFeedbackIsWarning,
                                 onRetryClick = { loadFacultySections() },
                                 onNotificationClick = { openFacultyNotifications() },
                                 onSectionClick = { section ->
@@ -2672,6 +2884,30 @@ class MainActivity : ComponentActivity() {
                                     facultyRequests = emptyList()
                                     isLoadingFacultyRequests = true
                                     currentScreen = Screen.FacultyPermissionRequests
+                                },
+                                onCrSectionSelected = { section ->
+                                    selectedCrSectionId = section.id
+                                    crFeedbackMessage = null
+                                    crFeedbackIsWarning = false
+                                    loadFacultySectionStudents(section.id)
+                                },
+                                onRetryStudentsClick = {
+                                    val targetId = selectedCrSectionId ?: facultySections.firstOrNull()?.id
+                                    if (targetId != null) loadFacultySectionStudents(targetId)
+                                },
+                                onAssignCrClick = { section, student ->
+                                    assignFacultyCr(section, student)
+                                },
+                                onRemoveCrClick = { section, student ->
+                                    removeFacultyCr(section, student)
+                                },
+                                onCrLimitHit = {
+                                    crFeedbackMessage = "Maximum $MAX_CRS_PER_SECTION CRs allowed per section. Remove one first."
+                                    crFeedbackIsWarning = true
+                                },
+                                onClearCrFeedback = {
+                                    crFeedbackMessage = null
+                                    crFeedbackIsWarning = false
                                 },
                                 onHomeTabClick = {
                                     currentScreen = Screen.FacultyDashboard

@@ -57,7 +57,7 @@ object CrAssignmentStore {
     const val DEFAULT_DEPARTMENT = "CSE"
     const val DEFAULT_DEMO_STUDENT_ROLL = "22CSE1047"
     const val MIN_TARGET_CRS_PER_SECTION = 1
-    const val MAX_CRS_PER_SECTION = 2
+    const val MAX_CRS_PER_SECTION = 4
 
     // section letter -> deduplicated set of assigned CR roll numbers (reactive Compose state map)
     private val _crAssignments = mutableStateMapOf<String, Set<String>>()

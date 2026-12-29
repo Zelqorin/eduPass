@@ -1,6 +1,8 @@
 package com.edupass.app.data.repository
 
 import com.edupass.app.data.remote.ApiClient
+import com.edupass.app.data.remote.dto.AssignCrRequest
+import com.edupass.app.data.remote.dto.CrActionResponse
 import com.edupass.app.data.remote.dto.FacultyDashboardDto
 import com.edupass.app.data.remote.dto.FacultyDecisionRequest
 import com.edupass.app.data.remote.dto.FacultyDecisionResponse
@@ -85,6 +87,27 @@ class FacultyRepository {
 
     suspend fun getCurrentlyOutside(accessToken: String): Result<List<FacultyOutsideStudentDto>> =
         safeApiCall { api.getFacultyCurrentlyOutside(bearer(accessToken)) }
+
+    suspend fun assignCr(
+        accessToken: String,
+        studentId: String,
+        sectionId: String
+    ): Result<CrActionResponse> = safeApiCall {
+        api.assignFacultyCr(
+            authorization = bearer(accessToken),
+            request = AssignCrRequest(student_id = studentId, section_id = sectionId)
+        )
+    }
+
+    suspend fun removeCr(
+        accessToken: String,
+        studentId: String
+    ): Result<CrActionResponse> = safeApiCall {
+        api.removeFacultyCr(
+            authorization = bearer(accessToken),
+            studentId = studentId
+        )
+    }
 
     private fun bearer(accessToken: String): String = "Bearer $accessToken"
 

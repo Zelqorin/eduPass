@@ -43,11 +43,199 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.edupass.app.data.remote.dto.CrRequestDto
+import com.edupass.app.ui.faculty.FacultyFormatters
 import com.edupass.app.ui.shared.CrAssignmentStore
 import com.edupass.app.ui.shared.CrPermissionRecord
 import com.edupass.app.ui.shared.CrPermissionStatus
 import com.edupass.app.ui.components.EduPassTopHeader
 import com.edupass.app.ui.theme.EduPassTheme
+
+/**
+ * Real-data read-only permission letters backed by GET /api/v1/cr/requests.
+ * Displays strictly the 5 privacy-scoped fields permitted for CRs.
+ */
+fun LazyListScope.crRealLettersItems(
+    sectionLabel: String,
+    requests: List<CrRequestDto>,
+    selectedStatus: String?,
+    onStatusSelected: (String?) -> Unit
+) {
+    val filters = listOf(
+        null to Triple("All", if (selectedStatus == null) CrColors.Blue else CrColors.White, if (selectedStatus == null) CrColors.White else CrColors.Navy),
+        "pending" to Triple("Pending", CrColors.PendingBg, CrColors.PendingText),
+        "approved" to Triple("Approved", CrColors.ApprovedBg, CrColors.ApprovedText),
+        "rejected" to Triple("Rejected", CrColors.RejectedBg, CrColors.RejectedText),
+        "expired" to Triple("Expired", Color(0xFFE2E8F0), Color(0xFF334155))
+    )
+    val filtered = if (selectedStatus == null) {
+        requests
+    } else {
+        requests.filter { it.current_status.equals(selectedStatus, ignoreCase = true) }
+    }
+
+    item(key = "real_letters_filters_$sectionLabel") {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                filters.forEach { (statusKey, triple) ->
+                    val (label, bg, fg) = triple
+                    val isSelected = selectedStatus == statusKey
+                    val borderColor = when {
+                        isSelected && statusKey == null -> CrColors.Blue
+                        isSelected -> fg
+                        statusKey == null -> CrColors.Border
+                        else -> bg
+                    }
+                    CrLetterFilterPill(
+                        label = label,
+                        bg = bg,
+                        fg = fg,
+                        borderColor = borderColor,
+                        onClick = { onStatusSelected(if (isSelected && statusKey != null) null else statusKey) }
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(2.dp))
+        }
+    }
+
+    if (filtered.isEmpty()) {
+        item(key = "real_letters_empty_$sectionLabel") {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = CrColors.White),
+                border = BorderStroke(1.dp, CrColors.Border),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 28.dp, horizontal = 16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (requests.isEmpty()) {
+                            "No permission letters in $sectionLabel."
+                        } else {
+                            "No permission letters match this filter."
+                        },
+                        color = CrColors.Slate,
+                        fontSize = 14.sp
+                    )
+                }
+            }
+        }
+    } else {
+        items(
+            items = filtered,
+            key = { req -> "real_letter_${req.roll_number}_${req.permission_date}_${req.permission_type}" }
+        ) { req ->
+            CrRealLetterCard(request = req)
+        }
+    }
+
+    item(key = "real_letters_footer_$sectionLabel") {
+        Spacer(modifier = Modifier.height(2.dp))
+        CrInfoNoteBanner(
+            text = "View only \u00B7 Permission actions are restricted to faculty and HOD."
+        )
+    }
+}
+
+@Composable
+private fun CrRealLetterCard(request: CrRequestDto) {
+    val (statusLabel, badgeBg, badgeFg) = when (request.current_status.lowercase()) {
+        "approved" -> Triple("Approved", CrColors.ApprovedBg, CrColors.ApprovedText)
+        "pending" -> Triple("Pending", CrColors.PendingBg, CrColors.PendingText)
+        "rejected" -> Triple("Rejected", CrColors.RejectedBg, CrColors.RejectedText)
+        "expired" -> Triple("Expired", Color(0xFFE2E8F0), Color(0xFF334155))
+        else -> Triple(request.current_status.replaceFirstChar { it.uppercase() }, CrColors.NeutralSoft, CrColors.Slate)
+    }
+    val dateText = FacultyFormatters.formatFullDate(request.permission_date)
+    val timeText = FacultyFormatters.formatTime24h(request.permission_date)
+    val displaySchedule = if (timeText.isNotBlank()) "$dateText \u00B7 $timeText" else dateText
+
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = CrColors.White),
+        border = BorderStroke(1.dp, CrColors.Border),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = request.permission_type.uppercase(),
+                    color = CrColors.Slate,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.8.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                CrBadge(
+                    text = statusLabel,
+                    background = badgeBg,
+                    foreground = badgeFg
+                )
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Text(
+                text = request.student_name.ifBlank { "Student" },
+                color = CrColors.Navy,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = request.roll_number,
+                color = CrColors.Slate,
+                fontSize = 12.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Image(
+                    imageVector = CrIcons.Clock(CrColors.Slate),
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = displaySchedule,
+                    color = CrColors.Slate,
+                    fontSize = 12.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
 
 /**
  * Reusable read-only permission letter items for embedding inside [CrPanelScreen]

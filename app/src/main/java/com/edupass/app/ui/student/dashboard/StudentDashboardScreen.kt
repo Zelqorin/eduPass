@@ -46,7 +46,6 @@ import androidx.compose.ui.unit.sp
 import com.edupass.app.ui.components.EduPassBottomNavBar
 import com.edupass.app.ui.components.EduPassTopHeader
 import com.edupass.app.ui.faculty.FacultyColors
-import com.edupass.app.ui.shared.CrAssignmentStore
 import com.edupass.app.ui.theme.EduPassBlue
 import com.edupass.app.ui.theme.EduPassCardBorder
 import com.edupass.app.ui.theme.EduPassError
@@ -126,6 +125,9 @@ fun StudentDashboardScreen(
     onPassesTabClick: () -> Unit = {},
     onProfileTabClick: () -> Unit = {},
     assignedCrSection: String? = null,
+    crDepartmentCode: String = "",
+    crStudentCount: Int? = null,
+    crPermissionCount: Int? = null,
     onOpenCrPanelClick: () -> Unit = {}
 ) {
     var selectedTab by remember { mutableIntStateOf(StudentNavTab.HOME.ordinal) }
@@ -237,7 +239,10 @@ fun StudentDashboardScreen(
             if (assignedCrSection != null) {
                 Spacer(modifier = Modifier.height(14.dp))
                 StudentCrPanelEntryCard(
-                    sectionLetter = assignedCrSection,
+                    sectionLabel = assignedCrSection,
+                    departmentCode = crDepartmentCode,
+                    studentCount = crStudentCount,
+                    permissionCount = crPermissionCount,
                     onClick = onOpenCrPanelClick
                 )
             }
@@ -396,11 +401,20 @@ fun StudentDashboardScreen(
 
 @Composable
 private fun StudentCrPanelEntryCard(
-    sectionLetter: String,
+    sectionLabel: String,
+    departmentCode: String,
+    studentCount: Int?,
+    permissionCount: Int?,
     onClick: () -> Unit
 ) {
-    val studentCount = CrAssignmentStore.getStudentsForSection(sectionLetter).size
-    val permissionCount = CrAssignmentStore.getPermissionsForSection(sectionLetter).size
+    val subtitleParts = buildList {
+        if (departmentCode.isNotBlank()) add(departmentCode.trim())
+        if (sectionLabel.isNotBlank()) add(sectionLabel.trim())
+        if (studentCount != null) add("$studentCount students")
+        if (permissionCount != null) add("$permissionCount letters")
+    }
+    val subtitleText = subtitleParts.joinToString(" \u00B7 ")
+        .ifBlank { "View your section roster and permissions" }
 
     Card(
         shape = RoundedCornerShape(18.dp),
@@ -444,7 +458,7 @@ private fun StudentCrPanelEntryCard(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "${CrAssignmentStore.DEFAULT_DEPARTMENT} \u00B7 Section $sectionLetter \u00B7 $studentCount students \u00B7 $permissionCount passes",
+                    text = subtitleText,
                     color = EduPassTextSecondary,
                     fontSize = 12.sp,
                     maxLines = 1,

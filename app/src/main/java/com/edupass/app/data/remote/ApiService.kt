@@ -1,5 +1,10 @@
 package com.edupass.app.data.remote
 
+import com.edupass.app.data.remote.dto.AssignCrRequest
+import com.edupass.app.data.remote.dto.CrActionResponse
+import com.edupass.app.data.remote.dto.CrRequestDto
+import com.edupass.app.data.remote.dto.CrSectionSummaryDto
+import com.edupass.app.data.remote.dto.CrStatusDto
 import com.edupass.app.data.remote.dto.ActivePassDto
 import com.edupass.app.data.remote.dto.ChangePasswordRequest
 import com.edupass.app.data.remote.dto.ChangePasswordResponse
@@ -158,6 +163,35 @@ interface ApiService {
     suspend fun getFacultyCurrentlyOutside(
         @Header("Authorization") authorization: String
     ): List<FacultyOutsideStudentDto>
+
+    @POST("api/v1/faculty/assign-cr")
+    suspend fun assignFacultyCr(
+        @Header("Authorization") authorization: String,
+        @Body request: AssignCrRequest
+    ): CrActionResponse
+
+    @DELETE("api/v1/faculty/remove-cr/{studentId}")
+    suspend fun removeFacultyCr(
+        @Header("Authorization") authorization: String,
+        @Path("studentId") studentId: String
+    ): CrActionResponse
+
+    // CR Workspace endpoints (strictly read-only for assigned CR students)
+    @GET("api/v1/cr/status")
+    suspend fun getCrStatus(
+        @Header("Authorization") authorization: String
+    ): CrStatusDto
+
+    @GET("api/v1/cr/section")
+    suspend fun getCrSection(
+        @Header("Authorization") authorization: String
+    ): CrSectionSummaryDto
+
+    @GET("api/v1/cr/requests")
+    suspend fun getCrRequests(
+        @Header("Authorization") authorization: String,
+        @Query("status") status: String? = null
+    ): List<CrRequestDto>
 
     // HOD endpoints
     @GET("api/v1/dashboard/hod")

@@ -1,9 +1,7 @@
 package com.edupass.app.ui.cr
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,15 +14,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,49 +34,69 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.edupass.app.R
+import com.edupass.app.data.remote.dto.CrRequestDto
+import com.edupass.app.data.remote.dto.CrSectionSummaryDto
+import com.edupass.app.data.remote.dto.CrStatusDto
+import com.edupass.app.ui.components.EduPassErrorState
 import com.edupass.app.ui.components.EduPassTopHeader
-import com.edupass.app.ui.components.SharedIcons
 import com.edupass.app.ui.faculty.FacultyColors
-import com.edupass.app.ui.shared.CrAssignmentStore
-import com.edupass.app.ui.shared.CrPermissionStatus
+import com.edupass.app.ui.faculty.requests.cleanSectionDisplayName
 import com.edupass.app.ui.theme.EduPassTheme
 
 /**
- * Embedded, strictly view-only CR Panel launched from Student Home when the logged-in
- * student is assigned as a CR in [CrAssignmentStore].
+ * Real-data, strictly view-only CR Panel launched from Student Home when the logged-in
+ * student is assigned as a CR in the backend (`cr_assignments`).
  *
  * Uses a single LazyColumn hosting an internal 2-tab switcher ("My section" | "Letters")
- * so it never clashes with the Student bottom navigation bar and never nests vertical scrolls.
+ * backed by GET /api/v1/cr/status, GET /api/v1/cr/section, and GET /api/v1/cr/requests.
  */
 @Composable
 fun CrPanelScreen(
-    sectionLetter: String?,
-    onBackClick: () -> Unit,
+    isCr: Boolean,
+    crStatus: CrStatusDto? = null,
+    sectionSummary: CrSectionSummaryDto? = null,
+    requests: List<CrRequestDto> = emptyList(),
+    fallbackDepartmentCode: String = "",
+    fallbackSectionName: String = "",
+    isLoading: Boolean = false,
+    errorMessage: String? = null,
+    onRetryClick: () -> Unit = {},
+    onBackClick: () -> Unit = {},
     onCrRevoked: () -> Unit = onBackClick,
     modifier: Modifier = Modifier
 ) {
-    // Reactive safety: if CR status is revoked while this panel is open, return gracefully.
-    if (sectionLetter == null) {
+    // Reactive safety: if CR status is revoked, return gracefully to Student Dashboard.
+    if (!isCr) {
         LaunchedEffect(Unit) { onCrRevoked() }
         return
     }
 
-    val students = CrAssignmentStore.getStudentsForSection(sectionLetter)
-    val permissions = CrAssignmentStore.getPermissionsForSection(sectionLetter)
-    val assignedCrsCount = CrAssignmentStore.getCrRollsForSection(sectionLetter).size
-    val approvedCount = permissions.count { it.status == CrPermissionStatus.APPROVED }
-    val pendingCount = permissions.count { it.status == CrPermissionStatus.PENDING }
+    val rawDept = sectionSummary?.department_code?.ifBlank { null }
+        ?: crStatus?.department_code?.ifBlank { null }
+        ?: fallbackDepartmentCode
+    val rawSection = sectionSummary?.section_name?.ifBlank { null }
+        ?: crStatus?.section_name?.ifBlank { null }
+        ?: fallbackSectionName
+    val sectionLabel = cleanSectionDisplayName(rawSection).ifBlank { rawSection.ifBlank { "My Section" } }
+    val headingText = listOf(rawDept.trim(), sectionLabel.trim())
+        .filter { it.isNotBlank() }
+        .joinToString(" \u00B7 ")
+        .ifBlank { "Assigned Section" }
+
+    val crCount = sectionSummary?.cr_count ?: crStatus?.cr_count ?: 0
+    val maxCrs = sectionSummary?.max_crs ?: crStatus?.max_crs ?: 4
+    val studentCount = sectionSummary?.total_students ?: 0
+    val approvedCount = sectionSummary?.approved_count ?: requests.count { it.current_status.equals("approved", ignoreCase = true) }
+    val pendingCount = sectionSummary?.pending_count ?: requests.count { it.current_status.equals("pending", ignoreCase = true) }
 
     var selectedSubTab by rememberSaveable { mutableIntStateOf(0) } // 0 = My section, 1 = Letters
     var showOnlyWithPermissions by rememberSaveable { mutableStateOf(false) }
-    var selectedStatusName by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedStatus by rememberSaveable { mutableStateOf<String?>(null) }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -107,8 +124,6 @@ fun CrPanelScreen(
         ) {
             item(key = "cr_panel_header") {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    Spacer(modifier = Modifier.height(18.dp))
-
                     // Compact section summary card
                     Card(
                         shape = RoundedCornerShape(18.dp),
@@ -128,7 +143,7 @@ fun CrPanelScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "SECTION EXTENSION",
+                                        text = "CR WORKSPACE",
                                         color = CrColors.Slate,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.SemiBold,
@@ -136,33 +151,39 @@ fun CrPanelScreen(
                                     )
                                     Spacer(modifier = Modifier.height(3.dp))
                                     Text(
-                                        text = "${CrAssignmentStore.DEFAULT_DEPARTMENT} \u00B7 Section $sectionLetter",
+                                        text = headingText,
                                         color = CrColors.Navy,
-                                        fontSize = 22.sp,
+                                        fontSize = 21.sp,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                Box(
-                                    modifier = Modifier
-                                        .background(FacultyColors.TealSoft, CircleShape)
-                                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = "CR $assignedCrsCount/${CrAssignmentStore.MAX_CRS_PER_SECTION}",
-                                        color = FacultyColors.TealDeep,
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1
-                                    )
+                                if (crCount > 0 || sectionSummary != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .background(FacultyColors.TealSoft, CircleShape)
+                                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "CR $crCount/$maxCrs",
+                                            color = FacultyColors.TealDeep,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
                             }
 
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = "${students.size} students \u00B7 $approvedCount approved \u00B7 $pendingCount pending",
+                                text = if (isLoading && sectionSummary == null) {
+                                    "Loading section details..."
+                                } else {
+                                    "$studentCount students \u00B7 $approvedCount approved \u00B7 $pendingCount pending"
+                                },
                                 color = CrColors.Slate,
                                 fontSize = 13.sp,
                                 maxLines = 1,
@@ -173,7 +194,7 @@ fun CrPanelScreen(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    // Contained 2-tab switcher (never clashes with Student bottom bar)
+                    // Contained 2-tab switcher (My section | Letters)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -201,18 +222,52 @@ fun CrPanelScreen(
                 }
             }
 
-            if (selectedSubTab == 0) {
-                crSectionRosterItems(
-                    sectionLetter = sectionLetter,
-                    showOnlyWithPermissions = showOnlyWithPermissions,
-                    onFilterChange = { showOnlyWithPermissions = it }
-                )
-            } else {
-                crLettersItems(
-                    sectionLetter = sectionLetter,
-                    selectedStatusName = selectedStatusName,
-                    onStatusSelected = { selectedStatusName = it }
-                )
+            when {
+                isLoading && sectionSummary == null && requests.isEmpty() -> {
+                    item(key = "cr_panel_loading") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 40.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(28.dp),
+                                strokeWidth = 2.5.dp,
+                                color = CrColors.Blue
+                            )
+                        }
+                    }
+                }
+                errorMessage != null && sectionSummary == null && requests.isEmpty() -> {
+                    item(key = "cr_panel_error") {
+                        EduPassErrorState(
+                            message = errorMessage,
+                            onRetryClick = onRetryClick
+                        )
+                    }
+                }
+                selectedSubTab == 0 -> {
+                    val summary = sectionSummary ?: CrSectionSummaryDto(
+                        section_name = sectionLabel,
+                        department_code = rawDept,
+                        cr_count = crCount,
+                        max_crs = maxCrs
+                    )
+                    crSectionRosterItems(
+                        sectionSummary = summary,
+                        showOnlyWithPermissions = showOnlyWithPermissions,
+                        onFilterChange = { showOnlyWithPermissions = it }
+                    )
+                }
+                else -> {
+                    crRealLettersItems(
+                        sectionLabel = sectionLabel,
+                        requests = requests,
+                        selectedStatus = selectedStatus,
+                        onStatusSelected = { selectedStatus = it }
+                    )
+                }
             }
         }
     }
@@ -249,6 +304,11 @@ private fun CrPanelSubTab(
 @Composable
 fun CrPanelScreenPreview() {
     EduPassTheme {
-        CrPanelScreen(sectionLetter = "B", onBackClick = {})
+        CrPanelScreen(
+            isCr = true,
+            fallbackDepartmentCode = "CSE",
+            fallbackSectionName = "CSE-G",
+            onBackClick = {}
+        )
     }
 }
