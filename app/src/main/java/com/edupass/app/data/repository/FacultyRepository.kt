@@ -53,8 +53,21 @@ class FacultyRepository {
     suspend fun getRequestDetail(
         accessToken: String,
         requestId: String
-    ): Result<FacultyRequestDetailDto> = safeApiCall {
-        api.getFacultyRequestDetail(bearer(accessToken), requestId)
+    ): Result<FacultyRequestDetailDto> {
+        return try {
+            Result.success(api.getFacultyRequestDetail(bearer(accessToken), requestId))
+        } catch (e: HttpException) {
+            val detail = parseErrorDetail(e)
+            when (e.code()) {
+                401 -> Result.failure(SessionExpiredException(detail ?: "Session expired. Please sign in again."))
+                403 -> Result.failure(Exception(detail ?: "You are not authorized to view this permission request."))
+                404 -> Result.failure(Exception(detail ?: "This permission request could not be found."))
+                422 -> Result.failure(Exception("This permission request identifier is invalid."))
+                else -> Result.failure(Exception(detail ?: "Request failed (${e.code()})"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
     }
 
     suspend fun submitDecision(

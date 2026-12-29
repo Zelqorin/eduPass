@@ -472,6 +472,7 @@ class MainActivity : ComponentActivity() {
                             )
                             val target = when (key) {
                                 NotificationNavigator.DEST_STUDENT_REQUEST_DETAIL -> Screen.StudentRequestDetail
+                                NotificationNavigator.DEST_FACULTY_REVIEW_REQUEST -> Screen.FacultyReviewRequest
                                 NotificationNavigator.DEST_PASSES -> Screen.Passes
                                 NotificationNavigator.DEST_MY_REQUESTS -> Screen.MyRequests
                                 NotificationNavigator.DEST_FACULTY_REQUESTS -> Screen.FacultyPermissionRequests
@@ -479,7 +480,7 @@ class MainActivity : ComponentActivity() {
                                 NotificationNavigator.DEST_NOTIFICATIONS -> Screen.Notifications
                                 else -> null
                             }
-                            if (target == Screen.StudentRequestDetail) {
+                            if (target == Screen.StudentRequestDetail || target == Screen.FacultyReviewRequest) {
                                 studentRequestDetailReturnScreen = Screen.MyRequests
                                 pendingNotificationEventType = notificationEventType
                                 pendingNotificationRequestId = notificationRequestId
@@ -487,10 +488,10 @@ class MainActivity : ComponentActivity() {
                             } else if (target != null) {
                                 currentScreen = target
                                 if (target == Screen.Passes || target == Screen.MyRequests) {
-                                    selectedPassRequestId = notificationRequestId
+                                    selectedPassRequestId = notificationRequestId?.trim()?.takeIf { it.isNotEmpty() }
                                 }
                                 if (target == Screen.FacultyPermissionRequests) {
-                                    selectedFacultyRequestId = notificationRequestId
+                                    selectedFacultyRequestId = notificationRequestId?.trim()?.takeIf { it.isNotEmpty() }
                                 }
                             }
                         } else {
@@ -714,68 +715,6 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                fun navigateFromNotification(
-                    eventType: String?,
-                    requestId: String?,
-                    roleOverride: String? = null,
-                    returnToForStudent: Screen = Screen.MyRequests
-                ): Boolean {
-                    val effectiveRole = (roleOverride ?: loggedInProfile?.role)?.trim()?.lowercase()
-                    val key = NotificationNavigator.destinationKey(
-                        eventType = eventType,
-                        requestId = requestId,
-                        userRole = effectiveRole
-                    )
-                    val target = when (key) {
-                        NotificationNavigator.DEST_STUDENT_REQUEST_DETAIL -> Screen.StudentRequestDetail
-                        NotificationNavigator.DEST_PASSES -> Screen.Passes
-                        NotificationNavigator.DEST_MY_REQUESTS -> Screen.MyRequests
-                        NotificationNavigator.DEST_FACULTY_REQUESTS -> Screen.FacultyPermissionRequests
-                        NotificationNavigator.DEST_PRINCIPAL_APPROVALS -> Screen.PrincipalPendingApprovals
-                        NotificationNavigator.DEST_NOTIFICATIONS -> Screen.Notifications
-                        else -> null
-                    }
-                    if (target == Screen.StudentRequestDetail) {
-                        if (effectiveRole == "student") {
-                            openStudentRequestDetail(requestId, returnTo = returnToForStudent)
-                            return true
-                        }
-                        return false
-                    }
-                    if (target != null) {
-                        currentScreen = target
-                        if (target == Screen.Passes || target == Screen.MyRequests) {
-                            selectedPassRequestId = requestId
-                        }
-                        if (target == Screen.FacultyPermissionRequests) {
-                            selectedFacultyRequestId = requestId
-                        }
-                        return true
-                    }
-                    return false
-                }
-
-                // Handle warm-start notification taps using the NEW intent extras
-                onNotificationTapReceived = { newIntent ->
-                    val newEventType = newIntent.getStringExtra("event_type")
-                    val newRequestId = newIntent.getStringExtra("request_id")
-                    if (accessToken != null && loggedInProfile != null && loggedInProfile?.must_change_password != true) {
-                        navigateFromNotification(
-                            eventType = newEventType,
-                            requestId = newRequestId,
-                            returnToForStudent = Screen.MyRequests
-                        )
-                    } else {
-                        pendingNotificationEventType = newEventType
-                        pendingNotificationRequestId = newRequestId
-                        pendingNotificationNavigate = true
-                        if (loggedInProfile?.must_change_password != true) {
-                            currentScreen = Screen.Login
-                        }
-                    }
-                    navigateToNotifications = false
-                }
-
                 fun loadQrToken(requestId: String) {
                     val token = accessToken ?: return
                     isLoadingQr = true
@@ -820,21 +759,6 @@ class MainActivity : ComponentActivity() {
                 val isStudentSession = accessToken != null &&
                     loggedInProfile?.role?.equals("student", ignoreCase = true) == true &&
                     loggedInProfile?.must_change_password != true
-
-                LaunchedEffect(isStudentSession, pendingNotificationNavigate) {
-                    if (isStudentSession && pendingNotificationNavigate && currentScreen != Screen.Login && currentScreen != Screen.ChangePassword) {
-                        pendingNotificationNavigate = false
-                        val pendingEventType = pendingNotificationEventType
-                        val pendingRequestId = pendingNotificationRequestId
-                        pendingNotificationEventType = null
-                        pendingNotificationRequestId = null
-                        navigateFromNotification(
-                            eventType = pendingEventType,
-                            requestId = pendingRequestId,
-                            returnToForStudent = Screen.MyRequests
-                        )
-                    }
-                }
 
                 LaunchedEffect(isStudentSession) {
                     if (isStudentSession) {
@@ -971,20 +895,160 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                fun isAuthenticatedFaculty(): Boolean =
+                    accessToken != null &&
+                        loggedInProfile?.role?.equals("faculty", ignoreCase = true) == true &&
+                        loggedInProfile?.must_change_password != true
+
                 fun loadFacultyRequestDetail(requestId: String) {
                     val token = accessToken ?: return
+                    val isFacultyRole = loggedInProfile?.role?.equals("faculty", ignoreCase = true) == true
+                    val cleanId = requestId.trim()
+                    if (cleanId.isEmpty()) {
+                        facultyRequestDetail = null
+                        isLoadingFacultyDetail = false
+                        facultyDetailError = "This permission request identifier is missing or invalid."
+                        return
+                    }
                     isLoadingFacultyDetail = true
                     facultyDetailError = null
                     facultyDecisionError = null
                     coroutineScope.launch {
-                        facultyRepository.getRequestDetail(token, requestId).onSuccess {
+                        facultyRepository.getRequestDetail(token, cleanId).onSuccess {
+                            if (isFacultyRole && selectedFacultyRequestId != cleanId) return@onSuccess
                             facultyRequestDetail = it
                         }.onFailure { err ->
+                            if (isFacultyRole && selectedFacultyRequestId != cleanId) return@onFailure
                             if (!handleSessionExpiredIfNeeded(err)) {
                                 facultyDetailError = err.message ?: "Unable to load request details."
                             }
                         }
+                        if (!isFacultyRole || selectedFacultyRequestId == cleanId) {
+                            isLoadingFacultyDetail = false
+                        }
+                    }
+                }
+
+                fun openFacultyRequestDetail(requestId: String?) {
+                    if (!isAuthenticatedFaculty()) return
+                    val cleanId = requestId?.trim()
+                    facultyRequestDetail = null
+                    facultyDetailError = null
+                    facultyDecisionError = null
+                    currentScreen = Screen.FacultyReviewRequest
+                    if (cleanId.isNullOrEmpty()) {
+                        selectedFacultyRequestId = null
                         isLoadingFacultyDetail = false
+                        facultyDetailError = "This permission request identifier is missing or invalid."
+                    } else {
+                        selectedFacultyRequestId = cleanId
+                        loadFacultyRequestDetail(cleanId)
+                    }
+                }
+
+                fun navigateFromNotification(
+                    eventType: String?,
+                    requestId: String?,
+                    roleOverride: String? = null,
+                    returnToForStudent: Screen = Screen.MyRequests
+                ): Boolean {
+                    val effectiveRole = (roleOverride ?: loggedInProfile?.role)?.trim()?.lowercase()
+                    val cleanRequestId = requestId?.trim()?.takeIf { it.isNotEmpty() }
+                    val key = NotificationNavigator.destinationKey(
+                        eventType = eventType,
+                        requestId = cleanRequestId,
+                        userRole = effectiveRole
+                    )
+                    val target = when (key) {
+                        NotificationNavigator.DEST_STUDENT_REQUEST_DETAIL -> Screen.StudentRequestDetail
+                        NotificationNavigator.DEST_FACULTY_REVIEW_REQUEST -> Screen.FacultyReviewRequest
+                        NotificationNavigator.DEST_PASSES -> Screen.Passes
+                        NotificationNavigator.DEST_MY_REQUESTS -> Screen.MyRequests
+                        NotificationNavigator.DEST_FACULTY_REQUESTS -> Screen.FacultyPermissionRequests
+                        NotificationNavigator.DEST_PRINCIPAL_APPROVALS -> Screen.PrincipalPendingApprovals
+                        NotificationNavigator.DEST_NOTIFICATIONS -> Screen.Notifications
+                        else -> null
+                    }
+                    return when (target) {
+                        Screen.StudentRequestDetail -> {
+                            if (effectiveRole == "student") {
+                                openStudentRequestDetail(cleanRequestId, returnTo = returnToForStudent)
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                        Screen.FacultyReviewRequest -> {
+                            if (effectiveRole == "faculty") {
+                                openFacultyRequestDetail(cleanRequestId)
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                        Screen.Passes -> {
+                            if (effectiveRole == "student") {
+                                selectedPassRequestId = cleanRequestId
+                                currentScreen = Screen.Passes
+                                loadActivePasses()
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                        null -> false
+                        else -> {
+                            currentScreen = target
+                            if (target == Screen.MyRequests) {
+                                selectedPassRequestId = cleanRequestId
+                            }
+                            if (target == Screen.FacultyPermissionRequests) {
+                                selectedFacultyRequestId = cleanRequestId
+                            }
+                            true
+                        }
+                    }
+                }
+
+                // Handle warm-start notification taps using the NEW intent extras
+                onNotificationTapReceived = { newIntent ->
+                    val newEventType = newIntent.getStringExtra("event_type")
+                    val newRequestId = newIntent.getStringExtra("request_id")
+                    if (accessToken != null && loggedInProfile != null && loggedInProfile?.must_change_password != true) {
+                        navigateFromNotification(
+                            eventType = newEventType,
+                            requestId = newRequestId,
+                            returnToForStudent = Screen.MyRequests
+                        )
+                    } else {
+                        pendingNotificationEventType = newEventType
+                        pendingNotificationRequestId = newRequestId
+                        pendingNotificationNavigate = true
+                        if (loggedInProfile?.must_change_password != true) {
+                            currentScreen = Screen.Login
+                        }
+                    }
+                    navigateToNotifications = false
+                }
+
+                LaunchedEffect(isStudentSession, loggedInProfile?.role, accessToken, pendingNotificationNavigate) {
+                    val hasReadySession = accessToken != null &&
+                        loggedInProfile != null &&
+                        loggedInProfile?.must_change_password != true
+                    val isStudentOrFaculty = loggedInProfile?.role?.trim()?.lowercase() in setOf("student", "faculty")
+                    if (hasReadySession && isStudentOrFaculty && pendingNotificationNavigate &&
+                        currentScreen != Screen.Login && currentScreen != Screen.ChangePassword
+                    ) {
+                        pendingNotificationNavigate = false
+                        val pendingEventType = pendingNotificationEventType
+                        val pendingRequestId = pendingNotificationRequestId
+                        pendingNotificationEventType = null
+                        pendingNotificationRequestId = null
+                        navigateFromNotification(
+                            eventType = pendingEventType,
+                            requestId = pendingRequestId,
+                            returnToForStudent = Screen.MyRequests
+                        )
                     }
                 }
 
@@ -2018,9 +2082,10 @@ class MainActivity : ComponentActivity() {
                     // STUDENT PERMISSION DETAILS
                     // -----------------------------------------
                     Screen.PermissionDetails -> {
-                        val activePass = activePasses.firstOrNull {
-                            it.request_id == selectedPassRequestId
-                        } ?: activePasses.firstOrNull()
+                        val requestedPassId = selectedPassRequestId?.trim()?.takeIf { it.isNotEmpty() }
+                        val activePass = requestedPassId?.let { id ->
+                            activePasses.firstOrNull { it.request_id == id }
+                        }
 
                         val passDetails = activePass?.let { pass ->
                             val lastApproval = pass.approvals.maxByOrNull { it.step_order }

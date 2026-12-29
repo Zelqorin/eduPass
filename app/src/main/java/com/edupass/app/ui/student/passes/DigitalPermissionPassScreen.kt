@@ -73,6 +73,18 @@ data class DigitalPassData(
     val validTime: String = ""
 )
 
+fun selectExactActivePass(
+    passes: List<ActivePassDto>,
+    selectedPassRequestId: String?
+): ActivePassDto? {
+    val requestedId = selectedPassRequestId?.trim()?.takeIf { it.isNotEmpty() }
+    return if (requestedId != null) {
+        passes.firstOrNull { it.request_id == requestedId }
+    } else {
+        passes.firstOrNull()
+    }
+}
+
 @Composable
 fun DigitalPermissionPassScreen(
     modifier: Modifier = Modifier,
@@ -87,7 +99,8 @@ fun DigitalPermissionPassScreen(
     onViewDigitalPassClick: (String) -> Unit = {},
     onBottomNavTabSelected: (Int) -> Unit = {}
 ) {
-    val selectedPass = passes.firstOrNull { it.request_id == selectedPassRequestId } ?: passes.firstOrNull()
+    val requestedId = selectedPassRequestId?.trim()?.takeIf { it.isNotEmpty() }
+    val selectedPass = selectExactActivePass(passes, selectedPassRequestId)
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = EduPassScreenBg,
@@ -347,6 +360,36 @@ fun DigitalPermissionPassScreen(
                     }
 
                     Spacer(modifier = Modifier.height(20.dp))
+
+                    if (requestedId != null && selectedPass == null && !isLoading && errorMessage == null) {
+                        Card(
+                            shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(containerColor = EduPassWhite),
+                            border = BorderStroke(1.dp, EduPassCardBorder),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(20.dp)
+                            ) {
+                                Text(
+                                    text = "Requested pass unavailable",
+                                    color = EduPassNavy,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = "The digital pass for request #${requestedId.takeLast(8).uppercase()} is no longer active or could not be found. Select another active pass above if needed.",
+                                    color = EduPassTextSecondary,
+                                    fontSize = 13.5.sp,
+                                    lineHeight = 19.sp
+                                )
+                            }
+                        }
+                    }
 
                     if (selectedPass != null) {
                         Card(

@@ -5,17 +5,16 @@ package com.edupass.app.ui.notifications
  *
  * Navigation rules:
  * - For students with a non-blank requestId:
- *   - permission_submitted -> student_request_detail
- *   - permission_forwarded_to_hod -> student_request_detail
- *   - permission_forwarded_to_principal -> student_request_detail
- *   - permission_approved -> student_request_detail
- *   - permission_rejected -> student_request_detail
- *   - permission_expiry_warning -> student_request_detail
- *   - permission_expired -> student_request_detail
+ *   - permission_approved / permission_expiry_warning -> passes (select exact request_id)
+ *   - permission_submitted / forwarded / rejected / expired -> student_request_detail
+ *   - missing/blank event_type with request_id -> student_request_detail
  * - For students without a requestId (fallback):
  *   - permission_approved / permission_expiry_warning -> passes
  *   - permission_submitted / forwarded / rejected / expired -> my_requests
- * - For faculty / hod / principal (unchanged):
+ * - For faculty:
+ *   - permission_submitted / pending_approval_reminder (or blank event_type) with requestId -> faculty_review_request
+ *   - without requestId -> faculty_requests
+ * - For hod / principal (unchanged):
  *   - permission_submitted / permission_forwarded_to_hod / pending_approval_reminder -> faculty_requests
  *   - permission_forwarded_to_principal / pending_approval_reminder -> principal_approvals
  *
@@ -28,17 +27,26 @@ object NotificationNavigator {
     const val DEST_PASSES = "passes"
     const val DEST_MY_REQUESTS = "my_requests"
     const val DEST_FACULTY_REQUESTS = "faculty_requests"
+    const val DEST_FACULTY_REVIEW_REQUEST = "faculty_review_request"
     const val DEST_PRINCIPAL_APPROVALS = "principal_approvals"
     const val DEST_NOTIFICATIONS = "notifications"
 
-    private val STUDENT_REQUEST_EVENTS = setOf(
+    private val STUDENT_PASS_EVENTS = setOf(
+        "permission_approved",
+        "permission_expiry_warning"
+    )
+
+    private val STUDENT_REQUEST_STATUS_EVENTS = setOf(
         "permission_submitted",
         "permission_forwarded_to_hod",
         "permission_forwarded_to_principal",
-        "permission_approved",
         "permission_rejected",
-        "permission_expiry_warning",
         "permission_expired"
+    )
+
+    private val FACULTY_REVIEW_EVENTS = setOf(
+        "permission_submitted",
+        "pending_approval_reminder"
     )
 
     /**
@@ -60,16 +68,24 @@ object NotificationNavigator {
         val cleanEventType = eventType?.trim()
 
         if (cleanEventType.isNullOrEmpty()) {
-            // Allow FCM taps that supply request_id without event_type for students
-            return if (role == "student" && cleanRequestId != null) {
-                DEST_STUDENT_REQUEST_DETAIL
-            } else {
-                null
+            return when {
+                role == "student" && cleanRequestId != null -> DEST_STUDENT_REQUEST_DETAIL
+                role == "faculty" && cleanRequestId != null -> DEST_FACULTY_REVIEW_REQUEST
+                else -> null
             }
         }
 
-        if (role == "student" && cleanRequestId != null && cleanEventType in STUDENT_REQUEST_EVENTS) {
-            return DEST_STUDENT_REQUEST_DETAIL
+        if (role == "student" && cleanRequestId != null) {
+            if (cleanEventType in STUDENT_PASS_EVENTS) {
+                return DEST_PASSES
+            }
+            if (cleanEventType in STUDENT_REQUEST_STATUS_EVENTS) {
+                return DEST_STUDENT_REQUEST_DETAIL
+            }
+        }
+
+        if (role == "faculty" && cleanRequestId != null && cleanEventType in FACULTY_REVIEW_EVENTS) {
+            return DEST_FACULTY_REVIEW_REQUEST
         }
 
         return when (cleanEventType) {

@@ -8,6 +8,7 @@ import com.edupass.app.data.remote.dto.PermissionRequestDto
 import com.edupass.app.data.remote.dto.PermissionTypeSummaryDto
 import com.edupass.app.data.remote.dto.WorkflowStepDto
 import com.edupass.app.ui.notifications.NotificationNavigator
+import com.edupass.app.ui.student.passes.selectExactActivePass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -206,17 +207,26 @@ class StudentRequestDetailTest {
     }
 
     @Test
-    fun `notification navigator routes student events with request_id to detail screen and preserves other roles`() {
-        val studentEvents = listOf(
+    fun `notification navigator routes student approved to passes and status events to detail screen`() {
+        // Approved & expiry warning -> Digital Permission Pass screen
+        assertEquals(
+            NotificationNavigator.DEST_PASSES,
+            NotificationNavigator.destinationKey("permission_approved", "req-123", "student")
+        )
+        assertEquals(
+            NotificationNavigator.DEST_PASSES,
+            NotificationNavigator.destinationKey("permission_expiry_warning", "req-123", "student")
+        )
+
+        // Pending / forwarded / rejected / expired -> StudentRequestDetail
+        val statusEvents = listOf(
             "permission_submitted",
             "permission_forwarded_to_hod",
             "permission_forwarded_to_principal",
-            "permission_approved",
             "permission_rejected",
-            "permission_expiry_warning",
             "permission_expired"
         )
-        studentEvents.forEach { event ->
+        statusEvents.forEach { event ->
             assertEquals(
                 "Expected detail route for $event",
                 NotificationNavigator.DEST_STUDENT_REQUEST_DETAIL,
@@ -240,23 +250,68 @@ class StudentRequestDetailTest {
             NotificationNavigator.destinationKey("permission_rejected", "  ", "student")
         )
 
-        // Other roles keep existing navigation
+        assertNull(NotificationNavigator.destinationKey(null, null, "student"))
+    }
+
+    @Test
+    fun `notification navigator routes faculty notifications with request_id directly to FacultyReviewRequest and preserves hod and principal`() {
         assertEquals(
-            NotificationNavigator.DEST_FACULTY_REQUESTS,
-            NotificationNavigator.destinationKey("permission_submitted", "req-123", "faculty")
+            NotificationNavigator.DEST_FACULTY_REVIEW_REQUEST,
+            NotificationNavigator.destinationKey("permission_submitted", "req-789", "faculty")
         )
         assertEquals(
-            NotificationNavigator.DEST_FACULTY_REQUESTS,
-            NotificationNavigator.destinationKey("permission_forwarded_to_hod", "req-123", "hod")
+            NotificationNavigator.DEST_FACULTY_REVIEW_REQUEST,
+            NotificationNavigator.destinationKey("pending_approval_reminder", "req-789", "faculty")
         )
         assertEquals(
-            NotificationNavigator.DEST_PRINCIPAL_APPROVALS,
-            NotificationNavigator.destinationKey("permission_forwarded_to_principal", "req-123", "principal")
+            NotificationNavigator.DEST_FACULTY_REVIEW_REQUEST,
+            NotificationNavigator.destinationKey(null, "req-789", "faculty")
+        )
+        // Without request_id, faculty falls back to list
+        assertEquals(
+            NotificationNavigator.DEST_FACULTY_REQUESTS,
+            NotificationNavigator.destinationKey("permission_submitted", "   ", "faculty")
         )
         assertEquals(
             NotificationNavigator.DEST_NOTIFICATIONS,
-            NotificationNavigator.destinationKey("permission_approved", "req-123", "faculty")
+            NotificationNavigator.destinationKey("permission_approved", "req-789", "faculty")
         )
-        assertNull(NotificationNavigator.destinationKey(null, null, "student"))
+
+        // HOD and Principal navigation remain unchanged
+        assertEquals(
+            NotificationNavigator.DEST_FACULTY_REQUESTS,
+            NotificationNavigator.destinationKey("permission_forwarded_to_hod", "req-789", "hod")
+        )
+        assertEquals(
+            NotificationNavigator.DEST_FACULTY_REQUESTS,
+            NotificationNavigator.destinationKey("permission_submitted", "req-789", "hod")
+        )
+        assertEquals(
+            NotificationNavigator.DEST_PRINCIPAL_APPROVALS,
+            NotificationNavigator.destinationKey("permission_forwarded_to_principal", "req-789", "principal")
+        )
+    }
+
+    @Test
+    fun `selectExactActivePass returns exact match and never falls back when request_id is specified`() {
+        val passA = ActivePassDto(
+            request_id = "req-a",
+            permission_type = "Workshop",
+            pass_code = "PASS-A",
+            valid_from = "2026-12-29T09:00:00+05:30",
+            valid_until = "2026-12-29T17:00:00+05:30"
+        )
+        val passB = passA.copy(request_id = "req-b", pass_code = "PASS-B")
+        val passes = listOf(passA, passB)
+
+        // Exact selection when matching pass exists
+        assertEquals("req-b", selectExactActivePass(passes, "req-b")?.request_id)
+
+        // Must NOT fall back to passA when requested ID is missing/unavailable
+        assertNull(selectExactActivePass(passes, "req-missing"))
+
+        // Normal browsing (no request_id specified) selects first available pass
+        assertEquals("req-a", selectExactActivePass(passes, null)?.request_id)
+        assertEquals("req-a", selectExactActivePass(passes, "  ")?.request_id)
     }
 }

@@ -75,6 +75,7 @@ class StudentPermissionRepository {
             val detail = parseErrorDetail(e)
             when (e.code()) {
                 401 -> Result.failure(SessionExpiredException(detail ?: "Session expired. Please sign in again."))
+                403 -> Result.failure(RequestUnavailableException(detail ?: "You are not authorized to view this permission request."))
                 404 -> Result.failure(RequestUnavailableException(detail ?: "This permission request could not be found."))
                 422 -> Result.failure(RequestUnavailableException("This permission request identifier is invalid."))
                 else -> Result.failure(Exception(detail ?: "Request failed (${e.code()})"))
