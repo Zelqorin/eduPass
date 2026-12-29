@@ -87,51 +87,6 @@ data class CrStudent(
 )
 
 /**
- * Student-style top header for CR screens.
- * When [onSignOutClick] is provided (Home screen), pins a high-contrast "Sign out"
- * pill (icon + label) to the top-right without crowding the logo or title.
- */
-@Composable
-fun CrTopHeader(
-    modifier: Modifier = Modifier,
-    onSignOutClick: (() -> Unit)? = null
-) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.weight(1f)
-        ) {
-            Image(
-                painter = painterResource(id = R.drawable.ic_edupass_logo),
-                contentDescription = "EduPass Logo",
-                modifier = Modifier.size(36.dp)
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Text(
-                text = "EduPass",
-                color = CrColors.Navy,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-
-        Spacer(modifier = Modifier.width(10.dp))
-
-        if (onSignOutClick != null) {
-            CrSignOutPill(onClick = onSignOutClick)
-        } else {
-            CrViewOnlyPill()
-        }
-    }
-}
-
-/**
  * High-contrast "Sign out" button pinned top-right of CR Home header.
  * Shows both exit icon and explicit "Sign out" text with 38dp touch target.
  */

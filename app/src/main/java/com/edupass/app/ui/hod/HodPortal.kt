@@ -33,7 +33,6 @@ import com.edupass.app.ui.hod.HodBottomNavBar
 import com.edupass.app.ui.hod.HodDepartmentReportsScreen
 import com.edupass.app.ui.hod.resolveHodDepartmentName
 import com.edupass.app.ui.student.notifications.NotificationsScreen
-import com.edupass.app.ui.theme.EduPassTheme
 
 @Composable
 fun HodPortal(
@@ -96,8 +95,7 @@ fun HodPortal(
         activeTab = HodTab.HOME
     }
 
-    EduPassTheme {
-        if (showNotifications) {
+    if (showNotifications) {
             NotificationsScreen(
                 accessToken = accessToken,
                 onBackClick = { showNotifications = false },
@@ -288,7 +286,6 @@ fun HodPortal(
                 }
             }
         }
-    }
 }
 
 private enum class HodTab {

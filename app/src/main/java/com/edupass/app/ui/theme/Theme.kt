@@ -22,7 +22,11 @@ private val LightColorScheme = lightColorScheme(
     onSurface = EduPassTextPrimary,
     surfaceVariant = EduPassScreenBg,
     onSurfaceVariant = EduPassTextSecondary,
-    outline = EduPassTextSecondary
+    outline = EduPassTextSecondary,
+    error = EduPassError,
+    onError = EduPassTextOnPrimary,
+    errorContainer = EduPassErrorSoft,
+    onErrorContainer = EduPassError
 )
 
 private val DarkColorScheme = darkColorScheme(

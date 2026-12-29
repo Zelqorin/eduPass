@@ -45,6 +45,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.edupass.app.R
+import com.edupass.app.ui.components.EduPassTopHeader
 import com.edupass.app.ui.theme.EduPassBlue
 import com.edupass.app.ui.theme.EduPassCardBorder
 import com.edupass.app.ui.theme.EduPassNavy
@@ -87,16 +88,23 @@ fun RequestReviewScreen(
         modifier = modifier
             .fillMaxSize()
             .background(EduPassScreenBg)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .navigationBarsPadding(),
         horizontalAlignment = Alignment.Start
     ) {
-        // 1. Top Header: College Brand + Notification Bell
-        ReviewHeader(onNotificationClick = onNotificationClick)
+        // 1. Shared Sticky Top Header: VignanPass Brand + Notification Bell
+        EduPassTopHeader(
+            subtitle = "STUDENT ACCESS",
+            onNotificationClick = onNotificationClick
+        )
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.Start
+        ) {
+            Spacer(modifier = Modifier.height(12.dp))
 
         // 2. Screen Title & Subtitle
         Text(
@@ -230,57 +238,6 @@ fun RequestReviewScreen(
         }
 
         Spacer(modifier = Modifier.height(24.dp))
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Header Component
-// ---------------------------------------------------------------------------
-
-@Composable
-private fun ReviewHeader(onNotificationClick: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Image(
-                painter = painterResource(id = R.drawable.ic_edupass_logo),
-                contentDescription = "VIIT Logo",
-                modifier = Modifier.size(36.dp)
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Column {
-                Text(
-                    text = "EduPass",
-                    color = EduPassNavy,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "STUDENT ACCESS",
-                    color = EduPassTextSecondary,
-                    fontSize = 10.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.8.sp
-                )
-            }
-        }
-
-        Box(
-            modifier = Modifier
-                .size(42.dp)
-                .background(EduPassWhite, RoundedCornerShape(12.dp))
-                .border(1.dp, EduPassCardBorder, RoundedCornerShape(12.dp))
-                .clickable { onNotificationClick() },
-            contentAlignment = Alignment.Center
-        ) {
-            Image(
-                imageVector = ReviewScreenIcons.NotificationBell,
-                contentDescription = "Notifications",
-                modifier = Modifier.size(20.dp)
-            )
         }
     }
 }
@@ -528,35 +485,6 @@ private fun SummaryItemRow(label: String, value: String) {
             textAlign = TextAlign.Start
         )
     }
-}
-
-// ---------------------------------------------------------------------------
-// Standalone Vector Icon
-// ---------------------------------------------------------------------------
-
-private object ReviewScreenIcons {
-    val NotificationBell: ImageVector = ImageVector.Builder(
-        name = "NotificationBell",
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f
-    ).path(
-        stroke = SolidColor(EduPassNavy),
-        strokeLineWidth = 1.8f
-    ) {
-        moveTo(18f, 8f)
-        curveTo(18f, 5.79f, 16.21f, 4f, 14f, 4f)
-        lineTo(10f, 4f)
-        curveTo(7.79f, 4f, 6f, 5.79f, 6f, 8f)
-        curveTo(6f, 13f, 4f, 15f, 4f, 17f)
-        lineTo(20f, 17f)
-        curveTo(20f, 15f, 18f, 13f, 18f, 8f)
-        close()
-        moveTo(10f, 19f)
-        curveTo(10f, 20.1f, 10.9f, 21f, 12f, 21f)
-        curveTo(13.1f, 21f, 14f, 20.1f, 14f, 19f)
-    }.build()
 }
 
 // ---------------------------------------------------------------------------

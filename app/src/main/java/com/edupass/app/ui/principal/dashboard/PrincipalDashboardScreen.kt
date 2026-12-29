@@ -335,37 +335,6 @@ fun PrincipalDashboardScreen(
 }
 
 @Composable
-private fun PrincipalTopHeader() {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Image(
-                painter = painterResource(id = R.drawable.ic_edupass_logo),
-                contentDescription = "VIIT Crest",
-                modifier = Modifier.size(36.dp)
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Text(
-                text = "EduPass",
-                color = EduPassNavy,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
-        Text(
-            text = "Principal",
-            color = EduPassTextSecondary,
-            fontSize = 14.5.sp,
-            fontWeight = FontWeight.Medium
-        )
-    }
-}
-
-@Composable
 private fun StatOverviewCard(
     icon: ImageVector,
     label: String,

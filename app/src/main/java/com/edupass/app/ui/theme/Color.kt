@@ -29,6 +29,17 @@ val EduPassTextSecondary = Color(0xFF64748B)
 val EduPassTextMuted = Color(0xFF94A3B8)
 val EduPassTextOnPrimary = Color(0xFFFFFFFF)
 
+// Semantic Status Tokens
+val EduPassSuccess = Color(0xFF15803D)
+val EduPassSuccessSoft = Color(0xFFDCFCE7)
+val EduPassWarning = Color(0xFFB45309)
+val EduPassWarningSoft = Color(0xFFFEF3C7)
+val EduPassError = EduPassRed
+val EduPassErrorSoft = Color(0xFFFEE2E2)
+val EduPassTeal = Color(0xFF00A6B2)
+val EduPassTealSoft = Color(0xFFE6F5F0)
+val EduPassNeutralSoft = Color(0xFFF1F5F9)
+
 // Dark Theme Defaults (Preserved)
 val EduPassBlueDarkTheme = Color(0xFF90CAF9)
 val EduPassBackgroundDark = Color(0xFF121212)

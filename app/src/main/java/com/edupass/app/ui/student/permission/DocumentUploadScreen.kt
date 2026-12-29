@@ -521,66 +521,6 @@ private fun SelectedDocumentCard(
 }
 
 // ---------------------------------------------------------------------------
-// Persistent Bottom Navigation Bar (Requests Tab Selected)
-// ---------------------------------------------------------------------------
-
-@Composable
-private fun PermissionBottomNavBar(
-    selectedTabIndex: Int,
-    onTabSelected: (Int) -> Unit
-) {
-    Surface(
-        color = EduPassWhite,
-        border = BorderStroke(1.dp, EduPassCardBorder),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceAround,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val tabs = listOf("Home", "Requests", "Passes", "Profile")
-            tabs.forEachIndexed { index, title ->
-                val isSelected = index == selectedTabIndex
-                val color = if (isSelected) EduPassBlue else EduPassTextMuted
-
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) { onTabSelected(index) }
-                        .padding(horizontal = 14.dp, vertical = 4.dp)
-                ) {
-                    val icon = when (index) {
-                        0 -> UploadScreenIcons.NavHome
-                        1 -> UploadScreenIcons.NavRequests
-                        2 -> UploadScreenIcons.NavPasses
-                        else -> UploadScreenIcons.NavProfile
-                    }
-                    Image(
-                        imageVector = icon,
-                        contentDescription = title,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = title,
-                        color = color,
-                        fontSize = 11.sp,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
-                    )
-                }
-            }
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
 // Utility: Content Resolver File Details Resolver
 // ---------------------------------------------------------------------------
 

@@ -44,6 +44,8 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.edupass.app.R
+import com.edupass.app.ui.components.EduPassBottomNavBar
+import com.edupass.app.ui.components.EduPassNavItem
 
 // ---------------------------------------------------------------------------
 // Palette sampled directly from the faculty reference screenshots.
@@ -105,148 +107,45 @@ fun FacultyTypography(content: @Composable () -> Unit) {
 }
 
 // ---------------------------------------------------------------------------
-// Header
-// ---------------------------------------------------------------------------
-enum class FacultyHeaderTrailing { BELL, LABEL }
-
-@Composable
-fun FacultyTopHeader(
-    subtitle: String? = "Faculty Dashboard",
-    spacedSubtitle: Boolean = false,
-    trailing: FacultyHeaderTrailing = FacultyHeaderTrailing.BELL,
-    trailingLabel: String = "Faculty",
-    onNotificationClick: () -> Unit = {}
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Image(
-                painter = painterResource(id = R.drawable.ic_edupass_logo),
-                contentDescription = "EduPass",
-                modifier = Modifier.size(36.dp)
-            )
-            Spacer(modifier = Modifier.width(3.dp))
-            Column {
-                Text(
-                    text = "EduPass",
-                    color = FacultyColors.Navy,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.1).sp
-                )
-                if (subtitle != null) {
-                    if (spacedSubtitle) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "Faculty",
-                                color = FacultyColors.Slate,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Normal
-                            )
-                            Spacer(modifier = Modifier.width(14.dp))
-                            Text(
-                                text = subtitle,
-                                color = FacultyColors.Slate,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Normal
-                            )
-                        }
-                    } else {
-                        Text(
-                            text = subtitle,
-                            color = FacultyColors.Slate,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Normal
-                        )
-                    }
-                }
-            }
-        }
-
-        when (trailing) {
-            FacultyHeaderTrailing.BELL -> Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .background(FacultyColors.White, RoundedCornerShape(11.dp))
-                    .border(1.dp, FacultyColors.Border, RoundedCornerShape(11.dp))
-                    .clickable { onNotificationClick() },
-                contentAlignment = Alignment.Center
-            ) {
-                Image(
-                    imageVector = FacultyIcons.Bell(FacultyColors.Navy),
-                    contentDescription = "Notifications",
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            FacultyHeaderTrailing.LABEL -> Text(
-                text = trailingLabel,
-                color = FacultyColors.Slate,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Normal
-            )
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
 // Bottom navigation (Home / My sections / Live / Profile)
+// Delegates to shared EduPassBottomNavBar for consistent styling, ripples,
+// touch targets, and accessibility semantics.
 // ---------------------------------------------------------------------------
 @Composable
 fun FacultyBottomNavBar(
     selectedTabIndex: Int,
-    onTabSelected: (Int) -> Unit
+    onTabSelected: (Int) -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Surface(
-        color = FacultyColors.White,
-        border = BorderStroke(1.dp, FacultyColors.Border),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(top = 10.dp, bottom = 8.dp),
-            horizontalArrangement = Arrangement.SpaceAround,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val tabs = listOf("Home", "My sections", "Live", "Profile")
-            tabs.forEachIndexed { index, title ->
-                val selected = index == selectedTabIndex
-                val color = if (selected) FacultyColors.Blue else FacultyColors.Slate
-                val icon = when (index) {
-                    0 -> FacultyIcons.Home(color)
-                    1 -> FacultyIcons.Copy(color)
-                    2 -> FacultyIcons.LiveGrid(color)
-                    else -> FacultyIcons.User(color)
-                }
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) { onTabSelected(index) }
-                        .padding(horizontal = 12.dp, vertical = 2.dp)
-                ) {
-                    Image(
-                        imageVector = icon,
-                        contentDescription = title,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.height(5.dp))
-                    Text(
-                        text = title,
-                        color = color,
-                        fontSize = 11.sp,
-                        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal
-                    )
-                }
-            }
-        }
-    }
+    EduPassBottomNavBar(
+        items = listOf(
+            EduPassNavItem(
+                label = "Home",
+                icon = FacultyIcons.Home(if (selectedTabIndex == 0) FacultyColors.Blue else FacultyColors.Slate),
+                isSelected = selectedTabIndex == 0,
+                onClick = { onTabSelected(0) }
+            ),
+            EduPassNavItem(
+                label = "My sections",
+                icon = FacultyIcons.Copy(if (selectedTabIndex == 1) FacultyColors.Blue else FacultyColors.Slate),
+                isSelected = selectedTabIndex == 1,
+                onClick = { onTabSelected(1) }
+            ),
+            EduPassNavItem(
+                label = "Live",
+                icon = FacultyIcons.LiveGrid(if (selectedTabIndex == 2) FacultyColors.Blue else FacultyColors.Slate),
+                isSelected = selectedTabIndex == 2,
+                onClick = { onTabSelected(2) }
+            ),
+            EduPassNavItem(
+                label = "Profile",
+                icon = FacultyIcons.User(if (selectedTabIndex == 3) FacultyColors.Blue else FacultyColors.Slate),
+                isSelected = selectedTabIndex == 3,
+                onClick = { onTabSelected(3) }
+            )
+        ),
+        modifier = modifier
+    )
 }
 
 // ---------------------------------------------------------------------------

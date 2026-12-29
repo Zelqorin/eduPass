@@ -54,6 +54,7 @@ import com.edupass.app.ui.theme.EduPassNavy
 import com.edupass.app.ui.theme.EduPassScreenBg
 import com.edupass.app.ui.theme.EduPassTextMuted
 import com.edupass.app.ui.components.EduPassTopHeader
+import com.edupass.app.ui.components.PrincipalBottomNavBar
 import com.edupass.app.ui.theme.EduPassTextSecondary
 import com.edupass.app.ui.theme.EduPassTheme
 import com.edupass.app.ui.theme.EduPassWhite
@@ -165,15 +166,22 @@ fun PrincipalNotificationsScreen(
         },
         bottomBar = {
             PrincipalBottomNavBar(
-                selectedIndex = selectedNavIndex,
-                onTabSelected = { index ->
-                    selectedNavIndex = index
-                    when (PrincipalNavDestination.entries[index]) {
-                        PrincipalNavDestination.HOME -> onHomeNavClick()
-                        PrincipalNavDestination.MY_SECTIONS -> onMySectionsNavClick()
-                        PrincipalNavDestination.LIVE -> onLiveNavClick()
-                        PrincipalNavDestination.PROFILE -> onProfileNavClick()
-                    }
+                selectedTab = selectedNavIndex,
+                onHomeClick = {
+                    selectedNavIndex = PrincipalNavDestination.HOME.ordinal
+                    onHomeNavClick()
+                },
+                onSectionsClick = {
+                    selectedNavIndex = PrincipalNavDestination.MY_SECTIONS.ordinal
+                    onMySectionsNavClick()
+                },
+                onLiveClick = {
+                    selectedNavIndex = PrincipalNavDestination.LIVE.ordinal
+                    onLiveNavClick()
+                },
+                onProfileClick = {
+                    selectedNavIndex = PrincipalNavDestination.PROFILE.ordinal
+                    onProfileNavClick()
                 }
             )
         }
@@ -313,41 +321,6 @@ fun PrincipalNotificationsScreen(
 }
 
 // ---------------------------------------------------------------------------
-// Header Component
-// ---------------------------------------------------------------------------
-
-@Composable
-private fun PrincipalTopHeader() {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Image(
-                painter = painterResource(id = R.drawable.ic_edupass_logo),
-                contentDescription = "VIIT Crest",
-                modifier = Modifier.size(36.dp)
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Text(
-                text = "EduPass",
-                color = EduPassNavy,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
-        Text(
-            text = "Principal",
-            color = EduPassTextSecondary,
-            fontSize = 14.5.sp,
-            fontWeight = FontWeight.Medium
-        )
-    }
-}
-
-// ---------------------------------------------------------------------------
 // Notification Card Component
 // ---------------------------------------------------------------------------
 
@@ -413,67 +386,6 @@ private fun PrincipalNotificationCard(
                     fontWeight = FontWeight.Normal,
                     lineHeight = 18.sp
                 )
-            }
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Principal Bottom Navigation Bar
-// ---------------------------------------------------------------------------
-
-@Composable
-private fun PrincipalBottomNavBar(
-    selectedIndex: Int,
-    onTabSelected: (Int) -> Unit
-) {
-    Surface(
-        color = EduPassWhite,
-        border = BorderStroke(1.dp, EduPassCardBorder),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceAround,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val tabs = PrincipalNavDestination.entries
-            tabs.forEachIndexed { index, destination ->
-                val isSelected = index == selectedIndex
-                val color = if (isSelected) EduPassBlue else EduPassTextMuted
-
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) { onTabSelected(index) }
-                        .padding(horizontal = 14.dp, vertical = 4.dp)
-                ) {
-                    val icon = when (destination) {
-                        PrincipalNavDestination.HOME -> PrincipalNotificationIcons.NavHome(color)
-                        PrincipalNavDestination.MY_SECTIONS -> PrincipalNotificationIcons.NavMySections(color)
-                        PrincipalNavDestination.LIVE -> PrincipalNotificationIcons.NavLive(color)
-                        PrincipalNavDestination.PROFILE -> PrincipalNotificationIcons.NavProfile(color)
-                    }
-
-                    Image(
-                        imageVector = icon,
-                        contentDescription = destination.label,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = destination.label,
-                        color = color,
-                        fontSize = 11.sp,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
-                    )
-                }
             }
         }
     }
