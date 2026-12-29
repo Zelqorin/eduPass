@@ -77,6 +77,7 @@ enum class ApprovalStepState {
 
 data class ApprovalHistoryItemUiModel(
     val stepOrder: Int,
+    val title: String? = null,
     val roleLabel: String,
     val approverName: String? = null,
     val state: ApprovalStepState,
@@ -122,7 +123,8 @@ data class StudentRequestDetailUiModel(
     val rejectedAtText: String? = null,
     val approvalHistory: List<ApprovalHistoryItemUiModel> = emptyList(),
     val documents: List<DocumentUiModel> = emptyList(),
-    val passDetails: RequestPassDetailUiModel? = null
+    val passDetails: RequestPassDetailUiModel? = null,
+    val canViewDigitalPass: Boolean = false
 )
 
 private fun formatRoleLabel(role: String?): String = when (role?.trim()?.lowercase()) {
@@ -181,17 +183,20 @@ fun buildStudentRequestDetailUiModel(
 
     val workflowRoleByStep = workflowSteps.associate { it.step_order to it.approver_role }
 
-    val approvalHistory = allStepOrders.map { stepOrder ->
+    val approvalSteps = allStepOrders.mapIndexed { idx, stepOrder ->
+        val displayOrder = idx + 2
         val approval = approvalsByStep[stepOrder]
         val workflowRole = workflowRoleByStep[stepOrder]
         if (approval != null) {
             val isApproved = approval.decision.equals("approved", ignoreCase = true)
             val isRejected = approval.decision.equals("rejected", ignoreCase = true)
             val roleLabel = formatRoleLabel(approval.approver?.role ?: workflowRole)
+            val approverName = approval.approver?.full_name?.takeIf { it.isNotBlank() }
             ApprovalHistoryItemUiModel(
-                stepOrder = stepOrder,
+                stepOrder = displayOrder,
+                title = if (approverName != null) "$approverName · $roleLabel" else roleLabel,
                 roleLabel = roleLabel,
-                approverName = approval.approver?.full_name?.takeIf { it.isNotBlank() },
+                approverName = approverName,
                 state = when {
                     isApproved -> ApprovalStepState.APPROVED
                     isRejected -> ApprovalStepState.REJECTED
@@ -216,7 +221,8 @@ fun buildStudentRequestDetailUiModel(
                     ApprovalStepState.NOT_REACHED
             }
             ApprovalHistoryItemUiModel(
-                stepOrder = stepOrder,
+                stepOrder = displayOrder,
+                title = roleLabel,
                 roleLabel = roleLabel,
                 approverName = null,
                 state = state,
@@ -304,6 +310,40 @@ fun buildStudentRequestDetailUiModel(
 
     val submittedIso = detail.submitted_at?.takeIf { it.isNotBlank() }
     val createdIso = detail.created_at?.takeIf { it.isNotBlank() }
+    val submittedAtFormatted = formatIsoDateTimeOrRaw(submittedIso ?: createdIso)
+
+    val allStagesApproved = normalizedStatus == "approved" &&
+        approvalSteps.all { it.state == ApprovalStepState.APPROVED }
+    val canViewDigitalPass = allStagesApproved && passDetails != null
+
+    val studentSubmittedStage = ApprovalHistoryItemUiModel(
+        stepOrder = 1,
+        title = "Student Submitted",
+        roleLabel = "Student",
+        state = ApprovalStepState.APPROVED,
+        decisionLabel = "Request sent",
+        decidedAtText = submittedAtFormatted
+    )
+
+    val digitalPassStage = ApprovalHistoryItemUiModel(
+        stepOrder = approvalSteps.size + 2,
+        title = "Digital Pass Issued",
+        roleLabel = "Digital Pass",
+        state = when {
+            allStagesApproved && passDetails != null -> ApprovalStepState.APPROVED
+            normalizedStatus == "approved" -> ApprovalStepState.UPCOMING
+            normalizedStatus == "pending" -> ApprovalStepState.UPCOMING
+            else -> ApprovalStepState.NOT_REACHED
+        },
+        decisionLabel = when {
+            allStagesApproved && passDetails != null -> "Issued · ${passDetails.passCode}"
+            normalizedStatus == "approved" -> "Pass unavailable or expired"
+            normalizedStatus == "pending" -> "Pending approval"
+            else -> "Not issued"
+        }
+    )
+
+    val approvalTimeline = listOf(studentSubmittedStage) + approvalSteps + listOf(digitalPassStage)
 
     val cleanDestination = detail.destination?.trim()?.takeIf { it.isNotEmpty() }
     val cleanOrganization = detail.organization_name?.trim()?.takeIf { it.isNotEmpty() }
@@ -336,11 +376,11 @@ fun buildStudentRequestDetailUiModel(
         statusBannerTitle = bannerTitle,
         statusBannerSubtitle = bannerSubtitle,
         submittedLabel = if (submittedIso != null) "Submitted On" else "Created On",
-        submittedAtText = formatIsoDateTimeOrRaw(submittedIso ?: createdIso),
+        submittedAtText = submittedAtFormatted,
         rejectionReason = rejectionReason,
         rejectedByText = rejectedByText,
         rejectedAtText = rejectedAtText,
-        approvalHistory = approvalHistory,
+        approvalHistory = approvalTimeline,
         documents = (detail.permission_documents ?: emptyList()).map { doc ->
             DocumentUiModel(
                 id = doc.id,
@@ -348,7 +388,8 @@ fun buildStudentRequestDetailUiModel(
                 uploadedAtText = formatIsoDateTimeOrRaw(doc.uploaded_at)
             )
         },
-        passDetails = passDetails
+        passDetails = passDetails,
+        canViewDigitalPass = canViewDigitalPass
     )
 }
 
@@ -517,20 +558,39 @@ fun StudentRequestDetailScreen(
                             passDetails = uiModel.passDetails,
                             isLoadingPass = isLoadingPass,
                             passErrorMessage = passErrorMessage,
-                            onRetryPassClick = onRetryPassClick,
-                            onViewDigitalPassClick = onViewDigitalPassClick
+                            onRetryPassClick = onRetryPassClick
                         )
                         Spacer(modifier = Modifier.height(14.dp))
                     }
 
                     if (uiModel.approvalHistory.isNotEmpty()) {
-                        ApprovalHistoryCard(history = uiModel.approvalHistory)
+                        ApprovalTimelineCard(history = uiModel.approvalHistory)
                         Spacer(modifier = Modifier.height(14.dp))
                     }
 
                     if (uiModel.documents.isNotEmpty()) {
                         DocumentsCard(documents = uiModel.documents)
                         Spacer(modifier = Modifier.height(14.dp))
+                    }
+
+                    if (uiModel.canViewDigitalPass && uiModel.passDetails != null) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Button(
+                            onClick = { onViewDigitalPassClick(uiModel.passDetails.requestId) },
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = EduPassBlue),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
+                        ) {
+                            Text(
+                                text = "View Digital Pass",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = EduPassWhite
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
                     }
                 }
             }
@@ -813,8 +873,7 @@ private fun PassDetailsCard(
     passDetails: RequestPassDetailUiModel?,
     isLoadingPass: Boolean,
     passErrorMessage: String?,
-    onRetryPassClick: () -> Unit,
-    onViewDigitalPassClick: (String) -> Unit
+    onRetryPassClick: () -> Unit
 ) {
     Card(
         shape = RoundedCornerShape(20.dp),
@@ -881,21 +940,6 @@ private fun PassDetailsCard(
                         Spacer(modifier = Modifier.height(10.dp))
                         DetailField(label = "Entry Scanned", value = passDetails.entryScannedAtText)
                     }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Button(
-                        onClick = { onViewDigitalPassClick(passDetails.requestId) },
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = EduPassBlue),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "View Digital Pass",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = EduPassWhite
-                        )
-                    }
                 }
                 isLoadingPass -> {
                     Row(
@@ -951,7 +995,7 @@ private fun PassDetailsCard(
 }
 
 @Composable
-private fun ApprovalHistoryCard(history: List<ApprovalHistoryItemUiModel>) {
+private fun ApprovalTimelineCard(history: List<ApprovalHistoryItemUiModel>) {
     Card(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = EduPassWhite),
@@ -965,7 +1009,7 @@ private fun ApprovalHistoryCard(history: List<ApprovalHistoryItemUiModel>) {
                 .padding(20.dp)
         ) {
             Text(
-                text = "Approval History",
+                text = "Approval Timeline",
                 color = EduPassNavy,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold
@@ -1024,10 +1068,10 @@ private fun ApprovalHistoryRow(
                 .padding(bottom = if (isLast) 0.dp else 14.dp)
         ) {
             Text(
-                text = if (!item.approverName.isNullOrBlank()) {
+                text = item.title ?: if (!item.approverName.isNullOrBlank()) {
                     "${item.approverName} · ${item.roleLabel}"
                 } else {
-                    "Step ${item.stepOrder} · ${item.roleLabel}"
+                    item.roleLabel
                 },
                 color = if (item.state == ApprovalStepState.NOT_REACHED) EduPassTextMuted else EduPassNavy,
                 fontSize = 14.sp,

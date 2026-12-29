@@ -10,6 +10,7 @@ import com.edupass.app.data.remote.dto.WorkflowStepDto
 import com.edupass.app.ui.notifications.NotificationNavigator
 import com.edupass.app.ui.student.passes.selectExactActivePass
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -87,14 +88,26 @@ class StudentRequestDetailTest {
         assertEquals("INTERNSHIP EVENT", ui.categoryLabel)
         assertEquals("TechHub Campus", ui.destination)
         assertEquals("TechHub", ui.organizationName)
-        assertEquals(3, ui.approvalHistory.size)
+        assertEquals(5, ui.approvalHistory.size)
+        // 1. Student Submitted
+        assertEquals("Student Submitted", ui.approvalHistory[0].title)
+        assertEquals("Request sent", ui.approvalHistory[0].decisionLabel)
         assertEquals(ApprovalStepState.APPROVED, ui.approvalHistory[0].state)
-        assertEquals("Dr. Meera Rao", ui.approvalHistory[0].approverName)
-        assertEquals("Looks fine", ui.approvalHistory[0].remarks)
-        assertEquals(ApprovalStepState.AWAITING_CURRENT, ui.approvalHistory[1].state)
-        assertEquals("HOD", ui.approvalHistory[1].roleLabel)
-        assertEquals(ApprovalStepState.UPCOMING, ui.approvalHistory[2].state)
-        assertEquals("Principal", ui.approvalHistory[2].roleLabel)
+        // 2. Faculty
+        assertEquals(ApprovalStepState.APPROVED, ui.approvalHistory[1].state)
+        assertEquals("Dr. Meera Rao", ui.approvalHistory[1].approverName)
+        assertEquals("Looks fine", ui.approvalHistory[1].remarks)
+        // 3. HOD
+        assertEquals(ApprovalStepState.AWAITING_CURRENT, ui.approvalHistory[2].state)
+        assertEquals("HOD", ui.approvalHistory[2].roleLabel)
+        // 4. Principal (eligible)
+        assertEquals(ApprovalStepState.UPCOMING, ui.approvalHistory[3].state)
+        assertEquals("Principal", ui.approvalHistory[3].roleLabel)
+        // 5. Digital Pass Issued
+        assertEquals("Digital Pass Issued", ui.approvalHistory[4].title)
+        assertEquals("Pending approval", ui.approvalHistory[4].decisionLabel)
+        assertEquals(ApprovalStepState.UPCOMING, ui.approvalHistory[4].state)
+        assertFalse(ui.canViewDigitalPass)
         assertEquals(1, ui.documents.size)
         assertEquals("letter.pdf", ui.documents[0].fileName)
         assertNull(ui.passDetails)
@@ -103,7 +116,15 @@ class StudentRequestDetailTest {
 
     @Test
     fun `approved request includes matching active pass details and ignores mismatched pass`() {
-        val dto = baseDto(status = "approved", currentStepOrder = 3)
+        val dto = baseDto(
+            status = "approved",
+            currentStepOrder = 3,
+            approvals = listOf(
+                PermissionApprovalDto(step_order = 1, decision = "approved", approver = ApproverInfoDto(full_name = "Dr. A", role = "faculty")),
+                PermissionApprovalDto(step_order = 2, decision = "approved", approver = ApproverInfoDto(full_name = "Dr. B", role = "hod")),
+                PermissionApprovalDto(step_order = 3, decision = "approved", approver = ApproverInfoDto(full_name = "Dr. C", role = "principal"))
+            )
+        )
         val matchingPass = ActivePassDto(
             request_id = dto.id,
             permission_type = "Internship Event",
@@ -116,6 +137,11 @@ class StudentRequestDetailTest {
 
         val withMatch = buildStudentRequestDetailUiModel(dto, matchingPass)
         assertNotNull(withMatch.passDetails)
+        assertTrue(withMatch.canViewDigitalPass)
+        assertEquals(5, withMatch.approvalHistory.size)
+        assertTrue(withMatch.approvalHistory.all { it.state == ApprovalStepState.APPROVED })
+        assertEquals("Digital Pass Issued", withMatch.approvalHistory.last().title)
+        assertTrue(withMatch.approvalHistory.last().decisionLabel.contains("EDU-1234-5678"))
         assertEquals("EDU-1234-5678", withMatch.passDetails?.passCode)
         assertEquals("Currently outside", withMatch.passDetails?.scanStatusLabel)
         assertNotNull(withMatch.passDetails?.exitScannedAtText)
@@ -124,6 +150,8 @@ class StudentRequestDetailTest {
         val mismatchedPass = matchingPass.copy(request_id = "other-request-id")
         val withMismatch = buildStudentRequestDetailUiModel(dto, mismatchedPass)
         assertNull(withMismatch.passDetails)
+        assertFalse(withMismatch.canViewDigitalPass)
+        assertEquals(ApprovalStepState.UPCOMING, withMismatch.approvalHistory.last().state)
     }
 
     @Test
@@ -150,9 +178,14 @@ class StudentRequestDetailTest {
         assertEquals("Missing parent consent form.", ui.statusBannerSubtitle)
         assertEquals("Dr. Meera Rao (Faculty)", ui.rejectedByText)
         assertNotNull(ui.rejectedAtText)
-        assertEquals(ApprovalStepState.REJECTED, ui.approvalHistory[0].state)
-        assertEquals(ApprovalStepState.NOT_REACHED, ui.approvalHistory[1].state)
+        assertEquals(ApprovalStepState.APPROVED, ui.approvalHistory[0].state)
+        assertEquals("Student Submitted", ui.approvalHistory[0].title)
+        assertEquals(ApprovalStepState.REJECTED, ui.approvalHistory[1].state)
         assertEquals(ApprovalStepState.NOT_REACHED, ui.approvalHistory[2].state)
+        assertEquals(ApprovalStepState.NOT_REACHED, ui.approvalHistory[3].state)
+        assertEquals(ApprovalStepState.NOT_REACHED, ui.approvalHistory[4].state)
+        assertEquals("Not issued", ui.approvalHistory[4].decisionLabel)
+        assertFalse(ui.canViewDigitalPass)
         assertNull(ui.passDetails)
     }
 
@@ -203,7 +236,11 @@ class StudentRequestDetailTest {
         assertEquals("City Library", ui.destination)
         assertNull(ui.organizationName)
         assertNull(ui.passDetails)
-        assertTrue(ui.approvalHistory.all { it.state == ApprovalStepState.NOT_REACHED })
+        assertFalse(ui.canViewDigitalPass)
+        assertEquals(ApprovalStepState.APPROVED, ui.approvalHistory.first().state)
+        assertEquals("Student Submitted", ui.approvalHistory.first().title)
+        assertTrue(ui.approvalHistory.drop(1).all { it.state == ApprovalStepState.NOT_REACHED })
+        assertEquals("Not issued", ui.approvalHistory.last().decisionLabel)
     }
 
     @Test
