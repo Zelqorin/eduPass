@@ -49,6 +49,7 @@ import com.edupass.app.data.repository.AuthResult
 import com.edupass.app.data.repository.FacultyRepository
 import com.edupass.app.data.repository.HodRepository
 import com.edupass.app.data.repository.PrincipalRepository
+import com.edupass.app.data.repository.RequestUnavailableException
 import com.edupass.app.data.repository.SessionExpiredException
 import com.edupass.app.data.repository.StudentPermissionRepository
 import com.edupass.app.ui.cr.CrPanelScreen
@@ -95,6 +96,7 @@ import com.edupass.app.ui.student.permission.PermissionDateTimeFormatter
 import com.edupass.app.ui.student.permission.RequestReviewData
 import com.edupass.app.ui.student.permission.RequestReviewScreen
 import com.edupass.app.ui.student.permission.StudentPermissionDraft
+import com.edupass.app.ui.student.permission.StudentRequestDetailScreen
 import com.edupass.app.ui.student.permission.readDocumentAsBase64
 import com.edupass.app.ui.student.profile.StudentProfileData
 import com.edupass.app.ui.student.profile.StudentProfileScreen
@@ -119,6 +121,7 @@ enum class Screen {
     Notifications,
     Passes,
     PermissionDetails,
+    StudentRequestDetail,
     Profile,
     StudentCrPanel,
 
@@ -153,7 +156,13 @@ class MainActivity : ComponentActivity() {
     private val TAG_FCM = "MainActivityFCM"
 
     // Callback set from Compose side to handle notification taps on warm start
-    var onNotificationTapReceived: (() -> Unit)? = null
+    var onNotificationTapReceived: ((Intent) -> Unit)? = null
+
+    private fun hasNotificationTapExtra(intent: Intent): Boolean {
+        return intent.getBooleanExtra("from_notification", false) ||
+            intent.getStringExtra("click_action") == "NOTIFICATIONS" ||
+            !intent.getStringExtra("request_id").isNullOrBlank()
+    }
 
     // Notification permission launcher (Android 13+). Registered in onCreate
     // before setContent so registration happens while the Activity is CREATED
@@ -185,11 +194,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         val intent = intent
-        val fromNotification = intent.getBooleanExtra("from_notification", false)
-        val clickAction = intent.getStringExtra("click_action")
         val notificationEventType = intent.getStringExtra("event_type")
         val notificationRequestId = intent.getStringExtra("request_id")
-        val navigateFromNotification = fromNotification || clickAction == "NOTIFICATIONS"
+        val navigateFromNotification = hasNotificationTapExtra(intent)
 
         setContent {
 
@@ -288,6 +295,15 @@ class MainActivity : ComponentActivity() {
                 var myRequestsSearchQuery by remember { mutableStateOf("") }
                 var myRequestsFilter by remember { mutableStateOf<RequestFilterStatus?>(null) }
 
+                // Student request detail state (for viewing a specific request from MyRequests or notification tap)
+                var selectedStudentRequestId by remember { mutableStateOf<String?>(null) }
+                var studentRequestDetail by remember { mutableStateOf<PermissionRequestDto?>(null) }
+                var isLoadingStudentRequestDetail by remember { mutableStateOf(false) }
+                var isStudentRequestDetailUnavailable by remember { mutableStateOf(false) }
+                var studentRequestDetailError by remember { mutableStateOf<String?>(null) }
+                var studentRequestDetailReturnScreen by remember { mutableStateOf(Screen.MyRequests) }
+                var permissionDetailsReturnScreen by remember { mutableStateOf(Screen.Passes) }
+
                 var activePasses by remember { mutableStateOf<List<ActivePassDto>>(emptyList()) }
                 var isLoadingPasses by remember { mutableStateOf(false) }
                 var passesError by remember { mutableStateOf<String?>(null) }
@@ -309,6 +325,13 @@ class MainActivity : ComponentActivity() {
                     myRequestsError = null
                     myRequestsSearchQuery = ""
                     myRequestsFilter = null
+                    selectedStudentRequestId = null
+                    studentRequestDetail = null
+                    isLoadingStudentRequestDetail = false
+                    isStudentRequestDetailUnavailable = false
+                    studentRequestDetailError = null
+                    studentRequestDetailReturnScreen = Screen.MyRequests
+                    permissionDetailsReturnScreen = Screen.Passes
                     activePasses = emptyList()
                     passesError = null
                     selectedPassRequestId = null
@@ -435,53 +458,33 @@ class MainActivity : ComponentActivity() {
                     principalActivityMonth = null
                 }
 
-                // Handle warm-start notification taps (app launched from terminated state)
-                onNotificationTapReceived = {
-                    val key = NotificationNavigator.destinationKey(
-                        eventType = notificationEventType,
-                        requestId = notificationRequestId,
-                        userRole = loggedInProfile?.role
-                    )
-                    val target = when (key) {
-                        "passes" -> Screen.Passes
-                        "my_requests" -> Screen.MyRequests
-                        "faculty_requests" -> Screen.FacultyPermissionRequests
-                        "principal_approvals" -> Screen.PrincipalPendingApprovals
-                        "notifications" -> Screen.Notifications
-                        else -> null
-                    }
-                    if (target != null) {
-                        currentScreen = target
-                        if (target == Screen.Passes || target == Screen.MyRequests) {
-                            selectedPassRequestId = notificationRequestId
-                        }
-                        if (target == Screen.FacultyPermissionRequests) {
-                            selectedFacultyRequestId = notificationRequestId
-                        }
-                    }
-                    navigateToNotifications = false
-                }
-
                 LaunchedEffect(navigateToNotifications) {
                     if (navigateToNotifications) {
                         navigateToNotifications = false
                         // Cold-start push tap: do not navigate directly to a dashboard
                         // without a restored authenticated session.
-                        if (accessToken != null && loggedInProfile != null) {
+                        if (accessToken != null && loggedInProfile != null && loggedInProfile?.must_change_password != true) {
+                            val role = loggedInProfile?.role?.trim()?.lowercase()
                             val key = NotificationNavigator.destinationKey(
                                 eventType = notificationEventType,
                                 requestId = notificationRequestId,
-                                userRole = loggedInProfile?.role
+                                userRole = role
                             )
                             val target = when (key) {
-                                "passes" -> Screen.Passes
-                                "my_requests" -> Screen.MyRequests
-                                "faculty_requests" -> Screen.FacultyPermissionRequests
-                                "principal_approvals" -> Screen.PrincipalPendingApprovals
-                                "notifications" -> Screen.Notifications
+                                NotificationNavigator.DEST_STUDENT_REQUEST_DETAIL -> Screen.StudentRequestDetail
+                                NotificationNavigator.DEST_PASSES -> Screen.Passes
+                                NotificationNavigator.DEST_MY_REQUESTS -> Screen.MyRequests
+                                NotificationNavigator.DEST_FACULTY_REQUESTS -> Screen.FacultyPermissionRequests
+                                NotificationNavigator.DEST_PRINCIPAL_APPROVALS -> Screen.PrincipalPendingApprovals
+                                NotificationNavigator.DEST_NOTIFICATIONS -> Screen.Notifications
                                 else -> null
                             }
-                            if (target != null) {
+                            if (target == Screen.StudentRequestDetail) {
+                                studentRequestDetailReturnScreen = Screen.MyRequests
+                                pendingNotificationEventType = notificationEventType
+                                pendingNotificationRequestId = notificationRequestId
+                                pendingNotificationNavigate = true
+                            } else if (target != null) {
                                 currentScreen = target
                                 if (target == Screen.Passes || target == Screen.MyRequests) {
                                     selectedPassRequestId = notificationRequestId
@@ -624,6 +627,11 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                fun isAuthenticatedStudent(): Boolean =
+                    accessToken != null &&
+                        loggedInProfile?.role?.equals("student", ignoreCase = true) == true &&
+                        loggedInProfile?.must_change_password != true
+
                 fun loadActivePasses() {
                     val token = accessToken ?: return
                     isLoadingPasses = true
@@ -642,6 +650,130 @@ class MainActivity : ComponentActivity() {
                         }
                         isLoadingPasses = false
                     }
+                }
+
+                fun loadStudentRequestDetail(requestId: String) {
+                    if (!isAuthenticatedStudent()) return
+                    val token = accessToken ?: return
+                    val cleanId = requestId.trim()
+                    if (cleanId.isEmpty()) {
+                        selectedStudentRequestId = null
+                        studentRequestDetail = null
+                        isLoadingStudentRequestDetail = false
+                        isStudentRequestDetailUnavailable = true
+                        studentRequestDetailError = "This permission request identifier is missing or invalid."
+                        return
+                    }
+                    selectedStudentRequestId = cleanId
+                    isLoadingStudentRequestDetail = true
+                    isStudentRequestDetailUnavailable = false
+                    studentRequestDetailError = null
+                    coroutineScope.launch {
+                        val result = studentPermissionRepository.getPermissionDetail(token, cleanId)
+                        if (selectedStudentRequestId != cleanId || !isAuthenticatedStudent()) {
+                            return@launch
+                        }
+                        result.onSuccess { dto ->
+                            studentRequestDetail = dto
+                            isStudentRequestDetailUnavailable = false
+                            studentRequestDetailError = null
+                            if (dto.status.equals("approved", ignoreCase = true) &&
+                                activePasses.none { it.request_id == dto.id } &&
+                                !isLoadingPasses
+                            ) {
+                                loadActivePasses()
+                            }
+                        }.onFailure { err ->
+                            if (!handleSessionExpiredIfNeeded(err)) {
+                                isStudentRequestDetailUnavailable = err is RequestUnavailableException
+                                studentRequestDetailError = err.message ?: "Unable to load request details."
+                            }
+                        }
+                        isLoadingStudentRequestDetail = false
+                    }
+                }
+
+                fun openStudentRequestDetail(
+                    requestId: String?,
+                    returnTo: Screen = Screen.MyRequests
+                ) {
+                    if (!isAuthenticatedStudent()) return
+                    val cleanId = requestId?.trim()
+                    studentRequestDetailReturnScreen = returnTo
+                    studentRequestDetail = null
+                    studentRequestDetailError = null
+                    isStudentRequestDetailUnavailable = false
+                    currentScreen = Screen.StudentRequestDetail
+                    if (cleanId.isNullOrEmpty()) {
+                        selectedStudentRequestId = null
+                        isLoadingStudentRequestDetail = false
+                        isStudentRequestDetailUnavailable = true
+                        studentRequestDetailError = "This permission request identifier is missing or invalid."
+                    } else {
+                        loadStudentRequestDetail(cleanId)
+                    }
+                }
+
+                fun navigateFromNotification(
+                    eventType: String?,
+                    requestId: String?,
+                    roleOverride: String? = null,
+                    returnToForStudent: Screen = Screen.MyRequests
+                ): Boolean {
+                    val effectiveRole = (roleOverride ?: loggedInProfile?.role)?.trim()?.lowercase()
+                    val key = NotificationNavigator.destinationKey(
+                        eventType = eventType,
+                        requestId = requestId,
+                        userRole = effectiveRole
+                    )
+                    val target = when (key) {
+                        NotificationNavigator.DEST_STUDENT_REQUEST_DETAIL -> Screen.StudentRequestDetail
+                        NotificationNavigator.DEST_PASSES -> Screen.Passes
+                        NotificationNavigator.DEST_MY_REQUESTS -> Screen.MyRequests
+                        NotificationNavigator.DEST_FACULTY_REQUESTS -> Screen.FacultyPermissionRequests
+                        NotificationNavigator.DEST_PRINCIPAL_APPROVALS -> Screen.PrincipalPendingApprovals
+                        NotificationNavigator.DEST_NOTIFICATIONS -> Screen.Notifications
+                        else -> null
+                    }
+                    if (target == Screen.StudentRequestDetail) {
+                        if (effectiveRole == "student") {
+                            openStudentRequestDetail(requestId, returnTo = returnToForStudent)
+                            return true
+                        }
+                        return false
+                    }
+                    if (target != null) {
+                        currentScreen = target
+                        if (target == Screen.Passes || target == Screen.MyRequests) {
+                            selectedPassRequestId = requestId
+                        }
+                        if (target == Screen.FacultyPermissionRequests) {
+                            selectedFacultyRequestId = requestId
+                        }
+                        return true
+                    }
+                    return false
+                }
+
+                // Handle warm-start notification taps using the NEW intent extras
+                onNotificationTapReceived = { newIntent ->
+                    val newEventType = newIntent.getStringExtra("event_type")
+                    val newRequestId = newIntent.getStringExtra("request_id")
+                    if (accessToken != null && loggedInProfile != null && loggedInProfile?.must_change_password != true) {
+                        navigateFromNotification(
+                            eventType = newEventType,
+                            requestId = newRequestId,
+                            returnToForStudent = Screen.MyRequests
+                        )
+                    } else {
+                        pendingNotificationEventType = newEventType
+                        pendingNotificationRequestId = newRequestId
+                        pendingNotificationNavigate = true
+                        if (loggedInProfile?.must_change_password != true) {
+                            currentScreen = Screen.Login
+                        }
+                    }
+                    navigateToNotifications = false
                 }
 
                 fun loadQrToken(requestId: String) {
@@ -688,6 +820,21 @@ class MainActivity : ComponentActivity() {
                 val isStudentSession = accessToken != null &&
                     loggedInProfile?.role?.equals("student", ignoreCase = true) == true &&
                     loggedInProfile?.must_change_password != true
+
+                LaunchedEffect(isStudentSession, pendingNotificationNavigate) {
+                    if (isStudentSession && pendingNotificationNavigate && currentScreen != Screen.Login && currentScreen != Screen.ChangePassword) {
+                        pendingNotificationNavigate = false
+                        val pendingEventType = pendingNotificationEventType
+                        val pendingRequestId = pendingNotificationRequestId
+                        pendingNotificationEventType = null
+                        pendingNotificationRequestId = null
+                        navigateFromNotification(
+                            eventType = pendingEventType,
+                            requestId = pendingRequestId,
+                            returnToForStudent = Screen.MyRequests
+                        )
+                    }
+                }
 
                 LaunchedEffect(isStudentSession) {
                     if (isStudentSession) {
@@ -1119,7 +1266,10 @@ class MainActivity : ComponentActivity() {
                             currentScreen = Screen.StudentDashBoard
 
                         Screen.PermissionDetails ->
-                            currentScreen = Screen.Passes
+                            currentScreen = permissionDetailsReturnScreen
+
+                        Screen.StudentRequestDetail ->
+                            currentScreen = studentRequestDetailReturnScreen
 
                         Screen.ApplyPermission ->
                             currentScreen = Screen.StudentDashBoard
@@ -1286,31 +1436,20 @@ class MainActivity : ComponentActivity() {
                                                 }
 
                                                 // After successful login, honor a pending
-                                                // notification tap from a cold-start push.
+                                                // notification tap from a cold-start or logged-out push.
                                                 if (pendingNotificationNavigate) {
                                                     pendingNotificationNavigate = false
-                                                    val key = NotificationNavigator.destinationKey(
-                                                        eventType = pendingNotificationEventType,
-                                                        requestId = pendingNotificationRequestId,
-                                                        userRole = actualRole
+                                                    val pendingEventType = pendingNotificationEventType
+                                                    val pendingRequestId = pendingNotificationRequestId
+                                                    pendingNotificationEventType = null
+                                                    pendingNotificationRequestId = null
+                                                    val handled = navigateFromNotification(
+                                                        eventType = pendingEventType,
+                                                        requestId = pendingRequestId,
+                                                        roleOverride = actualRole,
+                                                        returnToForStudent = Screen.MyRequests
                                                     )
-                                                    val notificationTarget = when (key) {
-                                                        "passes" -> Screen.Passes
-                                                        "my_requests" -> Screen.MyRequests
-                                                        "faculty_requests" -> Screen.FacultyPermissionRequests
-                                                        "principal_approvals" -> Screen.PrincipalPendingApprovals
-                                                        "notifications" -> Screen.Notifications
-                                                        else -> null
-                                                    }
-                                                    if (notificationTarget != null) {
-                                                        currentScreen = notificationTarget
-                                                        if (notificationTarget == Screen.Passes || notificationTarget == Screen.MyRequests) {
-                                                            selectedPassRequestId = pendingNotificationRequestId
-                                                        }
-                                                        if (notificationTarget == Screen.FacultyPermissionRequests) {
-                                                            selectedFacultyRequestId = pendingNotificationRequestId
-                                                        }
-                                                    } else {
+                                                    if (!handled) {
                                                         currentScreen = defaultScreen
                                                     }
                                                 } else {
@@ -1690,10 +1829,7 @@ class MainActivity : ComponentActivity() {
                                 currentScreen = Screen.Notifications
                             },
                             onRequestClick = { item ->
-                                if (item.status == RequestFilterStatus.APPROVED) {
-                                    selectedPassRequestId = item.id
-                                    currentScreen = Screen.Passes
-                                }
+                                openStudentRequestDetail(item.id, returnTo = Screen.MyRequests)
                             },
                             onBottomNavTabSelected = { index ->
                                 when (index) {
@@ -1724,6 +1860,7 @@ class MainActivity : ComponentActivity() {
                             },
                             onViewDigitalPassClick = { reqId ->
                                 selectedPassRequestId = reqId
+                                permissionDetailsReturnScreen = Screen.Passes
                                 currentScreen = Screen.PermissionDetails
                                 loadQrToken(reqId)
                             },
@@ -1735,6 +1872,53 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         )
+                    }
+
+                    // -----------------------------------------
+                    // STUDENT REQUEST DETAIL
+                    // -----------------------------------------
+                    Screen.StudentRequestDetail -> {
+                        if (!isStudentSession) {
+                            LaunchedEffect(loggedInProfile?.role, accessToken) {
+                                currentScreen = when (loggedInProfile?.role?.trim()?.lowercase()) {
+                                    "faculty" -> Screen.FacultyDashboard
+                                    "hod" -> Screen.HodDashboard
+                                    "principal" -> Screen.PrincipalDashboard
+                                    else -> Screen.Login
+                                }
+                            }
+                        } else {
+                            val targetRequestId = studentRequestDetail?.id ?: selectedStudentRequestId
+                            val matchingActivePass = targetRequestId?.let { id ->
+                                activePasses.firstOrNull { it.request_id == id }
+                            }
+                            StudentRequestDetailScreen(
+                                requestId = targetRequestId,
+                                detail = studentRequestDetail,
+                                activePass = matchingActivePass,
+                                isLoading = isLoadingStudentRequestDetail,
+                                isUnavailable = isStudentRequestDetailUnavailable,
+                                errorMessage = studentRequestDetailError,
+                                isLoadingPass = isLoadingPasses,
+                                passErrorMessage = passesError,
+                                onRetryClick = {
+                                    selectedStudentRequestId?.let { loadStudentRequestDetail(it) }
+                                },
+                                onRetryPassClick = { loadActivePasses() },
+                                onViewDigitalPassClick = { reqId ->
+                                    selectedPassRequestId = reqId
+                                    permissionDetailsReturnScreen = Screen.StudentRequestDetail
+                                    currentScreen = Screen.PermissionDetails
+                                    loadQrToken(reqId)
+                                },
+                                onBackClick = {
+                                    currentScreen = studentRequestDetailReturnScreen
+                                },
+                                onNotificationClick = {
+                                    currentScreen = Screen.Notifications
+                                }
+                            )
+                        }
                     }
 
                     // -----------------------------------------
@@ -1821,28 +2005,11 @@ class MainActivity : ComponentActivity() {
                             },
                             onNotificationItemClick = { item ->
                                 // Mark as read handled inside NotificationsScreen
-                                val key = NotificationNavigator.destinationKey(
+                                navigateFromNotification(
                                     eventType = item.eventType,
                                     requestId = item.requestId,
-                                    userRole = loggedInProfile?.role
+                                    returnToForStudent = Screen.Notifications
                                 )
-                                val target = when (key) {
-                                    "passes" -> Screen.Passes
-                                    "my_requests" -> Screen.MyRequests
-                                    "faculty_requests" -> Screen.FacultyPermissionRequests
-                                    "principal_approvals" -> Screen.PrincipalPendingApprovals
-                                    "notifications" -> Screen.Notifications
-                                    else -> null
-                                }
-                                if (target != null) {
-                                    currentScreen = target
-                                    if (target == Screen.Passes || target == Screen.MyRequests) {
-                                        selectedPassRequestId = item.requestId
-                                    }
-                                    if (target == Screen.FacultyPermissionRequests) {
-                                        selectedFacultyRequestId = item.requestId
-                                    }
-                                }
                             }
                         )
                     }
@@ -1890,7 +2057,7 @@ class MainActivity : ComponentActivity() {
                                 activePass?.request_id?.let { loadQrToken(it) }
                             },
                             onBackClick = {
-                                currentScreen = Screen.Passes
+                                currentScreen = permissionDetailsReturnScreen
                             },
                             onNotificationClick = {
                                 currentScreen = Screen.Notifications
@@ -2717,8 +2884,8 @@ class MainActivity : ComponentActivity() {
         override fun onNewIntent(intent: Intent) {
             super.onNewIntent(intent)
             setIntent(intent)
-            if (intent.getBooleanExtra("from_notification", false) || intent.getStringExtra("click_action") == "NOTIFICATIONS") {
-                onNotificationTapReceived?.invoke()
+            if (hasNotificationTapExtra(intent)) {
+                onNotificationTapReceived?.invoke(intent)
             }
         }
     }

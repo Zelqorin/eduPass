@@ -16,6 +16,9 @@ import retrofit2.HttpException
 class SessionExpiredException(message: String = "Your session has expired. Please sign in again.") :
     Exception(message)
 
+class RequestUnavailableException(message: String = "This permission request is unavailable.") :
+    Exception(message)
+
 class StudentPermissionRepository {
 
     private val api = ApiClient.apiService
@@ -65,8 +68,20 @@ class StudentPermissionRepository {
     suspend fun getPermissionDetail(
         accessToken: String,
         requestId: String
-    ): Result<PermissionRequestDto> = safeApiCall {
-        api.getStudentPermissionDetail(bearer(accessToken), requestId)
+    ): Result<PermissionRequestDto> {
+        return try {
+            Result.success(api.getStudentPermissionDetail(bearer(accessToken), requestId))
+        } catch (e: HttpException) {
+            val detail = parseErrorDetail(e)
+            when (e.code()) {
+                401 -> Result.failure(SessionExpiredException(detail ?: "Session expired. Please sign in again."))
+                404 -> Result.failure(RequestUnavailableException(detail ?: "This permission request could not be found."))
+                422 -> Result.failure(RequestUnavailableException("This permission request identifier is invalid."))
+                else -> Result.failure(Exception(detail ?: "Request failed (${e.code()})"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
     }
 
     suspend fun getActivePasses(accessToken: String): Result<List<ActivePassDto>> =
