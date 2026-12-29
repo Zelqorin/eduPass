@@ -67,6 +67,8 @@ import com.edupass.app.ui.theme.EduPassRed
 import com.edupass.app.ui.theme.EduPassScreenBg
 import com.edupass.app.ui.theme.EduPassSuccess
 import com.edupass.app.ui.theme.EduPassSuccessSoft
+import com.edupass.app.ui.theme.EduPassTeal
+import com.edupass.app.ui.theme.EduPassTealSoft
 import com.edupass.app.ui.theme.EduPassTextMuted
 import com.edupass.app.ui.theme.EduPassTextSecondary
 import com.edupass.app.ui.theme.EduPassWarning
@@ -613,6 +615,9 @@ object SharedNavIcons {
 
 /**
  * Semantic tone presets for [EduPassStatusBadge].
+ *
+ * Distinct tones preserve workflow status semantics without collapsing
+ * `cancelled` into `rejected`/`expired` or `completed` into `approved`.
  */
 enum class EduPassStatusTone(
     val background: Color,
@@ -620,21 +625,41 @@ enum class EduPassStatusTone(
 ) {
     PENDING(EduPassWarningSoft, EduPassWarning),
     APPROVED(EduPassSuccessSoft, EduPassSuccess),
+    COMPLETED(EduPassTealSoft, EduPassTeal),
     REJECTED(EduPassErrorSoft, EduPassError),
-    EXPIRED(EduPassNeutralSoft, EduPassTextSecondary),
+    CANCELLED(EduPassNeutralSoft, EduPassTextSecondary),
+    EXPIRED(EduPassCardBorder, EduPassTextSecondary),
     INFO(EduPassInfoBg, EduPassBlue),
     NEUTRAL(EduPassNeutralSoft, EduPassTextSecondary);
 
     companion object {
         fun fromStatus(status: String): EduPassStatusTone = when (status.trim().lowercase()) {
-            "approved", "active", "issued" -> APPROVED
             "pending", "awaiting", "in_review" -> PENDING
+            "approved", "active", "issued" -> APPROVED
+            "completed" -> COMPLETED
             "rejected", "denied" -> REJECTED
-            "expired", "cancelled", "canceled" -> EXPIRED
+            "cancelled", "canceled" -> CANCELLED
+            "expired" -> EXPIRED
             "info", "forwarded" -> INFO
             else -> NEUTRAL
         }
     }
+}
+
+/**
+ * Consistent display label for backend permission request statuses.
+ */
+fun normalizedRequestStatusLabel(status: String): String = when (status.trim().lowercase()) {
+    "pending", "awaiting", "in_review" -> "Pending"
+    "approved" -> "Approved"
+    "completed" -> "Completed"
+    "rejected", "denied" -> "Rejected"
+    "cancelled", "canceled" -> "Cancelled"
+    "expired" -> "Expired"
+    "active" -> "Active"
+    "issued" -> "Issued"
+    "forwarded" -> "Forwarded"
+    else -> status.trim().replace("_", " ").replaceFirstChar { it.uppercase() }
 }
 
 /**
@@ -813,7 +838,7 @@ fun EduPassStatusBadge(
 fun EduPassStatusBadge(
     status: String,
     modifier: Modifier = Modifier,
-    displayLabel: String = status.replaceFirstChar { it.uppercase() }
+    displayLabel: String = normalizedRequestStatusLabel(status)
 ) {
     EduPassStatusBadge(
         label = displayLabel,

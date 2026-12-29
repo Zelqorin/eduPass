@@ -47,11 +47,21 @@ import com.edupass.app.data.remote.dto.PermissionDocumentDto
 import com.edupass.app.data.remote.dto.PermissionRequestDto
 import com.edupass.app.data.remote.dto.PermissionTypeSummaryDto
 import com.edupass.app.data.remote.dto.WorkflowStepDto
+import com.edupass.app.ui.components.ApprovalDecisionEntry
+import com.edupass.app.ui.components.ApprovalTimeline
+import com.edupass.app.ui.components.ApprovalTimelineItem
 import com.edupass.app.ui.components.EduPassCard
 import com.edupass.app.ui.components.EduPassLoadingState
 import com.edupass.app.ui.components.EduPassPrimaryButton
 import com.edupass.app.ui.components.EduPassSecondaryButton
+import com.edupass.app.ui.components.EduPassStatusBadge
 import com.edupass.app.ui.components.EduPassTopHeader
+import com.edupass.app.ui.components.RequestDetailInfoCard
+import com.edupass.app.ui.components.RequestDocumentItem
+import com.edupass.app.ui.components.RequestDocumentsCard
+import com.edupass.app.ui.components.buildApprovalTimelineItems
+import com.edupass.app.ui.components.formatApprovalRoleLabel
+import com.edupass.app.ui.components.normalizedRequestStatusLabel
 import com.edupass.app.ui.student.permission.PermissionDateTimeFormatter.formatIsoDate
 import com.edupass.app.ui.student.permission.PermissionDateTimeFormatter.formatIsoRangeCompact
 import com.edupass.app.ui.student.permission.PermissionDateTimeFormatter.formatIsoTimeRange12h
@@ -61,6 +71,8 @@ import com.edupass.app.ui.theme.EduPassInfoBg
 import com.edupass.app.ui.theme.EduPassInfoBorder
 import com.edupass.app.ui.theme.EduPassNavy
 import com.edupass.app.ui.theme.EduPassScreenBg
+import com.edupass.app.ui.theme.EduPassTeal
+import com.edupass.app.ui.theme.EduPassTealSoft
 import com.edupass.app.ui.theme.EduPassTextMuted
 import com.edupass.app.ui.theme.EduPassTextSecondary
 import com.edupass.app.ui.theme.EduPassTheme
@@ -70,13 +82,7 @@ import com.edupass.app.ui.theme.EduPassWhite
 // UI Models & Pure Mapping
 // ---------------------------------------------------------------------------
 
-enum class ApprovalStepState {
-    APPROVED,
-    REJECTED,
-    AWAITING_CURRENT,
-    UPCOMING,
-    NOT_REACHED
-}
+typealias ApprovalStepState = com.edupass.app.ui.components.ApprovalStepState
 
 data class ApprovalHistoryItemUiModel(
     val stepOrder: Int,
@@ -130,14 +136,7 @@ data class StudentRequestDetailUiModel(
     val canViewDigitalPass: Boolean = false
 )
 
-private fun formatRoleLabel(role: String?): String = when (role?.trim()?.lowercase()) {
-    "faculty", "class_coordinator", "coordinator" -> "Faculty"
-    "hod" -> "HOD"
-    "principal" -> "Principal"
-    "admin" -> "Admin"
-    null, "" -> "Approver"
-    else -> role.replace("_", " ").replaceFirstChar { it.uppercase() }
-}
+private fun formatRoleLabel(role: String?): String = formatApprovalRoleLabel(role)
 
 private fun formatIsoDateTimeOrRaw(iso: String?): String? {
     if (iso.isNullOrBlank()) return null
@@ -158,85 +157,52 @@ private fun formatRequestDatePart(startIso: String, endIso: String): String {
 }
 
 private fun normalizeStatus(status: String?): String = when (status?.trim()?.lowercase()) {
-    "approved", "completed" -> "approved"
+    "approved" -> "approved"
+    "completed" -> "completed"
     "rejected" -> "rejected"
-    "cancelled" -> "cancelled"
+    "cancelled", "canceled" -> "cancelled"
     "expired" -> "expired"
     else -> "pending"
 }
 
-private fun statusDisplayLabel(status: String): String = when (status) {
-    "approved" -> "Approved"
-    "rejected" -> "Rejected"
-    "cancelled" -> "Cancelled"
-    "expired" -> "Expired"
-    else -> "Pending"
-}
+private fun statusDisplayLabel(status: String): String = normalizedRequestStatusLabel(status)
 
 fun buildStudentRequestDetailUiModel(
     detail: PermissionRequestDto,
     activePass: ActivePassDto? = null
 ): StudentRequestDetailUiModel {
     val normalizedStatus = normalizeStatus(detail.status)
-    val approvalsByStep = (detail.approvals ?: emptyList()).associateBy { it.step_order }
     val workflowSteps = (detail.workflow_steps ?: emptyList()).sortedBy { it.step_order }
-    val allStepOrders = (workflowSteps.map { it.step_order } + approvalsByStep.keys)
-        .distinct()
-        .sorted()
-
     val workflowRoleByStep = workflowSteps.associate { it.step_order to it.approver_role }
 
-    val approvalSteps = allStepOrders.mapIndexed { idx, stepOrder ->
-        val displayOrder = idx + 2
-        val approval = approvalsByStep[stepOrder]
-        val workflowRole = workflowRoleByStep[stepOrder]
-        if (approval != null) {
-            val isApproved = approval.decision.equals("approved", ignoreCase = true)
-            val isRejected = approval.decision.equals("rejected", ignoreCase = true)
-            val roleLabel = formatRoleLabel(approval.approver?.role ?: workflowRole)
-            val approverName = approval.approver?.full_name?.takeIf { it.isNotBlank() }
-            ApprovalHistoryItemUiModel(
-                stepOrder = displayOrder,
-                title = if (approverName != null) "$approverName · $roleLabel" else roleLabel,
-                roleLabel = roleLabel,
-                approverName = approverName,
-                state = when {
-                    isApproved -> ApprovalStepState.APPROVED
-                    isRejected -> ApprovalStepState.REJECTED
-                    else -> ApprovalStepState.UPCOMING
-                },
-                decisionLabel = when {
-                    isApproved -> "Approved"
-                    isRejected -> "Rejected"
-                    else -> approval.decision.replaceFirstChar { it.uppercase() }
-                },
-                remarks = approval.remarks?.takeIf { it.isNotBlank() },
-                decidedAtText = formatIsoDateTimeOrRaw(approval.decided_at)
-            )
-        } else {
-            val roleLabel = formatRoleLabel(workflowRole)
-            val state = when {
-                normalizedStatus == "pending" && stepOrder == detail.current_step_order ->
-                    ApprovalStepState.AWAITING_CURRENT
-                normalizedStatus == "pending" ->
-                    ApprovalStepState.UPCOMING
-                else ->
-                    ApprovalStepState.NOT_REACHED
-            }
-            ApprovalHistoryItemUiModel(
-                stepOrder = displayOrder,
-                title = roleLabel,
-                roleLabel = roleLabel,
-                approverName = null,
-                state = state,
-                decisionLabel = when (state) {
-                    ApprovalStepState.AWAITING_CURRENT -> "Awaiting decision"
-                    ApprovalStepState.UPCOMING -> "Upcoming"
-                    ApprovalStepState.NOT_REACHED -> "Not reached"
-                    else -> "Pending"
-                }
-            )
-        }
+    val approvalEntries = (detail.approvals ?: emptyList()).map { approval ->
+        ApprovalDecisionEntry(
+            stepOrder = approval.step_order,
+            decision = approval.decision,
+            approverName = approval.approver?.full_name,
+            approverRole = approval.approver?.role ?: workflowRoleByStep[approval.step_order],
+            remarks = approval.remarks,
+            decidedAtText = formatIsoDateTimeOrRaw(approval.decided_at)
+        )
+    }
+
+    val approvalSteps = buildApprovalTimelineItems(
+        workflowSteps = workflowSteps,
+        approvals = approvalEntries,
+        requestStatus = normalizedStatus,
+        currentStepOrder = detail.current_step_order,
+        displayStepOffset = 1
+    ).map { item ->
+        ApprovalHistoryItemUiModel(
+            stepOrder = item.stepOrder,
+            title = item.title,
+            roleLabel = item.roleLabel,
+            approverName = item.approverName,
+            state = item.state,
+            decisionLabel = item.decisionLabel,
+            remarks = item.remarks,
+            decidedAtText = item.decidedAtText
+        )
     }
 
     val rejectedApproval = (detail.approvals ?: emptyList())
@@ -297,6 +263,8 @@ fun buildStudentRequestDetailUiModel(
         } else {
             "This request was approved by all required approvers."
         }
+        "completed" -> "Request Completed" to
+            "This permission request has been completed."
         "rejected" -> "Request Rejected" to (
             rejectionReason ?: "This request was declined. Contact your coordinator if you need clarification."
             )
@@ -402,44 +370,29 @@ fun buildStudentRequestDetailUiModel(
 
 private fun statusTextColor(status: String): Color = when (status.lowercase()) {
     "approved" -> Color(0xFF15803D)
-    "rejected", "cancelled" -> Color(0xFFB91C1C)
+    "completed" -> EduPassTeal
+    "rejected" -> Color(0xFFB91C1C)
+    "cancelled", "canceled" -> Color(0xFF475569)
     "expired" -> Color(0xFF475569)
     else -> Color(0xFFB45309)
 }
 
-private fun statusBadgeBg(status: String): Color = when (status.lowercase()) {
-    "approved" -> Color(0xFFDCFCE7)
-    "rejected", "cancelled" -> Color(0xFFFEE2E2)
-    "expired" -> Color(0xFFE2E8F0)
-    else -> Color(0xFFFEF3C7)
-}
-
 private fun statusBannerBg(status: String): Color = when (status.lowercase()) {
     "approved" -> Color(0xFFF0FDF4)
-    "rejected", "cancelled" -> Color(0xFFFEF2F2)
+    "completed" -> EduPassTealSoft
+    "rejected" -> Color(0xFFFEF2F2)
+    "cancelled", "canceled" -> Color(0xFFF1F5F9)
     "expired" -> Color(0xFFF8FAFC)
     else -> Color(0xFFFFFBEB)
 }
 
 private fun statusBannerBorder(status: String): Color = when (status.lowercase()) {
     "approved" -> Color(0xFFBBF7D0)
-    "rejected", "cancelled" -> Color(0xFFFECACA)
+    "completed" -> EduPassTeal.copy(alpha = 0.35f)
+    "rejected" -> Color(0xFFFECACA)
+    "cancelled", "canceled" -> Color(0xFFCBD5E1)
     "expired" -> Color(0xFFCBD5E1)
     else -> Color(0xFFFDE68A)
-}
-
-private fun stepIndicatorColor(state: ApprovalStepState): Color = when (state) {
-    ApprovalStepState.APPROVED -> Color(0xFF15803D)
-    ApprovalStepState.REJECTED -> Color(0xFFB91C1C)
-    ApprovalStepState.AWAITING_CURRENT -> Color(0xFFB45309)
-    ApprovalStepState.UPCOMING -> Color(0xFF94A3B8)
-    ApprovalStepState.NOT_REACHED -> Color(0xFFCBD5E1)
-}
-
-private fun stepIndicatorText(state: ApprovalStepState, stepOrder: Int): String = when (state) {
-    ApprovalStepState.APPROVED -> "✓"
-    ApprovalStepState.REJECTED -> "✕"
-    else -> stepOrder.toString()
 }
 
 // ---------------------------------------------------------------------------
@@ -552,7 +505,18 @@ fun StudentRequestDetailScreen(
                     StatusBannerCard(uiModel = uiModel)
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    RequestInfoCard(uiModel = uiModel)
+                    RequestDetailInfoCard(
+                        permissionTypeName = uiModel.permissionTypeName,
+                        categoryLabel = uiModel.categoryLabel,
+                        dateText = uiModel.scheduleDateText,
+                        timeText = uiModel.scheduleTimeText,
+                        destination = uiModel.destination,
+                        organizationName = uiModel.organizationName,
+                        contactNumber = uiModel.contactNumber,
+                        reason = uiModel.reason,
+                        submittedLabel = uiModel.submittedLabel,
+                        submittedAtText = uiModel.submittedAtText
+                    )
                     Spacer(modifier = Modifier.height(14.dp))
 
                     if (uiModel.status == "approved") {
@@ -566,12 +530,38 @@ fun StudentRequestDetailScreen(
                     }
 
                     if (uiModel.approvalHistory.isNotEmpty()) {
-                        ApprovalTimelineCard(history = uiModel.approvalHistory)
+                        ApprovalTimeline(
+                            items = uiModel.approvalHistory.map { item ->
+                                ApprovalTimelineItem(
+                                    stepOrder = item.stepOrder,
+                                    title = item.title ?: if (!item.approverName.isNullOrBlank()) {
+                                        "${item.approverName} · ${item.roleLabel}"
+                                    } else {
+                                        item.roleLabel
+                                    },
+                                    roleLabel = item.roleLabel,
+                                    approverName = item.approverName,
+                                    state = item.state,
+                                    decisionLabel = item.decisionLabel,
+                                    remarks = item.remarks,
+                                    decidedAtText = item.decidedAtText
+                                )
+                            }
+                        )
                         Spacer(modifier = Modifier.height(14.dp))
                     }
 
                     if (uiModel.documents.isNotEmpty()) {
-                        DocumentsCard(documents = uiModel.documents)
+                        RequestDocumentsCard(
+                            documents = uiModel.documents.map { doc ->
+                                RequestDocumentItem(
+                                    id = doc.id,
+                                    fileName = doc.fileName,
+                                    uploadedAtText = doc.uploadedAtText,
+                                    signedUrl = null
+                                )
+                            }
+                        )
                         Spacer(modifier = Modifier.height(14.dp))
                     }
 
@@ -694,20 +684,10 @@ private fun StatusBannerCard(uiModel: StudentRequestDetailUiModel) {
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f)
                 )
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(statusBadgeBg(uiModel.status))
-                        .padding(horizontal = 12.dp, vertical = 5.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = uiModel.statusLabel,
-                        color = accent,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
+                EduPassStatusBadge(
+                    status = uiModel.status,
+                    displayLabel = uiModel.statusLabel
+                )
             }
             Spacer(modifier = Modifier.height(6.dp))
             Text(
@@ -727,99 +707,6 @@ private fun StatusBannerCard(uiModel: StudentRequestDetailUiModel) {
                     color = Color(0xFF991B1B),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun RequestInfoCard(uiModel: StudentRequestDetailUiModel) {
-    Card(
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = EduPassWhite),
-        border = BorderStroke(1.dp, EduPassCardBorder),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(20.dp)
-        ) {
-            if (!uiModel.categoryLabel.isNullOrBlank()) {
-                Text(
-                    text = uiModel.categoryLabel,
-                    color = EduPassTextSecondary,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.8.sp
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-            }
-            Text(
-                text = uiModel.permissionTypeName,
-                color = EduPassNavy,
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            Spacer(modifier = Modifier.height(14.dp))
-            HorizontalDivider(color = EduPassCardBorder)
-            Spacer(modifier = Modifier.height(14.dp))
-
-            if (uiModel.scheduleDateText.isNotBlank()) {
-                DetailField(
-                    label = "Date",
-                    value = uiModel.scheduleDateText
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-            }
-
-            if (uiModel.scheduleTimeText.isNotBlank()) {
-                DetailField(
-                    label = "Time",
-                    value = uiModel.scheduleTimeText
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-            }
-
-            if (!uiModel.destination.isNullOrBlank()) {
-                DetailField(
-                    label = "Destination",
-                    value = uiModel.destination
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-            }
-
-            if (!uiModel.organizationName.isNullOrBlank()) {
-                DetailField(
-                    label = "Organization",
-                    value = uiModel.organizationName
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-            }
-
-            if (!uiModel.contactNumber.isNullOrBlank()) {
-                DetailField(
-                    label = "Contact Number",
-                    value = uiModel.contactNumber
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-            }
-
-            DetailField(
-                label = "Reason",
-                value = uiModel.reason.takeIf { it.isNotBlank() } ?: "No reason provided"
-            )
-
-            if (!uiModel.submittedAtText.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(12.dp))
-                DetailField(
-                    label = uiModel.submittedLabel,
-                    value = uiModel.submittedAtText
                 )
             }
         }
@@ -946,167 +833,6 @@ private fun PassDetailsCard(
                             lineHeight = 19.sp
                         )
                     }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ApprovalTimelineCard(history: List<ApprovalHistoryItemUiModel>) {
-    Card(
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = EduPassWhite),
-        border = BorderStroke(1.dp, EduPassCardBorder),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(20.dp)
-        ) {
-            Text(
-                text = "Approval Timeline",
-                color = EduPassNavy,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.height(14.dp))
-
-            history.forEachIndexed { index, item ->
-                ApprovalHistoryRow(
-                    item = item,
-                    isLast = index == history.lastIndex
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ApprovalHistoryRow(
-    item: ApprovalHistoryItemUiModel,
-    isLast: Boolean
-) {
-    val accent = stepIndicatorColor(item.state)
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.Top
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .background(accent, CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = stepIndicatorText(item.state, item.stepOrder),
-                    color = EduPassWhite,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-            if (!isLast) {
-                Box(
-                    modifier = Modifier
-                        .width(2.dp)
-                        .height(34.dp)
-                        .background(EduPassCardBorder)
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.width(12.dp))
-
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(bottom = if (isLast) 0.dp else 14.dp)
-        ) {
-            Text(
-                text = item.title ?: if (!item.approverName.isNullOrBlank()) {
-                    "${item.approverName} · ${item.roleLabel}"
-                } else {
-                    item.roleLabel
-                },
-                color = if (item.state == ApprovalStepState.NOT_REACHED) EduPassTextMuted else EduPassNavy,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = listOfNotNull(item.decisionLabel, item.decidedAtText).joinToString(" · "),
-                color = accent,
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.Medium
-            )
-            if (!item.remarks.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Remarks: ${item.remarks}",
-                    color = EduPassTextSecondary,
-                    fontSize = 12.5.sp,
-                    lineHeight = 18.sp,
-                    fontStyle = FontStyle.Italic
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun DocumentsCard(documents: List<DocumentUiModel>) {
-    Card(
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = EduPassWhite),
-        border = BorderStroke(1.dp, EduPassCardBorder),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(20.dp)
-        ) {
-            Text(
-                text = "Supporting Documents",
-                color = EduPassNavy,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-
-            documents.forEachIndexed { index, doc ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(EduPassInfoBg)
-                        .padding(horizontal = 14.dp, vertical = 10.dp)
-                ) {
-                    Column {
-                        Text(
-                            text = doc.fileName,
-                            color = EduPassNavy,
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (!doc.uploadedAtText.isNullOrBlank()) {
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "Uploaded ${doc.uploadedAtText}",
-                                color = EduPassTextSecondary,
-                                fontSize = 12.sp
-                            )
-                        }
-                    }
-                }
-                if (index < documents.lastIndex) {
-                    Spacer(modifier = Modifier.height(8.dp))
                 }
             }
         }
