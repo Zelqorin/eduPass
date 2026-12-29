@@ -6,10 +6,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -20,26 +20,25 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,7 +47,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -56,7 +55,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.edupass.app.R
 import com.edupass.app.ui.components.EduPassBottomNavBar
 import com.edupass.app.ui.components.EduPassEmptyState
 import com.edupass.app.ui.components.EduPassErrorState
@@ -64,15 +62,20 @@ import com.edupass.app.ui.components.EduPassLoadingState
 import com.edupass.app.ui.components.EduPassTopHeader
 import com.edupass.app.ui.theme.EduPassBlue
 import com.edupass.app.ui.theme.EduPassCardBorder
+import com.edupass.app.ui.theme.EduPassDimens
+import com.edupass.app.ui.theme.EduPassErrorSoft
 import com.edupass.app.ui.theme.EduPassNavy
+import com.edupass.app.ui.theme.EduPassNeutralSoft
 import com.edupass.app.ui.theme.EduPassScreenBg
+import com.edupass.app.ui.theme.EduPassSuccess
+import com.edupass.app.ui.theme.EduPassSuccessSoft
 import com.edupass.app.ui.theme.EduPassTextMuted
 import com.edupass.app.ui.theme.EduPassTextPrimary
 import com.edupass.app.ui.theme.EduPassTextSecondary
 import com.edupass.app.ui.theme.EduPassTheme
+import com.edupass.app.ui.theme.EduPassWarning
+import com.edupass.app.ui.theme.EduPassWarningSoft
 import com.edupass.app.ui.theme.EduPassWhite
-import com.edupass.app.ui.components.EduPassTopHeader
-import com.edupass.app.ui.components.EduPassBottomNavBar
 
 // ---------------------------------------------------------------------------
 // Request Data Models
@@ -84,10 +87,10 @@ enum class RequestFilterStatus(
     val badgeBg: Color,
     val badgeText: Color
 ) {
-    PENDING("pending", "Pending", Color(0xFFFEF3C7), Color(0xFFB45309)),
-    APPROVED("approved", "Approved", Color(0xFFDCFCE7), Color(0xFF0F766E)),
-    REJECTED("rejected", "Rejected", Color(0xFFFEE2E2), Color(0xFFDC2626)),
-    EXPIRED("expired", "Expired", Color(0xFFF1F5F9), Color(0xFF64748B));
+    PENDING("pending", "Pending", EduPassWarningSoft, EduPassWarning),
+    APPROVED("approved", "Approved", EduPassSuccessSoft, EduPassSuccess),
+    REJECTED("rejected", "Rejected", EduPassErrorSoft, Color(0xFFB91C1C)),
+    EXPIRED("expired", "Expired", Color(0xFFE2E8F0), Color(0xFF334155));
 
     companion object {
         fun fromApi(status: String?): RequestFilterStatus = when (status?.lowercase()) {
@@ -141,6 +144,11 @@ fun MyRequestsScreen(
         }
     }
 
+    val listState = rememberLazyListState()
+    val showStickyDivider by remember {
+        derivedStateOf { listState.canScrollBackward }
+    }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = EduPassScreenBg,
@@ -162,96 +170,139 @@ fun MyRequestsScreen(
                 .padding(innerPadding)
                 .consumeWindowInsets(innerPadding)
                 .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            horizontalAlignment = Alignment.Start
         ) {
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // 2. Section Subtitle and Screen Heading
-            Text(
-                text = "PERMISSION HISTORY",
-                color = EduPassTextSecondary,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.8.sp
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = "My requests",
-                color = EduPassNavy,
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.5).sp
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = "Track every request from submission to pass.",
-                color = EduPassTextSecondary,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Normal
-            )
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            // 3. Search Field
-            SearchInputField(
-                query = searchQuery,
-                onQueryChange = onSearchQueryChange
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // 4. Status Filter Pills
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            // Sticky Header, Search & Filters Section
+            Surface(
+                color = EduPassScreenBg,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                RequestFilterStatus.entries.forEach { filter ->
-                    val isSelected = selectedFilter == filter
-                    StatusFilterPill(
-                        filter = filter,
-                        isSelected = isSelected,
-                        onClick = {
-                            // Toggle filter: clicking active filter returns to "all"
-                            onSelectedFilterChange(if (isSelected) null else filter)
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                start = EduPassDimens.ScreenPadding,
+                                end = EduPassDimens.ScreenPadding,
+                                top = 12.dp,
+                                bottom = 10.dp
+                            ),
+                        horizontalAlignment = Alignment.Start
+                    ) {
+                        Text(
+                            text = "PERMISSION HISTORY",
+                            color = EduPassTextSecondary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.8.sp
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = "My requests",
+                            color = EduPassNavy,
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.4).sp
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "Track every request from submission to pass.",
+                            color = EduPassTextSecondary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Normal,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        // Compact Search Field
+                        SearchInputField(
+                            query = searchQuery,
+                            onQueryChange = onSearchQueryChange
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        // Horizontally Scrollable Status Filter Pills
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RequestFilterStatus.entries.forEach { filter ->
+                                val isSelected = selectedFilter == filter
+                                StatusFilterPill(
+                                    filter = filter,
+                                    isSelected = isSelected,
+                                    onClick = {
+                                        // Toggle filter: clicking active filter returns to "all"
+                                        onSelectedFilterChange(if (isSelected) null else filter)
+                                    }
+                                )
+                            }
                         }
-                    )
+                    }
+
+                    if (showStickyDivider) {
+                        HorizontalDivider(
+                            thickness = EduPassDimens.DividerThickness,
+                            color = EduPassCardBorder
+                        )
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
-
-            // 5. Request Cards List
-            when {
-                isLoading && filteredRequests.isEmpty() -> {
-                    EduPassLoadingState(verticalPadding = 48.dp)
-                }
-                errorMessage != null && filteredRequests.isEmpty() -> {
-                    EduPassErrorState(
-                        message = errorMessage,
-                        onRetryClick = onRetryClick
-                    )
-                }
-                filteredRequests.isEmpty() -> {
-                    EduPassEmptyState(
-                        title = if (searchQuery.isNotBlank() || selectedFilter != null) {
-                            "No matching requests"
-                        } else {
-                            "No requests yet"
-                        },
-                        message = if (searchQuery.isNotBlank() || selectedFilter != null) {
-                            "No requests found matching your filter."
-                        } else {
-                            "You haven't submitted any permission requests yet."
+            // Independently Scrolling Request List
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentPadding = PaddingValues(
+                    start = EduPassDimens.ScreenPadding,
+                    end = EduPassDimens.ScreenPadding,
+                    top = 8.dp,
+                    bottom = 16.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                when {
+                    isLoading && filteredRequests.isEmpty() -> {
+                        item(key = "loading") {
+                            EduPassLoadingState(verticalPadding = 48.dp)
                         }
-                    )
-                }
-                else -> {
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        filteredRequests.forEach { request ->
+                    }
+                    errorMessage != null && filteredRequests.isEmpty() -> {
+                        item(key = "error") {
+                            EduPassErrorState(
+                                message = errorMessage,
+                                onRetryClick = onRetryClick
+                            )
+                        }
+                    }
+                    filteredRequests.isEmpty() -> {
+                        item(key = "empty") {
+                            EduPassEmptyState(
+                                title = if (searchQuery.isNotBlank() || selectedFilter != null) {
+                                    "No matching requests"
+                                } else {
+                                    "No requests yet"
+                                },
+                                message = if (searchQuery.isNotBlank() || selectedFilter != null) {
+                                    "No requests found matching your filter."
+                                } else {
+                                    "You haven't submitted any permission requests yet."
+                                }
+                            )
+                        }
+                    }
+                    else -> {
+                        items(
+                            items = filteredRequests,
+                            key = { it.id }
+                        ) { request ->
                             RequestCard(
                                 request = request,
                                 onClick = { onRequestClick(request) }
@@ -260,12 +311,9 @@ fun MyRequestsScreen(
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.height(24.dp))
         }
     }
 }
-
 
 // ---------------------------------------------------------------------------
 // Search Input Field
@@ -281,10 +329,10 @@ private fun SearchInputField(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(48.dp)
-            .background(EduPassWhite, RoundedCornerShape(12.dp))
-            .border(1.dp, EduPassCardBorder, RoundedCornerShape(12.dp))
-            .padding(horizontal = 14.dp),
+            .height(44.dp)
+            .background(EduPassWhite, RoundedCornerShape(EduPassDimens.ControlCornerRadius))
+            .border(1.dp, EduPassCardBorder, RoundedCornerShape(EduPassDimens.ControlCornerRadius))
+            .padding(horizontal = 12.dp),
         contentAlignment = Alignment.CenterStart
     ) {
         Row(
@@ -294,17 +342,17 @@ private fun SearchInputField(
             Image(
                 imageVector = RequestIcons.Search,
                 contentDescription = null,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(17.dp)
             )
 
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(8.dp))
 
             Box(modifier = Modifier.weight(1f)) {
                 if (query.isEmpty()) {
                     Text(
                         text = "Search requests",
                         color = EduPassTextMuted,
-                        fontSize = 14.sp
+                        fontSize = 13.5.sp
                     )
                 }
                 BasicTextField(
@@ -313,7 +361,7 @@ private fun SearchInputField(
                     modifier = Modifier.fillMaxWidth(),
                     textStyle = TextStyle(
                         color = EduPassTextPrimary,
-                        fontSize = 14.sp,
+                        fontSize = 13.5.sp,
                         fontWeight = FontWeight.Normal
                     ),
                     singleLine = true,
@@ -324,14 +372,24 @@ private fun SearchInputField(
             }
 
             if (query.isNotEmpty()) {
-                Text(
-                    text = "✕",
-                    color = EduPassTextSecondary,
-                    fontSize = 12.sp,
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .clickable { onQueryChange("") }
-                        .padding(horizontal = 4.dp)
-                )
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = "Clear search",
+                            onClick = { onQueryChange("") }
+                        )
+                ) {
+                    Text(
+                        text = "\u2715",
+                        color = EduPassTextSecondary,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
         }
     }
@@ -347,139 +405,196 @@ private fun StatusFilterPill(
     isSelected: Boolean,
     onClick: () -> Unit
 ) {
-    val borderModifier = if (isSelected) {
-        Modifier.border(1.5.dp, filter.badgeText, RoundedCornerShape(50))
+    val borderColor = if (isSelected) {
+        filter.badgeText
+    } else if (filter == RequestFilterStatus.EXPIRED) {
+        Color(0xFFCBD5E1)
     } else {
-        Modifier
+        filter.badgeText.copy(alpha = 0.2f)
     }
 
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(50))
+            .height(34.dp)
+            .clip(CircleShape)
             .background(filter.badgeBg)
-            .then(borderModifier)
-            .clickable { onClick() }
-            .padding(horizontal = 16.dp, vertical = 7.dp),
+            .border(
+                width = if (isSelected) 1.5.dp else 1.dp,
+                color = borderColor,
+                shape = CircleShape
+            )
+            .clickable(
+                role = Role.Button,
+                onClickLabel = "Filter by ${filter.label}",
+                onClick = onClick
+            )
+            .padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = filter.label,
             color = filter.badgeText,
-            fontSize = 12.5.sp,
-            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold
+            fontSize = 12.sp,
+            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false
         )
     }
 }
 
 // ---------------------------------------------------------------------------
-// Request Card Item
+// Compact Request Card
 // ---------------------------------------------------------------------------
+
+private fun splitScheduleDateAndTime(dateTime: String): Pair<String, String?> {
+    val parts = dateTime.split(" \u00B7 ", limit = 2)
+    return if (parts.size == 2) {
+        parts[0].trim() to parts[1].trim().takeIf { it.isNotEmpty() }
+    } else {
+        dateTime.trim() to null
+    }
+}
 
 @Composable
 private fun RequestCard(
     request: PermissionRequestItem,
     onClick: () -> Unit
 ) {
+    val (dateLine, timeLine) = remember(request.dateTime) {
+        splitScheduleDateAndTime(request.dateTime)
+    }
+    val cardShape = RoundedCornerShape(16.dp)
+
     Card(
-        shape = RoundedCornerShape(20.dp),
+        shape = cardShape,
         colors = CardDefaults.cardColors(containerColor = EduPassWhite),
         border = BorderStroke(1.dp, EduPassCardBorder),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onClick() }
+            .clip(cardShape)
+            .clickable(onClick = onClick)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(18.dp)
+                .padding(horizontal = 14.dp, vertical = 12.dp)
         ) {
-            // Category label & Right-facing chevron
+            // Top Row: Permission type + single org/destination on left, circular arrow on right
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
-                    text = request.category,
-                    color = EduPassTextSecondary,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.8.sp
-                )
-                Image(
-                    imageVector = RequestIcons.ChevronRight,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Main Request Title
-            Text(
-                text = request.title,
-                color = EduPassNavy,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Destination / Organization Row
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Image(
-                    imageVector = RequestIcons.PersonPin,
-                    contentDescription = null,
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = request.destination,
-                    color = EduPassTextSecondary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Normal
-                )
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Date, Time & Status Pill Row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Image(
-                        imageVector = RequestIcons.ClockCalendar,
-                        contentDescription = null,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = request.dateTime,
-                        color = EduPassTextSecondary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Normal
+                        text = request.title,
+                        color = EduPassNavy,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
+                    if (request.destination.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Image(
+                                imageVector = RequestIcons.LocationPin,
+                                contentDescription = null,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = request.destination,
+                                color = EduPassTextSecondary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Normal,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
 
-                // Status Indicator Badge
+                Spacer(modifier = Modifier.width(10.dp))
+
+                // Circular chevron container with subtle light background
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(EduPassScreenBg)
+                ) {
+                    Image(
+                        imageVector = RequestIcons.ChevronRight,
+                        contentDescription = null,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(9.dp))
+            HorizontalDivider(thickness = 1.dp, color = EduPassNeutralSoft)
+            Spacer(modifier = Modifier.height(9.dp))
+
+            // Bottom Row: Date (line 1) + Time (line 2) on left, status badge on far right
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Image(
+                        imageVector = RequestIcons.CalendarSmall,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .padding(top = 2.dp)
+                            .size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = dateLine,
+                            color = EduPassNavy,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (!timeLine.isNullOrBlank()) {
+                            Spacer(modifier = Modifier.height(1.dp))
+                            Text(
+                                text = timeLine,
+                                color = EduPassTextSecondary,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Normal,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(10.dp))
+
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(50))
+                        .clip(CircleShape)
                         .background(request.status.badgeBg)
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = request.status.label,
                         color = request.status.badgeText,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
@@ -487,13 +602,11 @@ private fun RequestCard(
     }
 }
 
-
 // ---------------------------------------------------------------------------
 // Standalone Vector Icons
 // ---------------------------------------------------------------------------
 
 private object RequestIcons {
-
     val Search: ImageVector = ImageVector.Builder(
         name = "Search",
         defaultWidth = 24.dp,
@@ -522,53 +635,63 @@ private object RequestIcons {
         viewportHeight = 24f
     ).path(
         stroke = SolidColor(EduPassNavy),
-        strokeLineWidth = 2f
+        strokeLineWidth = 2.2f
     ) {
         moveTo(9f, 6f)
         lineTo(15f, 12f)
         lineTo(9f, 18f)
     }.build()
 
-    val PersonPin: ImageVector = ImageVector.Builder(
-        name = "PersonPin",
+    val LocationPin: ImageVector = ImageVector.Builder(
+        name = "LocationPin",
         defaultWidth = 24.dp,
         defaultHeight = 24.dp,
         viewportWidth = 24f,
         viewportHeight = 24f
     ).path(
         stroke = SolidColor(EduPassTextSecondary),
-        strokeLineWidth = 1.6f
-    ) {
-        moveTo(12f, 11f)
-        curveTo(13.65f, 11f, 15f, 9.65f, 15f, 8f)
-        curveTo(15f, 6.35f, 13.65f, 5f, 12f, 5f)
-        curveTo(10.35f, 5f, 9f, 6.35f, 9f, 8f)
-        curveTo(9f, 9.65f, 10.35f, 11f, 12f, 11f)
-        close()
-        moveTo(6f, 19f)
-        curveTo(6f, 15.7f, 8.7f, 14f, 12f, 14f)
-        curveTo(15.3f, 14f, 18f, 15.7f, 18f, 19f)
-    }.build()
-
-    val ClockCalendar: ImageVector = ImageVector.Builder(
-        name = "ClockCalendar",
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f
-    ).path(
-        stroke = SolidColor(EduPassTextSecondary),
-        strokeLineWidth = 1.6f
+        strokeLineWidth = 1.8f
     ) {
         moveTo(12f, 21f)
-        curveTo(16.97f, 21f, 21f, 16.97f, 21f, 12f)
-        curveTo(21f, 7.03f, 16.97f, 3f, 12f, 3f)
-        curveTo(7.03f, 3f, 3f, 7.03f, 3f, 12f)
-        curveTo(3f, 16.97f, 7.03f, 21f, 12f, 21f)
+        curveTo(12f, 21f, 6f, 15.2f, 6f, 10f)
+        curveTo(6f, 6.69f, 8.69f, 4f, 12f, 4f)
+        curveTo(15.31f, 4f, 18f, 6.69f, 18f, 10f)
+        curveTo(18f, 15.2f, 12f, 21f, 12f, 21f)
         close()
-        moveTo(12f, 7f)
-        lineTo(12f, 12f)
-        lineTo(16f, 14f)
+        moveTo(12f, 12f)
+        curveTo(13.1f, 12f, 14f, 11.1f, 14f, 10f)
+        curveTo(14f, 8.9f, 13.1f, 8f, 12f, 8f)
+        curveTo(10.9f, 8f, 10f, 8.9f, 10f, 10f)
+        curveTo(10f, 11.1f, 10.9f, 12f, 12f, 12f)
+        close()
+    }.build()
+
+    val CalendarSmall: ImageVector = ImageVector.Builder(
+        name = "CalendarSmall",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).path(
+        stroke = SolidColor(EduPassTextSecondary),
+        strokeLineWidth = 1.8f
+    ) {
+        moveTo(5f, 6f)
+        lineTo(19f, 6f)
+        curveTo(20.1f, 6f, 21f, 6.9f, 21f, 8f)
+        lineTo(21f, 19f)
+        curveTo(21f, 20.1f, 20.1f, 21f, 19f, 21f)
+        lineTo(5f, 21f)
+        curveTo(3.9f, 21f, 3f, 20.1f, 3f, 19f)
+        lineTo(3f, 8f)
+        curveTo(3f, 6.9f, 3.9f, 6f, 5f, 6f)
+        close()
+        moveTo(3f, 10f)
+        lineTo(21f, 10f)
+        moveTo(8f, 3f)
+        lineTo(8f, 7f)
+        moveTo(16f, 3f)
+        lineTo(16f, 7f)
     }.build()
 }
 

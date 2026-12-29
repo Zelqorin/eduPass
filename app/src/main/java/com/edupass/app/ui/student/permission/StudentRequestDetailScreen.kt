@@ -2,6 +2,7 @@ package com.edupass.app.ui.student.permission
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -369,30 +370,39 @@ fun buildStudentRequestDetailUiModel(
 // ---------------------------------------------------------------------------
 
 private fun statusTextColor(status: String): Color = when (status.lowercase()) {
-    "approved" -> Color(0xFF15803D)
-    "completed" -> EduPassTeal
-    "rejected" -> Color(0xFFB91C1C)
+    "approved" -> Color(0xFF166534)
+    "completed" -> Color(0xFF0F766E)
+    "rejected" -> Color(0xFF991B1B)
+    "cancelled", "canceled" -> Color(0xFF334155)
+    "expired" -> Color(0xFF1E293B)
+    else -> Color(0xFF92400E)
+}
+
+private fun statusSubtitleColor(status: String): Color = when (status.lowercase()) {
+    "approved" -> Color(0xFF14532D)
+    "completed" -> Color(0xFF115E59)
+    "rejected" -> Color(0xFF7F1D1D)
     "cancelled", "canceled" -> Color(0xFF475569)
-    "expired" -> Color(0xFF475569)
-    else -> Color(0xFFB45309)
+    "expired" -> Color(0xFF334155)
+    else -> Color(0xFF78350F)
 }
 
 private fun statusBannerBg(status: String): Color = when (status.lowercase()) {
-    "approved" -> Color(0xFFF0FDF4)
-    "completed" -> EduPassTealSoft
-    "rejected" -> Color(0xFFFEF2F2)
-    "cancelled", "canceled" -> Color(0xFFF1F5F9)
-    "expired" -> Color(0xFFF8FAFC)
-    else -> Color(0xFFFFFBEB)
+    "approved" -> Color(0xFFDCFCE7)
+    "completed" -> Color(0xFFCCFBF1)
+    "rejected" -> Color(0xFFFEE2E2)
+    "cancelled", "canceled" -> Color(0xFFE2E8F0)
+    "expired" -> Color(0xFFE2E8F0)
+    else -> Color(0xFFFEF3C7)
 }
 
 private fun statusBannerBorder(status: String): Color = when (status.lowercase()) {
-    "approved" -> Color(0xFFBBF7D0)
-    "completed" -> EduPassTeal.copy(alpha = 0.35f)
-    "rejected" -> Color(0xFFFECACA)
-    "cancelled", "canceled" -> Color(0xFFCBD5E1)
-    "expired" -> Color(0xFFCBD5E1)
-    else -> Color(0xFFFDE68A)
+    "approved" -> Color(0xFF86EFAC)
+    "completed" -> Color(0xFF5EEAD4)
+    "rejected" -> Color(0xFFFCA5A5)
+    "cancelled", "canceled" -> Color(0xFF94A3B8)
+    "expired" -> Color(0xFF94A3B8)
+    else -> Color(0xFFFCD34D)
 }
 
 // ---------------------------------------------------------------------------
@@ -438,33 +448,33 @@ fun StudentRequestDetailScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 14.dp),
+                .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 20.dp),
             horizontalAlignment = Alignment.Start
         ) {
             Text(
                 text = "PERMISSION REQUEST",
                 color = EduPassTextSecondary,
-                fontSize = 11.5.sp,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 0.8.sp
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = "Request details",
                 color = EduPassNavy,
-                fontSize = 28.sp,
+                fontSize = 26.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.5).sp
+                letterSpacing = (-0.4).sp
             )
             if (!headerDisplayId.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = "Reference $headerDisplayId",
                     color = EduPassTextSecondary,
-                    fontSize = 13.sp
+                    fontSize = 12.5.sp
                 )
             }
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             when {
                 isLoading && uiModel == null -> {
@@ -503,7 +513,7 @@ fun StudentRequestDetailScreen(
                 }
                 else -> {
                     StatusBannerCard(uiModel = uiModel)
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
 
                     RequestDetailInfoCard(
                         permissionTypeName = uiModel.permissionTypeName,
@@ -517,7 +527,7 @@ fun StudentRequestDetailScreen(
                         submittedLabel = uiModel.submittedLabel,
                         submittedAtText = uiModel.submittedAtText
                     )
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
 
                     if (uiModel.status == "approved") {
                         PassDetailsCard(
@@ -526,9 +536,43 @@ fun StudentRequestDetailScreen(
                             passErrorMessage = passErrorMessage,
                             onRetryPassClick = onRetryPassClick
                         )
-                        Spacer(modifier = Modifier.height(14.dp))
+                        if (uiModel.canViewDigitalPass && uiModel.passDetails != null) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Button(
+                                onClick = { onViewDigitalPassClick(uiModel.passDetails.requestId) },
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = EduPassBlue),
+                                elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(50.dp)
+                            ) {
+                                Text(
+                                    text = "View Digital Pass",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = EduPassWhite
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
                     }
 
+                    if (uiModel.documents.isNotEmpty()) {
+                        RequestDocumentsCard(
+                            documents = uiModel.documents.map { doc ->
+                                RequestDocumentItem(
+                                    id = doc.id,
+                                    fileName = doc.fileName,
+                                    uploadedAtText = doc.uploadedAtText,
+                                    signedUrl = null
+                                )
+                            }
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
+
+                    // Approval Timeline is always the LAST section on Request Details
                     if (uiModel.approvalHistory.isNotEmpty()) {
                         ApprovalTimeline(
                             items = uiModel.approvalHistory.map { item ->
@@ -548,46 +592,11 @@ fun StudentRequestDetailScreen(
                                 )
                             }
                         )
-                        Spacer(modifier = Modifier.height(14.dp))
-                    }
-
-                    if (uiModel.documents.isNotEmpty()) {
-                        RequestDocumentsCard(
-                            documents = uiModel.documents.map { doc ->
-                                RequestDocumentItem(
-                                    id = doc.id,
-                                    fileName = doc.fileName,
-                                    uploadedAtText = doc.uploadedAtText,
-                                    signedUrl = null
-                                )
-                            }
-                        )
-                        Spacer(modifier = Modifier.height(14.dp))
-                    }
-
-                    if (uiModel.canViewDigitalPass && uiModel.passDetails != null) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Button(
-                            onClick = { onViewDigitalPassClick(uiModel.passDetails.requestId) },
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = EduPassBlue),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp)
-                        ) {
-                            Text(
-                                text = "View Digital Pass",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = EduPassWhite
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 }
@@ -660,17 +669,19 @@ private fun MessageStateCard(
 @Composable
 private fun StatusBannerCard(uiModel: StudentRequestDetailUiModel) {
     val accent = statusTextColor(uiModel.status)
+    val subtitleColor = statusSubtitleColor(uiModel.status)
+    val borderColor = statusBannerBorder(uiModel.status)
     Card(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = statusBannerBg(uiModel.status)),
-        border = BorderStroke(1.dp, statusBannerBorder(uiModel.status)),
+        border = BorderStroke(1.2.dp, borderColor),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(18.dp)
+                .padding(16.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -684,17 +695,31 @@ private fun StatusBannerCard(uiModel: StudentRequestDetailUiModel) {
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f)
                 )
-                EduPassStatusBadge(
-                    status = uiModel.status,
-                    displayLabel = uiModel.statusLabel
-                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(EduPassWhite.copy(alpha = 0.85f))
+                        .border(1.dp, borderColor, CircleShape)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = uiModel.statusLabel,
+                        color = accent,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
             }
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = uiModel.statusBannerSubtitle,
-                color = if (uiModel.status == "rejected") Color(0xFF7F1D1D) else EduPassTextSecondary,
+                color = subtitleColor,
                 fontSize = 13.5.sp,
-                lineHeight = 20.sp
+                lineHeight = 19.sp
             )
             if (uiModel.status == "rejected" && (!uiModel.rejectedByText.isNullOrBlank() || !uiModel.rejectedAtText.isNullOrBlank())) {
                 Spacer(modifier = Modifier.height(8.dp))
@@ -706,7 +731,7 @@ private fun StatusBannerCard(uiModel: StudentRequestDetailUiModel) {
                     text = meta,
                     color = Color(0xFF991B1B),
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.SemiBold
                 )
             }
         }
@@ -721,7 +746,7 @@ private fun PassDetailsCard(
     onRetryPassClick: () -> Unit
 ) {
     Card(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = EduPassWhite),
         border = BorderStroke(1.dp, EduPassCardBorder),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
@@ -730,7 +755,7 @@ private fun PassDetailsCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp)
+                .padding(16.dp)
         ) {
             Text(
                 text = "Digital Pass",

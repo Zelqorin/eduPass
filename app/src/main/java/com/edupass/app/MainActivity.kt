@@ -91,6 +91,9 @@ import com.edupass.app.ui.notifications.NotificationNavigator
 import com.edupass.app.ui.student.passes.DigitalPermissionPassScreen
 import com.edupass.app.ui.student.passes.PermissionDetailsScreen
 import com.edupass.app.ui.student.passes.PermissionPassDetails
+import com.edupass.app.ui.student.passes.activePassStatusLabel
+import com.edupass.app.ui.student.passes.formatPassValidityDate
+import com.edupass.app.ui.student.passes.isPassCurrentlyActive
 import com.edupass.app.ui.student.permission.ApplicantIdentity
 import com.edupass.app.ui.student.permission.ApplyPermissionScreen
 import com.edupass.app.ui.student.permission.DocumentUploadScreen
@@ -309,7 +312,7 @@ class MainActivity : ComponentActivity() {
                 var isLoadingMyRequests by remember { mutableStateOf(false) }
                 var myRequestsError by remember { mutableStateOf<String?>(null) }
                 var myRequestsSearchQuery by remember { mutableStateOf("") }
-                var myRequestsFilter by remember { mutableStateOf<RequestFilterStatus?>(null) }
+                var myRequestsFilter by remember { mutableStateOf<RequestFilterStatus?>(RequestFilterStatus.PENDING) }
 
                 // Student request detail state (for viewing a specific request from MyRequests or notification tap)
                 var selectedStudentRequestId by remember { mutableStateOf<String?>(null) }
@@ -340,7 +343,7 @@ class MainActivity : ComponentActivity() {
                     myRequests = emptyList()
                     myRequestsError = null
                     myRequestsSearchQuery = ""
-                    myRequestsFilter = null
+                    myRequestsFilter = RequestFilterStatus.PENDING
                     selectedStudentRequestId = null
                     studentRequestDetail = null
                     isLoadingStudentRequestDetail = false
@@ -599,19 +602,16 @@ class MainActivity : ComponentActivity() {
                 }
 
                 fun mapToRequestItem(dto: PermissionRequestDto): PermissionRequestItem {
-                    val typeName = dto.permission_types?.name ?: "Permission"
+                    val typeName = dto.permission_types?.name?.trim()?.takeIf { it.isNotBlank() } ?: "Permission"
                     val category = (dto.permission_types?.code ?: typeName).replace("_", " ").uppercase()
-                    val title = dto.organization_name?.takeIf { it.isNotBlank() }
-                        ?.let { "$typeName · $it" }
-                        ?: dto.reason.take(60)
-                    val destination = dto.destination?.takeIf { it.isNotBlank() }
-                        ?: dto.organization_name?.takeIf { it.isNotBlank() }
+                    val organizationOrDestination = dto.organization_name?.trim()?.takeIf { it.isNotBlank() }
+                        ?: dto.destination?.trim()?.takeIf { it.isNotBlank() }
                         ?: "Campus / Off-Campus"
                     return PermissionRequestItem(
                         id = dto.id,
                         category = category,
-                        title = title,
-                        destination = destination,
+                        title = typeName,
+                        destination = organizationOrDestination,
                         dateTime = PermissionDateTimeFormatter.formatIsoRangeCompact(dto.start_at, dto.end_at),
                         status = RequestFilterStatus.fromApi(dto.status)
                     )
@@ -772,6 +772,9 @@ class MainActivity : ComponentActivity() {
                     qrToken = null
                     coroutineScope.launch {
                         val result = studentPermissionRepository.getQrToken(token, requestId)
+                        if (selectedPassRequestId != requestId) {
+                            return@launch
+                        }
                         result.onSuccess { response ->
                             qrToken = response.qr_token
                         }.onFailure { err ->
@@ -2065,7 +2068,10 @@ class MainActivity : ComponentActivity() {
                             searchQuery = myRequestsSearchQuery,
                             onSearchQueryChange = { myRequestsSearchQuery = it },
                             selectedFilter = myRequestsFilter,
-                            onSelectedFilterChange = { myRequestsFilter = it },
+                            onSelectedFilterChange = { newFilter ->
+                                myRequestsFilter = newFilter
+                                loadMyRequests(statusFilter = newFilter)
+                            },
                             onRetryClick = { loadMyRequests() },
                             onNotificationClick = {
                                 currentScreen = Screen.Notifications
@@ -2101,10 +2107,22 @@ class MainActivity : ComponentActivity() {
                                 currentScreen = Screen.Notifications
                             },
                             onViewDigitalPassClick = { reqId ->
-                                selectedPassRequestId = reqId
-                                permissionDetailsReturnScreen = Screen.Passes
-                                currentScreen = Screen.PermissionDetails
-                                loadQrToken(reqId)
+                                val targetPass = activePasses.firstOrNull {
+                                    it.request_id == reqId && isPassCurrentlyActive(it)
+                                }
+                                if (targetPass != null) {
+                                    selectedPassRequestId = targetPass.request_id
+                                    permissionDetailsReturnScreen = Screen.Passes
+                                    currentScreen = Screen.PermissionDetails
+                                    loadQrToken(targetPass.request_id)
+                                } else {
+                                    Toast.makeText(
+                                        this@MainActivity,
+                                        "This pass is no longer active.",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                    loadActivePasses()
+                                }
                             },
                             onBottomNavTabSelected = { index ->
                                 when (index) {
@@ -2273,13 +2291,20 @@ class MainActivity : ComponentActivity() {
                             } else {
                                 "Approved digital authorization"
                             }
+                            val currentlyActive = isPassCurrentlyActive(pass)
+                            val statusText = when {
+                                !currentlyActive && !pass.entry_scanned_at.isNullOrBlank() -> "COMPLETED"
+                                !currentlyActive -> "EXPIRED"
+                                activePassStatusLabel(pass).equals("Ongoing", ignoreCase = true) -> "ONGOING"
+                                else -> "VALID"
+                            }
                             PermissionPassDetails(
                                 requestId = pass.request_id,
                                 passCode = pass.pass_code,
                                 studentName = studentFullName,
                                 studentId = loggedInStudentProfile?.roll_number ?: loggedInStudentRoll,
                                 permissionType = pass.permission_type,
-                                date = PermissionDateTimeFormatter.formatIsoDate(pass.valid_from),
+                                date = formatPassValidityDate(pass.valid_from, pass.valid_until),
                                 validTime = PermissionDateTimeFormatter.formatIsoTimeRange12h(
                                     pass.valid_from,
                                     pass.valid_until
@@ -2287,7 +2312,9 @@ class MainActivity : ComponentActivity() {
                                 destination = pass.destination?.takeIf { it.isNotBlank() }
                                     ?: pass.organization_name?.takeIf { it.isNotBlank() }
                                     ?: "Approved Destination",
-                                verifierNotice = verifierNotice
+                                verifierNotice = verifierNotice,
+                                statusLabel = statusText,
+                                isValid = currentlyActive
                             )
                         }
 

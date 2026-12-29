@@ -1,13 +1,18 @@
 package com.edupass.app.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -32,8 +37,11 @@ import com.edupass.app.ui.theme.EduPassBlue
 import com.edupass.app.ui.theme.EduPassCardBorder
 import com.edupass.app.ui.theme.EduPassDimens
 import com.edupass.app.ui.theme.EduPassError
+import com.edupass.app.ui.theme.EduPassErrorSoft
 import com.edupass.app.ui.theme.EduPassInfoBg
+import com.edupass.app.ui.theme.EduPassInfoBorder
 import com.edupass.app.ui.theme.EduPassNavy
+import com.edupass.app.ui.theme.EduPassNeutralSoft
 import com.edupass.app.ui.theme.EduPassSuccess
 import com.edupass.app.ui.theme.EduPassTextMuted
 import com.edupass.app.ui.theme.EduPassTextSecondary
@@ -184,8 +192,8 @@ private fun approvalStepAccentColor(state: ApprovalStepState): Color = when (sta
     ApprovalStepState.APPROVED -> EduPassSuccess
     ApprovalStepState.REJECTED -> EduPassError
     ApprovalStepState.AWAITING_CURRENT -> EduPassWarning
-    ApprovalStepState.UPCOMING -> EduPassTextMuted
-    ApprovalStepState.NOT_REACHED -> EduPassCardBorder
+    ApprovalStepState.UPCOMING -> EduPassTextSecondary
+    ApprovalStepState.NOT_REACHED -> Color(0xFF94A3B8)
 }
 
 private fun approvalStepIndicatorText(state: ApprovalStepState, stepOrder: Int): String = when (state) {
@@ -209,11 +217,11 @@ fun ApprovalTimeline(
 ) {
     EduPassCard(
         modifier = modifier,
-        shape = RoundedCornerShape(EduPassDimens.CardCornerRadiusLarge),
-        contentPadding = PaddingValues(EduPassDimens.CardPaddingLarge)
+        shape = RoundedCornerShape(EduPassDimens.CardCornerRadius),
+        contentPadding = PaddingValues(EduPassDimens.CardPadding)
     ) {
         EduPassSectionHeading(title = title)
-        Spacer(modifier = Modifier.height(EduPassDimens.ItemSpacing))
+        Spacer(modifier = Modifier.height(EduPassDimens.ComponentSpacing))
 
         items.forEachIndexed { index, item ->
             ApprovalTimelineRow(
@@ -230,21 +238,48 @@ private fun ApprovalTimelineRow(
     isLast: Boolean
 ) {
     val accent = approvalStepAccentColor(item.state)
+    val isFilled = item.state == ApprovalStepState.APPROVED ||
+        item.state == ApprovalStepState.REJECTED
+    val isActive = item.state == ApprovalStepState.AWAITING_CURRENT
+
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min),
         verticalAlignment = Alignment.Top
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            modifier = Modifier.fillMaxHeight(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
             Box(
                 modifier = Modifier
-                    .size(28.dp)
-                    .background(accent, CircleShape),
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .background(
+                        when {
+                            isFilled -> accent
+                            isActive -> Color(0xFFFEF3C7)
+                            else -> EduPassWhite
+                        }
+                    )
+                    .then(
+                        if (!isFilled) {
+                            Modifier.border(
+                                width = if (isActive) 2.dp else 1.5.dp,
+                                color = accent,
+                                shape = CircleShape
+                            )
+                        } else {
+                            Modifier
+                        }
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = approvalStepIndicatorText(item.state, item.stepOrder),
-                    color = EduPassWhite,
-                    fontSize = 12.sp,
+                    color = if (isFilled) EduPassWhite else accent,
+                    fontSize = 11.5.sp,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -252,8 +287,12 @@ private fun ApprovalTimelineRow(
                 Box(
                     modifier = Modifier
                         .width(2.dp)
-                        .height(34.dp)
-                        .background(EduPassCardBorder)
+                        .weight(1f)
+                        .padding(vertical = 3.dp)
+                        .background(
+                            if (item.state == ApprovalStepState.APPROVED) EduPassSuccess.copy(alpha = 0.45f)
+                            else EduPassCardBorder
+                        )
                 )
             }
         }
@@ -263,19 +302,19 @@ private fun ApprovalTimelineRow(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(bottom = if (isLast) 0.dp else EduPassDimens.ItemSpacing)
+                .padding(bottom = if (isLast) 0.dp else 14.dp)
         ) {
             Text(
                 text = item.title,
-                color = if (item.state == ApprovalStepState.NOT_REACHED) EduPassTextMuted else EduPassNavy,
+                color = if (item.state == ApprovalStepState.NOT_REACHED) EduPassTextSecondary else EduPassNavy,
                 fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = if (isActive || isFilled) FontWeight.SemiBold else FontWeight.Medium
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = listOfNotNull(item.decisionLabel, item.decidedAtText).joinToString(" · "),
-                color = accent,
-                fontSize = 12.5.sp,
+                color = if (item.state == ApprovalStepState.NOT_REACHED) EduPassTextMuted else accent,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Medium
             )
             if (!item.remarks.isNullOrBlank()) {
@@ -328,37 +367,34 @@ fun RequestDetailInfoCard(
 
     EduPassCard(
         modifier = modifier,
-        shape = RoundedCornerShape(EduPassDimens.CardCornerRadiusLarge),
-        contentPadding = PaddingValues(EduPassDimens.CardPaddingLarge)
+        shape = RoundedCornerShape(EduPassDimens.CardCornerRadius),
+        contentPadding = PaddingValues(EduPassDimens.CardPadding)
     ) {
-        if (!categoryLabel.isNullOrBlank()) {
-            Text(
-                text = categoryLabel,
-                color = EduPassTextSecondary,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.8.sp
-            )
-            Spacer(modifier = Modifier.height(EduPassDimens.TightSpacing))
-        }
+        Text(
+            text = "PURPOSE / TYPE",
+            color = EduPassTextSecondary,
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.8.sp
+        )
+        Spacer(modifier = Modifier.height(3.dp))
         Text(
             text = permissionTypeName,
             color = EduPassNavy,
-            fontSize = 19.sp,
+            fontSize = 18.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
 
         if (fields.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(EduPassDimens.ItemSpacing))
+            Spacer(modifier = Modifier.height(12.dp))
             EduPassDivider()
-            Spacer(modifier = Modifier.height(EduPassDimens.ItemSpacing))
 
             fields.forEachIndexed { index, (label, value) ->
                 RequestDetailFieldRow(label = label, value = value)
                 if (index < fields.lastIndex) {
-                    Spacer(modifier = Modifier.height(EduPassDimens.ComponentSpacing))
+                    EduPassDivider(color = EduPassNeutralSoft)
                 }
             }
         }
@@ -367,19 +403,23 @@ fun RequestDetailInfoCard(
 
 @Composable
 private fun RequestDetailFieldRow(label: String, value: String) {
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 9.dp)
+    ) {
         Text(
             text = label,
             color = EduPassTextSecondary,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Normal
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Medium
         )
-        Spacer(modifier = Modifier.height(3.dp))
+        Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = value,
             color = EduPassNavy,
-            fontSize = 14.5.sp,
-            lineHeight = 20.sp,
+            fontSize = 14.sp,
+            lineHeight = 19.sp,
             fontWeight = FontWeight.Medium
         )
     }
@@ -398,35 +438,53 @@ fun RequestDocumentsCard(
 ) {
     EduPassCard(
         modifier = modifier,
-        shape = RoundedCornerShape(EduPassDimens.CardCornerRadiusLarge),
-        contentPadding = PaddingValues(EduPassDimens.CardPaddingLarge)
+        shape = RoundedCornerShape(EduPassDimens.CardCornerRadius),
+        contentPadding = PaddingValues(EduPassDimens.CardPadding)
     ) {
         EduPassSectionHeading(title = title)
-        Spacer(modifier = Modifier.height(EduPassDimens.ComponentSpacing))
+        Spacer(modifier = Modifier.height(10.dp))
 
         documents.forEachIndexed { index, doc ->
             val canView = onDocumentClick != null && !doc.signedUrl.isNullOrBlank()
+            val isPdf = doc.fileName.endsWith(".pdf", ignoreCase = true)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = if (canView) EduPassDimens.MinTouchTarget else 0.dp)
                     .clip(RoundedCornerShape(EduPassDimens.ControlCornerRadius))
                     .background(EduPassInfoBg)
+                    .border(1.dp, EduPassInfoBorder, RoundedCornerShape(EduPassDimens.ControlCornerRadius))
                     .then(
                         if (canView) Modifier.clickable { onDocumentClick?.invoke(doc) }
                         else Modifier
                     )
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (isPdf) EduPassErrorSoft else EduPassWhite)
+                ) {
+                    Text(
+                        text = if (isPdf) "PDF" else "DOC",
+                        color = if (isPdf) EduPassError else EduPassBlue,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = doc.fileName,
                         color = EduPassNavy,
                         fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
+                        fontWeight = FontWeight.SemiBold,
+                        lineHeight = 17.sp,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                     if (!doc.uploadedAtText.isNullOrBlank()) {
@@ -434,7 +492,7 @@ fun RequestDocumentsCard(
                         Text(
                             text = "Uploaded ${doc.uploadedAtText}",
                             color = EduPassTextSecondary,
-                            fontSize = 12.sp
+                            fontSize = 11.5.sp
                         )
                     }
                 }
