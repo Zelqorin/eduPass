@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -44,6 +43,9 @@ import com.edupass.app.ui.faculty.FacultyColors
 import com.edupass.app.ui.faculty.FacultyDimens
 import com.edupass.app.ui.faculty.FacultyFormatters
 import com.edupass.app.ui.faculty.FacultyIcons
+import com.edupass.app.ui.components.EduPassEmptyState
+import com.edupass.app.ui.components.EduPassErrorState
+import com.edupass.app.ui.components.EduPassLoadingState
 import com.edupass.app.ui.components.EduPassTopHeader
 import com.edupass.app.ui.theme.EduPassTheme
 
@@ -53,6 +55,7 @@ fun CurrentlyOutsideScreen(
     students: List<FacultyOutsideStudentDto> = emptyList(),
     isLoading: Boolean = false,
     errorMessage: String? = null,
+    showTopBar: Boolean = true,
     showBottomBar: Boolean = true,
     onRetryClick: () -> Unit = {},
     onNotificationClick: () -> Unit = {},
@@ -78,193 +81,196 @@ fun CurrentlyOutsideScreen(
             .map { (yr, label) -> label to students.count { FacultyFormatters.yearNumberFromSemester(it.semester) == yr } }
             .filter { it.second > 0 }
     }
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = FacultyColors.Background,
-        topBar = {
-            EduPassTopHeader(onNotificationClick = onNotificationClick)
-        },
-        bottomBar = {
-            if (showBottomBar) {
-                FacultyBottomNavBar(
-                    selectedTabIndex = 2,
-                    onTabSelected = { index ->
-                        when (index) {
-                            0 -> onHomeTabClick()
-                            1 -> onSectionsTabClick()
-                            2 -> onLiveTabClick()
-                            3 -> onProfileTabClick()
+    if (showTopBar || showBottomBar) {
+        Scaffold(
+            modifier = modifier.fillMaxSize(),
+            containerColor = FacultyColors.Background,
+            topBar = {
+                if (showTopBar) {
+                    EduPassTopHeader(onNotificationClick = onNotificationClick)
+                }
+            },
+            bottomBar = {
+                if (showBottomBar) {
+                    FacultyBottomNavBar(
+                        selectedTabIndex = 2,
+                        onTabSelected = { index ->
+                            when (index) {
+                                0 -> onHomeTabClick()
+                                1 -> onSectionsTabClick()
+                                2 -> onLiveTabClick()
+                                3 -> onProfileTabClick()
+                            }
                         }
-                    }
-                )
+                    )
+                }
             }
-        }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = FacultyDimens.ScreenPadding)
-        ) {
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Spacer(modifier = Modifier.height(25.dp))
-
-            LiveHero(
-                totalActive = students.size,
-                yearDistribution = yearDistribution
+        ) { innerPadding ->
+            CurrentlyOutsideContent(
+                modifier = Modifier.padding(innerPadding),
+                students = students,
+                filteredStudents = filteredStudents,
+                groupedByYear = groupedByYear,
+                yearDistribution = yearDistribution,
+                selectedYear = selectedYear,
+                onSelectYear = { selectedYear = it },
+                isLoading = isLoading,
+                errorMessage = errorMessage,
+                onRetryClick = onRetryClick,
+                onViewPassClick = onViewPassClick
             )
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Image(
-                    imageVector = FacultyIcons.People(FacultyColors.Blue),
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(9.dp))
-                Text(
-                    text = "Students by year",
-                    color = FacultyColors.Navy,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f)
-                )
-                Image(
-                    imageVector = FacultyIcons.Report(FacultyColors.Teal),
-                    contentDescription = null,
-                    modifier = Modifier.size(15.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "${filteredStudents.size} Active ${if (filteredStudents.size == 1) "record" else "records"}",
-                    color = FacultyColors.Teal,
-                    fontSize = 13.sp
-                )
-            }
-
-            Spacer(modifier = Modifier.height(11.dp))
-
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(9.dp)
-            ) {
-                YearFilter("All", FacultyIcons.Layers(FacultyColors.Navy), selectedYear == null) {
-                    selectedYear = null
-                }
-                YearFilter("1st", FacultyIcons.Hash(FacultyColors.Navy), selectedYear == 1) {
-                    selectedYear = 1
-                }
-                YearFilter("2nd", FacultyIcons.Hash(FacultyColors.Navy), selectedYear == 2) {
-                    selectedYear = 2
-                }
-                YearFilter("3rd", FacultyIcons.Hash(FacultyColors.Navy), selectedYear == 3) {
-                    selectedYear = 3
-                }
-                YearFilter("4th", FacultyIcons.Hash(FacultyColors.Navy), selectedYear == 4) {
-                    selectedYear = 4
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            when {
-                isLoading && students.isEmpty() -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 40.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(28.dp),
-                            strokeWidth = 2.5.dp,
-                            color = FacultyColors.Blue
-                        )
-                    }
-                }
-                errorMessage != null && students.isEmpty() -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(FacultyColors.White, RoundedCornerShape(16.dp))
-                            .border(1.dp, FacultyColors.Border, RoundedCornerShape(16.dp))
-                            .padding(20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(text = errorMessage, color = FacultyColors.Slate, fontSize = 14.sp)
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = "Retry",
-                            color = FacultyColors.Blue,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.clickable { onRetryClick() }
-                        )
-                    }
-                }
-                filteredStudents.isEmpty() -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(FacultyColors.White, RoundedCornerShape(16.dp))
-                            .border(1.dp, FacultyColors.Border, RoundedCornerShape(16.dp))
-                            .padding(20.dp)
-                    ) {
-                        Text(
-                            text = "No students currently outside",
-                            color = FacultyColors.Navy,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "Students with currently active approved permissions will appear here.",
-                            color = FacultyColors.Slate,
-                            fontSize = 13.5.sp
-                        )
-                    }
-                }
-                else -> {
-                    groupedByYear.forEach { (yearTitle, yearStudents) ->
-                        Text(
-                            text = "$yearTitle · ${yearStudents.size} active ${if (yearStudents.size == 1) "student" else "students"}",
-                            color = FacultyColors.Slate,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        yearStudents.forEachIndexed { idx, student ->
-                            val shortYear = FacultyFormatters.yearLabelFromSemester(student.semester, short = true)
-                            val timeRange = FacultyFormatters.formatTimeRange24h(student.start_at, student.end_at)
-                            val purposeText = buildString {
-                                append(student.permission_type)
-                                if (timeRange.isNotBlank()) append(" · $timeRange")
-                                if (!student.destination.isNullOrBlank()) append(" · ${student.destination}")
-                            }
-                            LiveStudentCard(
-                                initials = FacultyFormatters.initials(student.student_name),
-                                name = student.student_name,
-                                section = "${student.roll_number} · $shortYear · Section ${student.section_name}",
-                                request = purposeText,
-                                onClick = { onViewPassClick(student.request_id) }
-                            )
-                            if (idx != yearStudents.lastIndex) {
-                                Spacer(modifier = Modifier.height(12.dp))
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(16.dp))
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(40.dp))
         }
+    } else {
+        CurrentlyOutsideContent(
+            modifier = modifier,
+            students = students,
+            filteredStudents = filteredStudents,
+            groupedByYear = groupedByYear,
+            yearDistribution = yearDistribution,
+            selectedYear = selectedYear,
+            onSelectYear = { selectedYear = it },
+            isLoading = isLoading,
+            errorMessage = errorMessage,
+            onRetryClick = onRetryClick,
+            onViewPassClick = onViewPassClick
+        )
+    }
+}
+
+@Composable
+private fun CurrentlyOutsideContent(
+    modifier: Modifier = Modifier,
+    students: List<FacultyOutsideStudentDto>,
+    filteredStudents: List<FacultyOutsideStudentDto>,
+    groupedByYear: Map<String, List<FacultyOutsideStudentDto>>,
+    yearDistribution: List<Pair<String, Int>>,
+    selectedYear: Int?,
+    onSelectYear: (Int?) -> Unit,
+    isLoading: Boolean,
+    errorMessage: String?,
+    onRetryClick: () -> Unit,
+    onViewPassClick: (String) -> Unit
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = FacultyDimens.ScreenPadding)
+    ) {
+        Spacer(modifier = Modifier.height(16.dp))
+
+        LiveHero(
+            totalActive = students.size,
+            yearDistribution = yearDistribution
+        )
+
+        Spacer(modifier = Modifier.height(18.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Image(
+                imageVector = FacultyIcons.People(FacultyColors.Blue),
+                contentDescription = null,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(9.dp))
+            Text(
+                text = "Students by year",
+                color = FacultyColors.Navy,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f)
+            )
+            Image(
+                imageVector = FacultyIcons.Report(FacultyColors.Teal),
+                contentDescription = null,
+                modifier = Modifier.size(15.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = "${filteredStudents.size} Active ${if (filteredStudents.size == 1) "record" else "records"}",
+                color = FacultyColors.Teal,
+                fontSize = 13.sp
+            )
+        }
+
+        Spacer(modifier = Modifier.height(11.dp))
+
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            YearFilter("All", FacultyIcons.Layers(FacultyColors.Navy), selectedYear == null) {
+                onSelectYear(null)
+            }
+            YearFilter("1st", FacultyIcons.Hash(FacultyColors.Navy), selectedYear == 1) {
+                onSelectYear(1)
+            }
+            YearFilter("2nd", FacultyIcons.Hash(FacultyColors.Navy), selectedYear == 2) {
+                onSelectYear(2)
+            }
+            YearFilter("3rd", FacultyIcons.Hash(FacultyColors.Navy), selectedYear == 3) {
+                onSelectYear(3)
+            }
+            YearFilter("4th", FacultyIcons.Hash(FacultyColors.Navy), selectedYear == 4) {
+                onSelectYear(4)
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        when {
+            isLoading && students.isEmpty() -> {
+                EduPassLoadingState(verticalPadding = 40.dp)
+            }
+            errorMessage != null && students.isEmpty() -> {
+                EduPassErrorState(
+                    message = errorMessage,
+                    onRetryClick = onRetryClick
+                )
+            }
+            filteredStudents.isEmpty() -> {
+                EduPassEmptyState(
+                    title = "No students currently outside",
+                    message = "Students with currently active approved permissions will appear here."
+                )
+            }
+            else -> {
+                groupedByYear.forEach { (yearTitle, yearStudents) ->
+                    Text(
+                        text = "$yearTitle · ${yearStudents.size} active ${if (yearStudents.size == 1) "student" else "students"}",
+                        color = FacultyColors.Slate,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    yearStudents.forEachIndexed { idx, student ->
+                        val shortYear = FacultyFormatters.yearLabelFromSemester(student.semester, short = true)
+                        val timeRange = FacultyFormatters.formatTimeRange24h(student.start_at, student.end_at)
+                        val purposeText = buildString {
+                            append(student.permission_type)
+                            if (timeRange.isNotBlank()) append(" · $timeRange")
+                            if (!student.destination.isNullOrBlank()) append(" · ${student.destination}")
+                        }
+                        LiveStudentCard(
+                            initials = FacultyFormatters.initials(student.student_name),
+                            name = student.student_name,
+                            section = "${student.roll_number} · $shortYear · Section ${student.section_name}",
+                            request = purposeText,
+                            onClick = { onViewPassClick(student.request_id) }
+                        )
+                        if (idx != yearStudents.lastIndex) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(24.dp))
     }
 }
 

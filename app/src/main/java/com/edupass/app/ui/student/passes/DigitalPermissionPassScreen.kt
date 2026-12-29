@@ -13,10 +13,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -53,9 +51,12 @@ import com.edupass.app.ui.theme.EduPassTextSecondary
 import com.edupass.app.ui.theme.EduPassTheme
 import com.edupass.app.ui.theme.EduPassWhite
 import com.edupass.app.data.remote.dto.ActivePassDto
+import com.edupass.app.ui.components.EduPassBottomNavBar
+import com.edupass.app.ui.components.EduPassEmptyState
+import com.edupass.app.ui.components.EduPassErrorState
+import com.edupass.app.ui.components.EduPassLoadingState
 import com.edupass.app.ui.components.EduPassTopHeader
 import com.edupass.app.ui.student.permission.PermissionDateTimeFormatter
-import com.edupass.app.ui.components.EduPassBottomNavBar
 // ---------------------------------------------------------------------------
 // Data Models
 // ---------------------------------------------------------------------------
@@ -122,7 +123,6 @@ fun DigitalPermissionPassScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .background(EduPassScreenBg)
-                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.Start
@@ -131,77 +131,19 @@ fun DigitalPermissionPassScreen(
 
             when {
                 isLoading && passes.isEmpty() -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 64.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(30.dp),
-                            strokeWidth = 2.5.dp,
-                            color = EduPassBlue
-                        )
-                    }
+                    EduPassLoadingState(verticalPadding = 64.dp)
                 }
                 errorMessage != null && passes.isEmpty() -> {
-                    Card(
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = EduPassWhite),
-                        border = BorderStroke(1.dp, EduPassCardBorder),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = errorMessage,
-                                color = EduPassTextSecondary,
-                                fontSize = 14.sp
-                            )
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Text(
-                                text = "Retry",
-                                color = EduPassBlue,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.clickable { onRetryClick() }
-                            )
-                        }
-                    }
+                    EduPassErrorState(
+                        message = errorMessage,
+                        onRetryClick = onRetryClick
+                    )
                 }
                 passes.isEmpty() -> {
-                    Card(
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = EduPassWhite),
-                        border = BorderStroke(1.dp, EduPassCardBorder),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(24.dp)
-                        ) {
-                            Text(
-                                text = "No active digital pass",
-                                color = EduPassNavy,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = "Your approved and currently valid digital passes will appear here once issued.",
-                                color = EduPassTextSecondary,
-                                fontSize = 13.5.sp,
-                                lineHeight = 19.sp
-                            )
-                        }
-                    }
+                    EduPassEmptyState(
+                        title = "No active digital pass",
+                        message = "Your approved and currently valid digital passes will appear here once issued."
+                    )
                 }
                 else -> {
                     Text(

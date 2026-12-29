@@ -12,14 +12,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -29,19 +34,22 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -53,6 +61,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import com.edupass.app.R
 import com.edupass.app.data.remote.dto.PermissionTypeDto
 import com.edupass.app.ui.components.EduPassTopHeader
@@ -103,10 +112,8 @@ fun ApplyPermissionScreen(
 ) {
     var validationError by remember { mutableStateOf<String?>(null) }
 
-    // Wrap everything in a Scaffold to allow floating the Next button at the bottom
     Scaffold(
-        modifier = modifier
-            .fillMaxSize(),
+        modifier = modifier.fillMaxSize(),
         containerColor = EduPassScreenBg,
         topBar = {
             EduPassTopHeader(
@@ -114,25 +121,75 @@ fun ApplyPermissionScreen(
                 onBackClick = onBackClick,
                 onNotificationClick = onNotificationClick,
             )
+        },
+        bottomBar = {
+            Surface(
+                color = EduPassWhite,
+                shadowElevation = 0.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    HorizontalDivider(thickness = 1.dp, color = EduPassCardBorder)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                            .padding(horizontal = 20.dp, vertical = 14.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                val error = validatePermissionDraft(draft)
+                                if (error != null) {
+                                    validationError = error
+                                } else {
+                                    validationError = null
+                                    onNextClick()
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = EduPassBlue,
+                                contentColor = EduPassWhite
+                            ),
+                            elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    text = "Next step",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "→",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     ) { innerPadding ->
-        Box(
+        // Scrollable Content Column
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .background(EduPassScreenBg)
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.Start
         ) {
-            // Scrollable Content Column
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 12.dp)
-                    .padding(bottom = 90.dp), // Extra padding so the floating button doesn't cover the last input
-                horizontalAlignment = Alignment.Start
-            ) {
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             // 2. Section Subtitle and Screen Heading
             Text(
@@ -192,58 +249,9 @@ fun ApplyPermissionScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
-        }
-
-        // 7. Floating "Next" Button at the bottom
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .background(EduPassWhite)
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 16.dp)
-        ) {
-            Button(
-                onClick = {
-                    val error = validatePermissionDraft(draft)
-                    if (error != null) {
-                        validationError = error
-                    } else {
-                        validationError = null
-                        onNextClick()
-                    }
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = EduPassBlue,
-                    contentColor = EduPassWhite
-                ),
-                elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    Text(
-                        text = "Next step",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "→",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
+            Spacer(modifier = Modifier.height(16.dp))
         }
     }
-}
 }
 
 
@@ -457,6 +465,10 @@ private fun PermissionDetailsCard(
     onDraftChange: (StudentPermissionDraft) -> Unit
 ) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    val reasonBringIntoView = remember { BringIntoViewRequester() }
+    val orgBringIntoView = remember { BringIntoViewRequester() }
+    val contactBringIntoView = remember { BringIntoViewRequester() }
     var dropdownExpanded by remember { mutableStateOf(false) }
 
     val openDatePicker: (LocalDate, (LocalDate) -> Unit) -> Unit = { initial, onPicked ->
@@ -757,6 +769,7 @@ private fun PermissionDetailsCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(100.dp)
+                    .bringIntoViewRequester(reasonBringIntoView)
                     .background(EduPassFieldBg, RoundedCornerShape(12.dp))
                     .border(1.dp, EduPassFieldBorder, RoundedCornerShape(12.dp))
                     .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -772,7 +785,13 @@ private fun PermissionDetailsCard(
                 BasicTextField(
                     value = draft.reason,
                     onValueChange = { onDraftChange(draft.copy(reason = it)) },
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .onFocusEvent { state ->
+                            if (state.isFocused) {
+                                coroutineScope.launch { reasonBringIntoView.bringIntoView() }
+                            }
+                        },
                     textStyle = TextStyle(
                         color = EduPassTextPrimary,
                         fontSize = 14.5.sp
@@ -796,6 +815,7 @@ private fun PermissionDetailsCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp)
+                    .bringIntoViewRequester(orgBringIntoView)
                     .background(EduPassFieldBg, RoundedCornerShape(12.dp))
                     .border(1.dp, EduPassFieldBorder, RoundedCornerShape(12.dp))
                     .padding(horizontal = 16.dp),
@@ -811,7 +831,13 @@ private fun PermissionDetailsCard(
                 BasicTextField(
                     value = draft.organization,
                     onValueChange = { onDraftChange(draft.copy(organization = it)) },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusEvent { state ->
+                            if (state.isFocused) {
+                                coroutineScope.launch { orgBringIntoView.bringIntoView() }
+                            }
+                        },
                     textStyle = TextStyle(color = EduPassTextPrimary, fontSize = 14.5.sp),
                     cursorBrush = SolidColor(EduPassBlue),
                     singleLine = true
@@ -832,6 +858,7 @@ private fun PermissionDetailsCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp)
+                    .bringIntoViewRequester(contactBringIntoView)
                     .background(EduPassFieldBg, RoundedCornerShape(12.dp))
                     .border(1.dp, EduPassFieldBorder, RoundedCornerShape(12.dp))
                     .padding(horizontal = 16.dp),
@@ -847,7 +874,13 @@ private fun PermissionDetailsCard(
                 BasicTextField(
                     value = draft.contactDetails,
                     onValueChange = { onDraftChange(draft.copy(contactDetails = it)) },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusEvent { state ->
+                            if (state.isFocused) {
+                                coroutineScope.launch { contactBringIntoView.bringIntoView() }
+                            }
+                        },
                     textStyle = TextStyle(color = EduPassTextPrimary, fontSize = 14.5.sp),
                     cursorBrush = SolidColor(EduPassBlue),
                     singleLine = true

@@ -43,6 +43,9 @@ import com.edupass.app.ui.faculty.FacultyFormatters
 import com.edupass.app.ui.faculty.FacultyIconChip
 import com.edupass.app.ui.faculty.FacultyIcons
 import com.edupass.app.ui.faculty.FacultySectionHeading
+import com.edupass.app.ui.components.EduPassBanner
+import com.edupass.app.ui.components.EduPassBannerTone
+import com.edupass.app.ui.components.EduPassLoadingState
 import com.edupass.app.ui.components.EduPassTopHeader
 import com.edupass.app.ui.theme.EduPassTheme
 
@@ -143,30 +146,12 @@ fun FacultyDashboardScreen(
 
             if (errorMessage != null) {
                 Spacer(modifier = Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(FacultyColors.RedSoft, RoundedCornerShape(12.dp))
-                        .border(1.dp, FacultyColors.Red.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = errorMessage,
-                        color = FacultyColors.Red,
-                        fontSize = 13.sp,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Retry",
-                        color = FacultyColors.Blue,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.clickable { onRetryClick() }
-                    )
-                }
+                EduPassBanner(
+                    message = errorMessage,
+                    tone = EduPassBannerTone.ERROR,
+                    actionLabel = "Retry",
+                    onActionClick = onRetryClick
+                )
             }
 
             Spacer(modifier = Modifier.height(14.dp))
@@ -180,18 +165,7 @@ fun FacultyDashboardScreen(
             Spacer(modifier = Modifier.height(11.dp))
 
             if (isLoading && dashboard == null) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 24.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(26.dp),
-                        strokeWidth = 2.5.dp,
-                        color = FacultyColors.Blue
-                    )
-                }
+                EduPassLoadingState(verticalPadding = 24.dp)
             } else {
                 Row(
                     modifier = Modifier.fillMaxWidth(),

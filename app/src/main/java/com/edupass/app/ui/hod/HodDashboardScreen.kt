@@ -34,6 +34,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.edupass.app.data.remote.dto.HodDashboardDto
+import com.edupass.app.ui.components.EduPassBanner
+import com.edupass.app.ui.components.EduPassBannerTone
+import com.edupass.app.ui.components.EduPassCard
+import com.edupass.app.ui.components.EduPassEmptyState
+import com.edupass.app.ui.components.EduPassErrorState
+import com.edupass.app.ui.components.EduPassLoadingState
 import com.edupass.app.ui.faculty.FacultyBadge
 import com.edupass.app.ui.hod.resolveHodDepartmentName
 import com.edupass.app.ui.faculty.FacultyColors
@@ -116,30 +122,12 @@ fun HodDashboardScreen(
 
         if (errorMessage != null && dashboard != null) {
             Spacer(modifier = Modifier.height(12.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(FacultyColors.RedSoft, RoundedCornerShape(12.dp))
-                    .border(1.dp, FacultyColors.Red.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = errorMessage,
-                    color = FacultyColors.Red,
-                    fontSize = 13.sp,
-                    modifier = Modifier.weight(1f)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "Retry",
-                    color = FacultyColors.Blue,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clickable { onRetryClick() }
-                )
-            }
+            EduPassBanner(
+                message = errorMessage,
+                tone = EduPassBannerTone.ERROR,
+                actionLabel = "Retry",
+                onActionClick = onRetryClick
+            )
         }
 
         Spacer(modifier = Modifier.height(14.dp))
@@ -154,96 +142,27 @@ fun HodDashboardScreen(
 
         when {
             isLoading && dashboard == null -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(FacultyColors.White, RoundedCornerShape(16.dp))
-                        .border(1.dp, FacultyColors.Border, RoundedCornerShape(16.dp))
-                        .padding(vertical = 32.dp, horizontal = 20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(28.dp),
-                        strokeWidth = 2.5.dp,
-                        color = FacultyColors.Blue
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = "Loading department overview...",
-                        color = FacultyColors.Slate,
-                        fontSize = 13.5.sp
+                EduPassCard {
+                    EduPassLoadingState(
+                        message = "Loading department overview...",
+                        verticalPadding = 24.dp
                     )
                 }
             }
             errorMessage != null && dashboard == null -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(FacultyColors.RedSoft, RoundedCornerShape(16.dp))
-                        .border(1.dp, FacultyColors.Red.copy(alpha = 0.28f), RoundedCornerShape(16.dp))
-                        .padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = "Unable to load dashboard",
-                        color = FacultyColors.Navy,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = errorMessage,
-                        color = FacultyColors.Red,
-                        fontSize = 13.sp
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(FacultyColors.Blue)
-                            .clickable { onRetryClick() }
-                            .padding(horizontal = 24.dp, vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Retry",
-                            color = FacultyColors.White,
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
+                EduPassErrorState(
+                    title = "Unable to load dashboard",
+                    message = errorMessage,
+                    onRetryClick = onRetryClick
+                )
             }
             dashboard == null -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(FacultyColors.White, RoundedCornerShape(16.dp))
-                        .border(1.dp, FacultyColors.Border, RoundedCornerShape(16.dp))
-                        .padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = "Dashboard data unavailable",
-                        color = FacultyColors.Navy,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "Could not retrieve department statistics. Please try again.",
-                        color = FacultyColors.Slate,
-                        fontSize = 13.sp
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Text(
-                        text = "Retry",
-                        color = FacultyColors.Blue,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.clickable { onRetryClick() }
-                    )
-                }
+                EduPassEmptyState(
+                    title = "Dashboard data unavailable",
+                    message = "Could not retrieve department statistics. Please try again.",
+                    actionLabel = "Retry",
+                    onActionClick = onRetryClick
+                )
             }
             else -> {
                 val isGenuineEmpty = sectionsCount == 0 &&

@@ -10,12 +10,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -44,6 +45,9 @@ import com.edupass.app.ui.faculty.FacultyDimens
 import com.edupass.app.ui.faculty.FacultyFormatters
 import com.edupass.app.ui.faculty.FacultyIconChip
 import com.edupass.app.ui.faculty.FacultyIcons
+import com.edupass.app.ui.components.EduPassEmptyState
+import com.edupass.app.ui.components.EduPassErrorState
+import com.edupass.app.ui.components.EduPassLoadingState
 import com.edupass.app.ui.components.EduPassTopHeader
 import com.edupass.app.ui.theme.EduPassTheme
 
@@ -104,6 +108,8 @@ fun PermissionRequestsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = FacultyDimens.ScreenPadding)
         ) {
@@ -331,60 +337,19 @@ fun PermissionRequestsScreen(
 
             when {
                 isLoading && requests.isEmpty() -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 40.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(28.dp),
-                            strokeWidth = 2.5.dp,
-                            color = FacultyColors.Blue
-                        )
-                    }
+                    EduPassLoadingState(verticalPadding = 40.dp)
                 }
                 errorMessage != null && requests.isEmpty() -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(FacultyColors.White, RoundedCornerShape(16.dp))
-                            .border(1.dp, FacultyColors.Border, RoundedCornerShape(16.dp))
-                            .padding(20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(text = errorMessage, color = FacultyColors.Slate, fontSize = 14.sp)
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = "Retry",
-                            color = FacultyColors.Blue,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.clickable { onRetryClick() }
-                        )
-                    }
+                    EduPassErrorState(
+                        message = errorMessage,
+                        onRetryClick = onRetryClick
+                    )
                 }
                 requests.isEmpty() -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(FacultyColors.White, RoundedCornerShape(16.dp))
-                            .border(1.dp, FacultyColors.Border, RoundedCornerShape(16.dp))
-                            .padding(20.dp)
-                    ) {
-                        Text(
-                            text = "No requests found",
-                            color = FacultyColors.Navy,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "Try adjusting the status filter or search query.",
-                            color = FacultyColors.Slate,
-                            fontSize = 13.5.sp
-                        )
-                    }
+                    EduPassEmptyState(
+                        title = "No requests found",
+                        message = "Try adjusting the status filter or search query."
+                    )
                 }
                 else -> {
                     requests.forEachIndexed { index, req ->

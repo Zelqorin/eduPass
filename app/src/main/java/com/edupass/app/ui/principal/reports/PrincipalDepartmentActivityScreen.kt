@@ -14,10 +14,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -53,6 +51,9 @@ import androidx.compose.ui.unit.sp
 import com.edupass.app.R
 import com.edupass.app.data.remote.dto.DepartmentDto
 import com.edupass.app.data.remote.dto.PrincipalDepartmentActivityDto
+import com.edupass.app.ui.components.EduPassBanner
+import com.edupass.app.ui.components.EduPassBannerTone
+import com.edupass.app.ui.components.EduPassLoadingState
 import com.edupass.app.ui.components.EduPassTopHeader
 import com.edupass.app.ui.theme.EduPassBlue
 import com.edupass.app.ui.theme.EduPassCardBorder
@@ -101,7 +102,6 @@ fun PrincipalDepartmentActivityScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.Start
@@ -180,46 +180,18 @@ fun PrincipalDepartmentActivityScreen(
 
         if (errorMessage != null) {
             Spacer(modifier = Modifier.height(14.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color(0xFFFEF2F2), RoundedCornerShape(12.dp))
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = errorMessage,
-                    color = EduPassRed,
-                    fontSize = 13.sp,
-                    modifier = Modifier.weight(1f)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "Retry",
-                    color = EduPassBlue,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clickable { onRetryClick() }
-                )
-            }
+            EduPassBanner(
+                message = errorMessage,
+                tone = EduPassBannerTone.ERROR,
+                actionLabel = "Retry",
+                onActionClick = onRetryClick
+            )
         }
 
         Spacer(modifier = Modifier.height(20.dp))
 
         if (isLoading && activity == null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 48.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(28.dp),
-                    strokeWidth = 2.5.dp,
-                    color = EduPassBlue
-                )
-            }
+            EduPassLoadingState(verticalPadding = 48.dp)
         } else {
             val totalSubmitted = activity?.total_submitted ?: 0
             val passesIssued = activity?.passes_issued ?: 0

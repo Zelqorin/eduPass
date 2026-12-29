@@ -10,14 +10,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,10 +35,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.geometry.Offset
+import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
@@ -52,6 +57,10 @@ import com.edupass.app.ui.faculty.FacultyColors
 import com.edupass.app.ui.faculty.FacultyDimens
 import com.edupass.app.ui.faculty.FacultyFormatters
 import com.edupass.app.ui.faculty.FacultyIcons
+import com.edupass.app.ui.components.EduPassErrorState
+import com.edupass.app.ui.components.EduPassLoadingState
+import com.edupass.app.ui.components.EduPassPrimaryButton
+import com.edupass.app.ui.components.EduPassSecondaryButton
 import com.edupass.app.ui.components.EduPassTopHeader
 import com.edupass.app.ui.theme.EduPassTheme
 
@@ -74,6 +83,8 @@ fun ReviewRequestScreen(
 ) {
     var remarksText by remember(detail?.id) { mutableStateOf("") }
     var localValidationError by remember(detail?.id) { mutableStateOf<String?>(null) }
+    val decisionCardBringIntoView = remember { BringIntoViewRequester() }
+    val coroutineScope = rememberCoroutineScope()
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -86,8 +97,9 @@ fun ReviewRequestScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
+                .imePadding()
                 .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
                 .padding(horizontal = FacultyDimens.ScreenPadding)
         ) {
             Spacer(modifier = Modifier.height(16.dp))
@@ -143,38 +155,13 @@ fun ReviewRequestScreen(
 
         when {
             isLoading && detail == null -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 48.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(28.dp),
-                        strokeWidth = 2.5.dp,
-                        color = FacultyColors.Blue
-                    )
-                }
+                EduPassLoadingState(verticalPadding = 48.dp)
             }
             errorMessage != null && detail == null -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(FacultyColors.White, RoundedCornerShape(16.dp))
-                        .border(1.dp, FacultyColors.Border, RoundedCornerShape(16.dp))
-                        .padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(text = errorMessage, color = FacultyColors.Slate, fontSize = 14.sp)
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        text = "Retry",
-                        color = FacultyColors.Blue,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.clickable { onRetryClick() }
-                    )
-                }
+                EduPassErrorState(
+                    message = errorMessage,
+                    onRetryClick = onRetryClick
+                )
             }
             detail != null -> {
                 val isActionable = canAct ?: detail.can_faculty_act
@@ -505,6 +492,7 @@ fun ReviewRequestScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .bringIntoViewRequester(decisionCardBringIntoView)
                             .background(FacultyColors.White, RoundedCornerShape(16.dp))
                             .border(1.dp, FacultyColors.Border, RoundedCornerShape(16.dp))
                             .padding(18.dp)
@@ -544,7 +532,15 @@ fun ReviewRequestScreen(
                                     remarksText = it
                                     localValidationError = null
                                 },
-                                modifier = Modifier.fillMaxSize(),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .onFocusEvent { state ->
+                                        if (state.isFocused) {
+                                            coroutineScope.launch {
+                                                decisionCardBringIntoView.bringIntoView()
+                                            }
+                                        }
+                                    },
                                 textStyle = TextStyle(color = FacultyColors.Navy, fontSize = 14.sp),
                                 cursorBrush = SolidColor(FacultyColors.Blue),
                                 maxLines = 4
@@ -568,7 +564,8 @@ fun ReviewRequestScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            OutlinedButton(
+                            EduPassSecondaryButton(
+                                text = "Reject",
                                 onClick = {
                                     if (!isSubmitting) {
                                         val trimmed = remarksText.trim()
@@ -581,24 +578,14 @@ fun ReviewRequestScreen(
                                     }
                                 },
                                 enabled = !isSubmitting,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp),
-                                shape = RoundedCornerShape(12.dp),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, FacultyColors.Red),
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    containerColor = FacultyColors.White,
-                                    contentColor = FacultyColors.Red
-                                )
-                            ) {
-                                Text(
-                                    text = "Reject",
-                                    fontSize = 14.5.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
+                                height = 48.dp,
+                                borderColor = FacultyColors.Red,
+                                contentColor = FacultyColors.Red,
+                                modifier = Modifier.weight(1f)
+                            )
 
-                            Button(
+                            EduPassPrimaryButton(
+                                text = "Approve",
                                 onClick = {
                                     if (!isSubmitting) {
                                         localValidationError = null
@@ -606,30 +593,11 @@ fun ReviewRequestScreen(
                                     }
                                 },
                                 enabled = !isSubmitting,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = FacultyColors.Blue,
-                                    contentColor = FacultyColors.White
-                                ),
-                                elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
-                            ) {
-                                if (isSubmitting) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(18.dp),
-                                        strokeWidth = 2.dp,
-                                        color = FacultyColors.White
-                                    )
-                                } else {
-                                    Text(
-                                        text = "Approve",
-                                        fontSize = 14.5.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
-                            }
+                                isLoading = isSubmitting,
+                                height = 48.dp,
+                                containerColor = FacultyColors.Blue,
+                                modifier = Modifier.weight(1f)
+                            )
                         }
                     }
                 }

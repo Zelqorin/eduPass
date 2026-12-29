@@ -9,15 +9,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -52,6 +50,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.edupass.app.data.remote.dto.FacultyRequestSummaryDto
+import com.edupass.app.ui.components.EduPassEmptyState
+import com.edupass.app.ui.components.EduPassErrorState
+import com.edupass.app.ui.components.EduPassLoadingState
 import com.edupass.app.ui.components.EduPassTopHeader
 import com.edupass.app.ui.faculty.FacultyColors
 import com.edupass.app.ui.faculty.FacultyIcons
@@ -161,9 +162,7 @@ fun HodPermissionRequestsScreen(
     }
 
     Scaffold(
-        modifier = modifier
-            .fillMaxSize()
-            .imePadding(),
+        modifier = modifier.fillMaxSize(),
         containerColor = HodQueueColors.PageBg,
         topBar = {
             Surface(
@@ -174,25 +173,20 @@ fun HodPermissionRequestsScreen(
             }
         },
         bottomBar = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(HodQueueColors.CardBg)
-                    .windowInsetsPadding(WindowInsets.navigationBars)
-            ) {
-                bottomBar()
-            }
+            bottomBar()
         }
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = innerPadding.calculateTopPadding()),
+                .padding(top = innerPadding.calculateTopPadding())
+                .consumeWindowInsets(innerPadding)
+                .imePadding(),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
                 top = 12.dp,
-                bottom = innerPadding.calculateBottomPadding() + 96.dp + extraBottomPadding
+                bottom = innerPadding.calculateBottomPadding() + extraBottomPadding
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -309,69 +303,25 @@ fun HodPermissionRequestsScreen(
             when {
                 isLoading -> {
                     item {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 40.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CircularProgressIndicator(color = HodQueueColors.HeroBlue)
-                        }
+                        EduPassLoadingState(verticalPadding = 40.dp)
                     }
                 }
 
                 errorMessage != null -> {
                     item {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(20.dp),
-                            color = HodQueueColors.CardBg
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(20.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Text(
-                                    text = errorMessage,
-                                    color = HodQueueColors.RejectedText,
-                                    fontSize = 13.sp
-                                )
-                                Button(
-                                    onClick = onRetryClick,
-                                    colors = ButtonDefaults.buttonColors(containerColor = HodQueueColors.HeroBlue)
-                                ) {
-                                    Text("Retry")
-                                }
-                            }
-                        }
+                        EduPassErrorState(
+                            message = errorMessage,
+                            onRetryClick = onRetryClick
+                        )
                     }
                 }
 
                 filteredRequests.isEmpty() -> {
                     item {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(20.dp),
-                            color = HodQueueColors.CardBg
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(24.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = "No ${selectedFilter.label.lowercase()} permission requests",
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = HodQueueColors.TextPrimary
-                                )
-                                Text(
-                                    text = "Try switching filters or clearing your search.",
-                                    fontSize = 13.sp,
-                                    color = HodQueueColors.TextSecondary
-                                )
-                            }
-                        }
+                        EduPassEmptyState(
+                            title = "No ${selectedFilter.label.lowercase()} permission requests",
+                            message = "Try switching filters or clearing your search."
+                        )
                     }
                 }
 
@@ -389,7 +339,7 @@ fun HodPermissionRequestsScreen(
                 }
             }
             item(key = "bottom_scroll_spacer") {
-                Spacer(modifier = Modifier.height(96.dp))
+                Spacer(modifier = Modifier.height(12.dp))
             }
         }
     }

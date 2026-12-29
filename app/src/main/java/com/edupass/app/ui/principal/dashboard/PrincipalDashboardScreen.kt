@@ -47,6 +47,9 @@ import androidx.compose.ui.unit.sp
 import com.edupass.app.R
 import com.edupass.app.data.remote.dto.PrincipalDashboardDto
 import com.edupass.app.data.remote.dto.PrincipalRequestSummaryDto
+import com.edupass.app.ui.components.EduPassBanner
+import com.edupass.app.ui.components.EduPassBannerTone
+import com.edupass.app.ui.components.EduPassLoadingState
 import com.edupass.app.ui.components.EduPassTopHeader
 import com.edupass.app.ui.components.PrincipalBottomNavBar
 import com.edupass.app.ui.faculty.FacultyFormatters
@@ -136,46 +139,18 @@ fun PrincipalDashboardScreen(
 
             if (errorMessage != null) {
                 Spacer(modifier = Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Color(0xFFFEF2F2), RoundedCornerShape(12.dp))
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = errorMessage,
-                        color = EduPassRed,
-                        fontSize = 13.sp,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Retry",
-                        color = EduPassBlue,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.clickable { onRetryClick() }
-                    )
-                }
+                EduPassBanner(
+                    message = errorMessage,
+                    tone = EduPassBannerTone.ERROR,
+                    actionLabel = "Retry",
+                    onActionClick = onRetryClick
+                )
             }
 
             Spacer(modifier = Modifier.height(14.dp))
 
             if (isLoading && dashboard == null) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 28.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(28.dp),
-                        strokeWidth = 2.5.dp,
-                        color = EduPassBlue
-                    )
-                }
+                EduPassLoadingState(verticalPadding = 28.dp)
             } else {
                 // Statistics Cards: Approved & Rejected + Submitted / Passes issued
                 Row(

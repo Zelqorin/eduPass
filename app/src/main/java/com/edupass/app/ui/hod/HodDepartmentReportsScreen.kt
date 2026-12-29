@@ -14,10 +14,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -29,7 +27,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -52,6 +49,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.edupass.app.R
 import com.edupass.app.data.remote.dto.PrincipalDepartmentActivityDto
+import com.edupass.app.ui.components.EduPassBanner
+import com.edupass.app.ui.components.EduPassBannerTone
+import com.edupass.app.ui.components.EduPassLoadingState
 import com.edupass.app.ui.theme.EduPassBlue
 import com.edupass.app.ui.theme.EduPassCardBorder
 import com.edupass.app.ui.theme.EduPassNavy
@@ -85,24 +85,15 @@ fun HodDepartmentReportsScreen(
         else -> selectedMonth
     }
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = EduPassScreenBg,
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp)
-                .padding(top = 28.dp)
-                .padding(bottom = 96.dp),
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(EduPassScreenBg)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.Start
-        ) {
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            // 2. Eyebrow, Title & Subtitle
+    ) {
+            // 1. Eyebrow, Title & Subtitle
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -166,46 +157,18 @@ fun HodDepartmentReportsScreen(
 
             if (errorMessage != null) {
                 Spacer(modifier = Modifier.height(14.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Color(0xFFFEF2F2), RoundedCornerShape(12.dp))
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = errorMessage,
-                        color = EduPassRed,
-                        fontSize = 13.sp,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Retry",
-                        color = EduPassBlue,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.clickable { onRetryClick() }
-                    )
-                }
+                EduPassBanner(
+                    message = errorMessage,
+                    tone = EduPassBannerTone.ERROR,
+                    actionLabel = "Retry",
+                    onActionClick = onRetryClick
+                )
             }
 
             Spacer(modifier = Modifier.height(20.dp))
 
             if (isLoading && activity == null) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 48.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(28.dp),
-                        strokeWidth = 2.5.dp,
-                        color = EduPassBlue
-                    )
-                }
+                EduPassLoadingState(verticalPadding = 48.dp)
             } else {
                 val totalSubmitted = activity?.total_submitted ?: 0
                 val passesIssued = activity?.passes_issued ?: 0
@@ -291,8 +254,6 @@ fun HodDepartmentReportsScreen(
             }
 
             Spacer(modifier = Modifier.height(24.dp))
-            Spacer(modifier = Modifier.height(96.dp))
-        }
     }
 }
 

@@ -308,6 +308,7 @@ fun HodPortal(
                         }
                         HodTab.DEPT_REPORTS -> {
                             HodDepartmentReportsScreen(
+                                modifier = Modifier.fillMaxSize().padding(innerPadding),
                                 activity = hodDeptActivity,
                                 departmentName = resolveHodDepartmentName(hodName, dashboard?.department_name),
                                 selectedMonth = null,
@@ -326,9 +327,11 @@ fun HodPortal(
                         }
                         HodTab.LIVE -> {
                             CurrentlyOutsideScreen(
+                                modifier = Modifier.fillMaxSize().padding(innerPadding),
                                 students = emptyList(),
                                 isLoading = false,
                                 errorMessage = null,
+                                showTopBar = false,
                                 showBottomBar = false,
                                 onHomeTabClick = { activeTab = HodTab.HOME },
                                 onSectionsTabClick = { activeTab = HodTab.HOME },

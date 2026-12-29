@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -48,6 +47,10 @@ import com.edupass.app.data.remote.dto.PermissionDocumentDto
 import com.edupass.app.data.remote.dto.PermissionRequestDto
 import com.edupass.app.data.remote.dto.PermissionTypeSummaryDto
 import com.edupass.app.data.remote.dto.WorkflowStepDto
+import com.edupass.app.ui.components.EduPassCard
+import com.edupass.app.ui.components.EduPassLoadingState
+import com.edupass.app.ui.components.EduPassPrimaryButton
+import com.edupass.app.ui.components.EduPassSecondaryButton
 import com.edupass.app.ui.components.EduPassTopHeader
 import com.edupass.app.ui.student.permission.PermissionDateTimeFormatter.formatIsoDate
 import com.edupass.app.ui.student.permission.PermissionDateTimeFormatter.formatIsoRangeCompact
@@ -481,7 +484,6 @@ fun StudentRequestDetailScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.Start
@@ -606,31 +608,11 @@ fun StudentRequestDetailScreen(
 
 @Composable
 private fun LoadingStateCard() {
-    Card(
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = EduPassWhite),
-        border = BorderStroke(1.dp, EduPassCardBorder),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 44.dp, horizontal = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(30.dp),
-                strokeWidth = 2.5.dp,
-                color = EduPassBlue
-            )
-            Spacer(modifier = Modifier.height(14.dp))
-            Text(
-                text = "Loading request details...",
-                color = EduPassTextSecondary,
-                fontSize = 14.sp
-            )
-        }
+    EduPassCard {
+        EduPassLoadingState(
+            message = "Loading request details...",
+            verticalPadding = 32.dp
+        )
     }
 }
 
@@ -643,17 +625,11 @@ private fun MessageStateCard(
     secondaryLabel: String? = null,
     onSecondaryClick: () -> Unit = {}
 ) {
-    Card(
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = EduPassWhite),
-        border = BorderStroke(1.dp, EduPassCardBorder),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
+    EduPassCard {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(24.dp),
+                .padding(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
@@ -672,34 +648,16 @@ private fun MessageStateCard(
                 textAlign = TextAlign.Center
             )
             Spacer(modifier = Modifier.height(18.dp))
-            Button(
-                onClick = onPrimaryClick,
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = EduPassBlue),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = primaryLabel,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = EduPassWhite
-                )
-            }
+            EduPassPrimaryButton(
+                text = primaryLabel,
+                onClick = onPrimaryClick
+            )
             if (!secondaryLabel.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(10.dp))
-                OutlinedButton(
-                    onClick = onSecondaryClick,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, EduPassCardBorder),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = secondaryLabel,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = EduPassNavy
-                    )
-                }
+                EduPassSecondaryButton(
+                    text = secondaryLabel,
+                    onClick = onSecondaryClick
+                )
             }
         }
     }

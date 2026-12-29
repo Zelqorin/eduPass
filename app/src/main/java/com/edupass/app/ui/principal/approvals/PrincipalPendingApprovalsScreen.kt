@@ -11,13 +11,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -52,6 +52,9 @@ import com.edupass.app.ui.theme.EduPassCardBorder
 import com.edupass.app.ui.theme.EduPassNavy
 import com.edupass.app.ui.theme.EduPassScreenBg
 import com.edupass.app.ui.theme.EduPassTextMuted
+import com.edupass.app.ui.components.EduPassEmptyState
+import com.edupass.app.ui.components.EduPassErrorState
+import com.edupass.app.ui.components.EduPassLoadingState
 import com.edupass.app.ui.components.EduPassTopHeader
 import com.edupass.app.ui.theme.EduPassTextSecondary
 import com.edupass.app.ui.theme.EduPassTheme
@@ -97,7 +100,8 @@ fun PrincipalPendingApprovalsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .navigationBarsPadding()
+                .consumeWindowInsets(innerPadding)
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.Start
@@ -264,70 +268,27 @@ fun PrincipalPendingApprovalsScreen(
         // 5. Request Cards List / Loading / Error / Empty
         when {
             isLoading && requests.isEmpty() -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 48.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(28.dp),
-                        strokeWidth = 2.5.dp,
-                        color = EduPassBlue
-                    )
-                }
+                EduPassLoadingState(verticalPadding = 48.dp)
             }
             errorMessage != null && requests.isEmpty() -> {
-                Card(
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = EduPassWhite),
-                    border = BorderStroke(1.dp, EduPassCardBorder),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(text = errorMessage, color = EduPassTextSecondary, fontSize = 14.sp)
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = "Retry",
-                            color = EduPassBlue,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.clickable { onRetryClick() }
-                        )
-                    }
-                }
+                EduPassErrorState(
+                    message = errorMessage,
+                    onRetryClick = onRetryClick
+                )
             }
             requests.isEmpty() -> {
-                Card(
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = EduPassWhite),
-                    border = BorderStroke(1.dp, EduPassCardBorder),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = if (selectedFilter == PrincipalQueueFilter.AWAITING_PRINCIPAL) {
-                                "No requests awaiting Principal approval."
-                            } else {
-                                "No requests match the selected filter."
-                            },
-                            color = EduPassTextSecondary,
-                            fontSize = 14.sp
-                        )
+                EduPassEmptyState(
+                    title = if (selectedFilter == PrincipalQueueFilter.AWAITING_PRINCIPAL) {
+                        "No pending approvals"
+                    } else {
+                        "No requests found"
+                    },
+                    message = if (selectedFilter == PrincipalQueueFilter.AWAITING_PRINCIPAL) {
+                        "No requests awaiting Principal approval."
+                    } else {
+                        "No requests match the selected filter."
                     }
-                }
+                )
             }
             else -> {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {

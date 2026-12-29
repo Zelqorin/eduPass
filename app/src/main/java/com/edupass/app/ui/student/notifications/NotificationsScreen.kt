@@ -1,4 +1,4 @@
-﻿package com.edupass.app.ui.student.notifications
+package com.edupass.app.ui.student.notifications
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -54,6 +53,7 @@ import com.edupass.app.ui.theme.EduPassTextMuted
 import com.edupass.app.ui.theme.EduPassTextSecondary
 import com.edupass.app.ui.theme.EduPassTheme
 import com.edupass.app.ui.theme.EduPassWhite
+import com.edupass.app.ui.components.EduPassErrorState
 import com.edupass.app.ui.components.EduPassTopHeader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -190,7 +190,6 @@ fun NotificationsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.Start
@@ -284,37 +283,11 @@ fun NotificationsScreen(
                     }
                 }
             } else if (errorMessage != null) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(top = 48.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        modifier = Modifier.align(Alignment.Center),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = errorMessage ?: "Unable to load notifications.",
-                            color = EduPassTextSecondary,
-                            fontSize = 14.sp
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = EduPassBlue.copy(alpha = 0.1f),
-                            modifier = Modifier.clickable { loadNotifications() }
-                        ) {
-                            Text(
-                                text = "Retry",
-                                color = EduPassBlue,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                            )
-                        }
-                    }
-                }
+                EduPassErrorState(
+                    message = errorMessage ?: "Unable to load notifications.",
+                    onRetryClick = { loadNotifications() },
+                    modifier = Modifier.padding(top = 24.dp)
+                )
             } else {
                 // Content - notifications list with pull-to-refresh simulated
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
