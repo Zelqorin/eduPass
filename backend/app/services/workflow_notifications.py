@@ -103,12 +103,16 @@ def notify_workflow_event(
     message: str,
     fcm_extra: dict | None = None,
     db_extra: dict | None = None,
+    send_fcm: bool = True,
+    force_fcm: bool = False,
 ) -> dict:
     """Persist and deliver a single workflow notification.
 
     Duplicate prevention: if a notification row with the same
     (user_id, event_type, request_id) already exists, FCM is not retried and
-    the result reports ``skipped=True`` with ``reason="duplicate"``.
+    the result reports ``skipped=True`` with ``reason="duplicate"`` -- unless
+    ``force_fcm`` is True, in which case persistence is skipped and only FCM
+    is delivered (used for deferred FCM delivery from background tasks).
 
     FCM failure is logged and does not raise: the notification row remains in
     Supabase so the user sees it on next app open, and the calling workflow
@@ -121,45 +125,59 @@ def notify_workflow_event(
     notification row is always written (subject to deduplication). The flag
     gates only FCM delivery.
     """
-    # Prevent duplicate notifications for the same (user, event, request).
-    existing = (
-        admin_supabase.table("notifications")
-        .select("id")
-        .eq("user_id", user_id)
-        .eq("event_type", event_type)
-        .eq("request_id", request_id)
-        .maybe_single()
-        .execute()
-    )
-    # Guard against None response object or None .data (no matching row).
-    # Both mean "no existing notification" and we should proceed to insert.
-    if existing is not None and getattr(existing, "data", None):
-        return {
-            "persisted": False,
-            "sent": 0,
-            "failed": 0,
-            "skipped": True,
-            "reason": "duplicate",
-        }
+    # Skip persistence when force_fcm is True (background task sends FCM only).
+    if not force_fcm:
+        # Prevent duplicate notifications for the same (user, event, request).
+        existing = (
+            admin_supabase.table("notifications")
+            .select("id")
+            .eq("user_id", user_id)
+            .eq("event_type", event_type)
+            .eq("request_id", request_id)
+            .maybe_single()
+            .execute()
+        )
+        # Guard against None response object or None .data (no matching row).
+        if existing is not None and getattr(existing, "data", None):
+            return {
+                "persisted": False,
+                "sent": 0,
+                "failed": 0,
+                "skipped": True,
+                "reason": "duplicate",
+            }
 
-    # Persist the notification row.
-    persisted = _persist_notification(
-        user_id=user_id,
-        event_type=event_type,
-        request_id=request_id,
-        title=title,
-        message=message,
-        data=db_extra or {},
-    )
-    if not persisted:
-        # Another request inserted the same row between our check and
-        # insert. Treat as a duplicate.
+        # Persist the notification row.
+        persisted = _persist_notification(
+            user_id=user_id,
+            event_type=event_type,
+            request_id=request_id,
+            title=title,
+            message=message,
+            data=db_extra or {},
+        )
+        if not persisted:
+            # Another request inserted the same row between our check and
+            # insert. Treat as a duplicate.
+            return {
+                "persisted": False,
+                "sent": 0,
+                "failed": 0,
+                "skipped": True,
+                "reason": "duplicate",
+            }
+    else:
+        persisted = False
+
+    # Skip FCM delivery when send_fcm is False (synchronous persistence path;
+    # FCM is deferred to a background task).
+    if not send_fcm:
         return {
-            "persisted": False,
+            "persisted": persisted,
             "sent": 0,
             "failed": 0,
             "skipped": True,
-            "reason": "duplicate",
+            "reason": "fcm_deferred",
         }
 
     # Deliver via FCM through the existing notification service (gated by flag).
@@ -335,7 +353,12 @@ def resolve_principals() -> list[dict]:
 # Event-specific notification functions (TASKS 1-5)
 # ---------------------------------------------------------------------------
 
-def notify_submission(request: dict) -> list[dict]:
+def notify_submission(
+    request: dict,
+    actor: dict | None = None,
+    send_fcm: bool = True,
+    force_fcm: bool = False,
+) -> list[dict]:
     """TASK 1 — Student submits a permission request.
 
     - Notify student: request submitted successfully.
@@ -343,6 +366,10 @@ def notify_submission(request: dict) -> list[dict]:
 
     ``request`` is a permission_requests row (must include id, student_id,
     section_id).
+
+    When ``send_fcm`` is False, notification rows are persisted but FCM
+    delivery is deferred (intended for background task execution after the
+    HTTP response has been returned).
     """
     request_id = request["id"]
     student_id = request["student_id"]
@@ -362,6 +389,8 @@ def notify_submission(request: dict) -> list[dict]:
             message="Your permission request has been submitted successfully.",
             fcm_extra=None,
             db_extra={"student_name": student_name},
+            send_fcm=send_fcm,
+            force_fcm=force_fcm,
         )
     )
 
@@ -377,6 +406,8 @@ def notify_submission(request: dict) -> list[dict]:
                 message=f"A new permission request from {student_name} requires your review.",
                 fcm_extra=None,
                 db_extra={"student_name": student_name, "coordinator_id": coord["id"]},
+                send_fcm=send_fcm,
+                force_fcm=force_fcm,
             )
         )
 

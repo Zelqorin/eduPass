@@ -101,9 +101,12 @@ fun NotificationsScreen(
 
     fun loadNotifications() {
         coroutineScope.launch {
+            val token = accessToken ?: run {
+                isLoading = false
+                return@launch
+            }
             isLoading = true
             errorMessage = null
-            val token = accessToken ?: return@launch
             val result = com.edupass.app.data.repository.NotificationRepository()
                 .getNotifications(accessToken = token, page = page, pageSize = 20)
             result.onSuccess { list ->

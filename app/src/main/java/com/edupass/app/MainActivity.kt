@@ -241,6 +241,11 @@ class MainActivity : ComponentActivity() {
                     mutableStateOf(navigateFromNotification)
                 }
 
+                // Pending notification tap data preserved through login for cold-start
+                var pendingNotificationEventType by remember { mutableStateOf<String?>(null) }
+                var pendingNotificationRequestId by remember { mutableStateOf<String?>(null) }
+                var pendingNotificationNavigate by remember { mutableStateOf(false) }
+
                 var currentScreen by remember {
                     mutableStateOf(Screen.Splash)
                 }
@@ -460,27 +465,37 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(navigateToNotifications) {
                     if (navigateToNotifications) {
                         navigateToNotifications = false
-                        val key = NotificationNavigator.destinationKey(
-                            eventType = notificationEventType,
-                            requestId = notificationRequestId,
-                            userRole = loggedInProfile?.role
-                        )
-                        val target = when (key) {
-                            "passes" -> Screen.Passes
-                            "my_requests" -> Screen.MyRequests
-                            "faculty_requests" -> Screen.FacultyPermissionRequests
-                            "principal_approvals" -> Screen.PrincipalPendingApprovals
-                            "notifications" -> Screen.Notifications
-                            else -> null
-                        }
-                        if (target != null) {
-                            currentScreen = target
-                            if (target == Screen.Passes || target == Screen.MyRequests) {
-                                selectedPassRequestId = notificationRequestId
+                        // Cold-start push tap: do not navigate directly to a dashboard
+                        // without a restored authenticated session.
+                        if (accessToken != null && loggedInProfile != null) {
+                            val key = NotificationNavigator.destinationKey(
+                                eventType = notificationEventType,
+                                requestId = notificationRequestId,
+                                userRole = loggedInProfile?.role
+                            )
+                            val target = when (key) {
+                                "passes" -> Screen.Passes
+                                "my_requests" -> Screen.MyRequests
+                                "faculty_requests" -> Screen.FacultyPermissionRequests
+                                "principal_approvals" -> Screen.PrincipalPendingApprovals
+                                "notifications" -> Screen.Notifications
+                                else -> null
                             }
-                            if (target == Screen.FacultyPermissionRequests) {
-                                selectedFacultyRequestId = notificationRequestId
+                            if (target != null) {
+                                currentScreen = target
+                                if (target == Screen.Passes || target == Screen.MyRequests) {
+                                    selectedPassRequestId = notificationRequestId
+                                }
+                                if (target == Screen.FacultyPermissionRequests) {
+                                    selectedFacultyRequestId = notificationRequestId
+                                }
                             }
+                        } else {
+                            // No valid session: preserve notification data and go to login.
+                            pendingNotificationEventType = notificationEventType
+                            pendingNotificationRequestId = notificationRequestId
+                            pendingNotificationNavigate = true
+                            currentScreen = Screen.Login
                         }
                     }
                 }
@@ -1251,7 +1266,7 @@ class MainActivity : ComponentActivity() {
                                             ) {
                                                 currentScreen = Screen.ChangePassword
                                             } else {
-                                                currentScreen = when (actualRole) {
+                                                val defaultScreen = when (actualRole) {
                                                     "student" ->
                                                         Screen.StudentDashBoard
 
@@ -1268,6 +1283,38 @@ class MainActivity : ComponentActivity() {
                                                             "Your account role is not supported."
                                                         Screen.Login
                                                     }
+                                                }
+
+                                                // After successful login, honor a pending
+                                                // notification tap from a cold-start push.
+                                                if (pendingNotificationNavigate) {
+                                                    pendingNotificationNavigate = false
+                                                    val key = NotificationNavigator.destinationKey(
+                                                        eventType = pendingNotificationEventType,
+                                                        requestId = pendingNotificationRequestId,
+                                                        userRole = actualRole
+                                                    )
+                                                    val notificationTarget = when (key) {
+                                                        "passes" -> Screen.Passes
+                                                        "my_requests" -> Screen.MyRequests
+                                                        "faculty_requests" -> Screen.FacultyPermissionRequests
+                                                        "principal_approvals" -> Screen.PrincipalPendingApprovals
+                                                        "notifications" -> Screen.Notifications
+                                                        else -> null
+                                                    }
+                                                    if (notificationTarget != null) {
+                                                        currentScreen = notificationTarget
+                                                        if (notificationTarget == Screen.Passes || notificationTarget == Screen.MyRequests) {
+                                                            selectedPassRequestId = pendingNotificationRequestId
+                                                        }
+                                                        if (notificationTarget == Screen.FacultyPermissionRequests) {
+                                                            selectedFacultyRequestId = pendingNotificationRequestId
+                                                        }
+                                                    } else {
+                                                        currentScreen = defaultScreen
+                                                    }
+                                                } else {
+                                                    currentScreen = defaultScreen
                                                 }
                                             }
                                         }

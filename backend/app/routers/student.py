@@ -6,7 +6,7 @@ import re
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, BackgroundTasks
 
 from app.core.permissions import require_roles
 from app.core.supabase import admin_supabase
@@ -65,6 +65,7 @@ def list_student_permission_types(
 @router.post("/permissions")
 def create_permission(
     data: PermissionCreate,
+    background_tasks: BackgroundTasks,
     user: dict = Depends(require_roles("student")),
 ):
     if data.start_at.tzinfo is None or data.end_at.tzinfo is None:
@@ -90,7 +91,9 @@ def create_permission(
 
         request_id = result.data
 
-        # Trigger workflow notifications (best-effort; never breaks submission).
+        # Persist in-app notification before returning (synchronous, fast).
+        # FCM delivery is deferred to a background task so it does not block
+        # the HTTP response.
         try:
             request_row = (
                 admin_supabase.table("permission_requests")
@@ -100,7 +103,12 @@ def create_permission(
                 .execute()
             ).data
             if request_row:
-                notify_submission(request_row)
+                notify_submission(request_row, send_fcm=False)
+                # Schedule FCM delivery in the background so the client
+                # receives the HTTP response without waiting for Firebase.
+                background_tasks.add_task(
+                    notify_submission, request_row, send_fcm=True, force_fcm=True
+                )
         except Exception:
             logger.exception(
                 "Workflow notification failed for submitted request %s (event_type=permission_submitted)",
