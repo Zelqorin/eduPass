@@ -50,6 +50,14 @@ object FacultyFormatters {
 
     fun formatFullDate(iso: String): String = parseZoned(iso)?.format(fullDateFormatter) ?: iso
 
+    fun formatTime24h(iso: String): String = parseZoned(iso)?.format(time24Formatter) ?: ""
+
+    fun isSameLocalDate(startIso: String, endIso: String): Boolean {
+        val start = parseZoned(startIso) ?: return true
+        val end = parseZoned(endIso) ?: return true
+        return start.toLocalDate() == end.toLocalDate()
+    }
+
     fun formatTimeRange24h(startIso: String, endIso: String): String {
         val start = parseZoned(startIso) ?: return ""
         val end = parseZoned(endIso) ?: return ""

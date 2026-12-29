@@ -36,6 +36,7 @@ import com.edupass.app.data.remote.dto.FacultyProfileDto
 import com.edupass.app.data.remote.dto.FacultyRequestDetailDto
 import com.edupass.app.data.remote.dto.FacultyRequestSummaryDto
 import com.edupass.app.data.remote.dto.FacultySectionDto
+import com.edupass.app.data.remote.dto.NotificationDto
 import com.edupass.app.data.remote.dto.PermissionCreateRequest
 import com.edupass.app.data.remote.dto.PermissionRequestDto
 import com.edupass.app.data.remote.dto.PermissionTypeDto
@@ -50,6 +51,7 @@ import com.edupass.app.data.repository.AuthRepository
 import com.edupass.app.data.repository.AuthResult
 import com.edupass.app.data.repository.FacultyRepository
 import com.edupass.app.data.repository.HodRepository
+import com.edupass.app.data.repository.NotificationRepository
 import com.edupass.app.data.repository.PrincipalRepository
 import com.edupass.app.data.repository.RequestUnavailableException
 import com.edupass.app.data.repository.SessionExpiredException
@@ -59,6 +61,7 @@ import com.edupass.app.ui.faculty.FacultyFormatters
 import com.edupass.app.ui.faculty.FacultyTypography
 import com.edupass.app.ui.faculty.dashboard.FacultyDashboardScreen
 import com.edupass.app.ui.faculty.live.CurrentlyOutsideScreen
+import com.edupass.app.ui.faculty.notifications.FacultyNotificationsScreen
 import com.edupass.app.ui.faculty.overview.FacultyOverviewScreen
 import com.edupass.app.ui.faculty.profile.FacultyProfileScreen
 import com.edupass.app.ui.faculty.reports.FacultyReportsScreen
@@ -140,6 +143,7 @@ enum class Screen {
     FacultyOverview,
     FacultyReports,
     FacultyProfile,
+    FacultyNotifications,
 
     // HOD screens
     HodDashboard,
@@ -375,7 +379,9 @@ class MainActivity : ComponentActivity() {
                 var isLoadingFacultyRequests by remember { mutableStateOf(false) }
                 var facultyRequestsError by remember { mutableStateOf<String?>(null) }
                 var facultyRequestSearch by remember { mutableStateOf("") }
-                var facultyRequestFilter by remember { mutableStateOf(FacultyRequestFilter.PENDING) }
+                var facultyRequestFilter by remember { mutableStateOf<FacultyRequestFilter?>(FacultyRequestFilter.PENDING) }
+                var facultyRequestsSelectedTab by remember { mutableStateOf(0) }
+                var facultyRequestsLoadToken by remember { mutableStateOf(0) }
 
                 var selectedFacultyRequestId by remember { mutableStateOf<String?>(null) }
                 var facultyRequestDetail by remember { mutableStateOf<FacultyRequestDetailDto?>(null) }
@@ -388,6 +394,13 @@ class MainActivity : ComponentActivity() {
                 var isLoadingFacultyOutside by remember { mutableStateOf(false) }
                 var facultyOutsideError by remember { mutableStateOf<String?>(null) }
 
+                val notificationRepository = remember { NotificationRepository() }
+                var facultyNotifications by remember { mutableStateOf<List<NotificationDto>>(emptyList()) }
+                var isLoadingFacultyNotifications by remember { mutableStateOf(false) }
+                var facultyNotificationsError by remember { mutableStateOf<String?>(null) }
+                var facultyNotificationsLoadToken by remember { mutableStateOf(0) }
+                var facultyNotificationsReturnScreen by remember { mutableStateOf(Screen.FacultyDashboard) }
+
                 fun resetFacultyWorkflowState() {
                     facultyProfile = null
                     facultyDashboard = null
@@ -399,6 +412,8 @@ class MainActivity : ComponentActivity() {
                     facultyRequestsError = null
                     facultyRequestSearch = ""
                     facultyRequestFilter = FacultyRequestFilter.PENDING
+                    facultyRequestsSelectedTab = 0
+                    facultyRequestsLoadToken = 0
                     selectedFacultyRequestId = null
                     facultyRequestDetail = null
                     facultyDetailError = null
@@ -406,6 +421,11 @@ class MainActivity : ComponentActivity() {
                     facultyDecisionError = null
                     facultyOutsideStudents = emptyList()
                     facultyOutsideError = null
+                    facultyNotifications = emptyList()
+                    isLoadingFacultyNotifications = false
+                    facultyNotificationsError = null
+                    facultyNotificationsLoadToken = 0
+                    facultyNotificationsReturnScreen = Screen.FacultyDashboard
                 }
 
                 // HOD workflow state
@@ -524,7 +544,7 @@ class MainActivity : ComponentActivity() {
                                 NotificationNavigator.DEST_MY_REQUESTS -> Screen.MyRequests
                                 NotificationNavigator.DEST_FACULTY_REQUESTS -> Screen.FacultyPermissionRequests
                                 NotificationNavigator.DEST_PRINCIPAL_APPROVALS -> Screen.PrincipalPendingApprovals
-                                NotificationNavigator.DEST_NOTIFICATIONS -> Screen.Notifications
+                                NotificationNavigator.DEST_NOTIFICATIONS -> if (role == "faculty") Screen.FacultyNotifications else Screen.Notifications
                                 else -> null
                             }
                             if (target == Screen.StudentRequestDetail ||
@@ -968,27 +988,32 @@ class MainActivity : ComponentActivity() {
 
                 fun loadFacultyRequests(
                     sectionId: String? = selectedFacultySection?.id,
-                    filter: FacultyRequestFilter = facultyRequestFilter,
+                    filter: FacultyRequestFilter? = facultyRequestFilter,
                     query: String = facultyRequestSearch
                 ) {
                     val token = accessToken ?: return
+                    val loadToken = ++facultyRequestsLoadToken
                     isLoadingFacultyRequests = true
                     facultyRequestsError = null
                     coroutineScope.launch {
                         facultyRepository.getRequests(
                             accessToken = token,
                             sectionId = sectionId,
-                            status = filter.apiStatus,
+                            status = filter?.apiStatus,
                             awaitingMyAction = (filter == FacultyRequestFilter.PENDING),
                             search = query.trim().ifBlank { null }
                         ).onSuccess {
-                            facultyRequests = it
+                            if (loadToken == facultyRequestsLoadToken) {
+                                facultyRequests = it
+                            }
                         }.onFailure { err ->
-                            if (!handleSessionExpiredIfNeeded(err)) {
+                            if (loadToken == facultyRequestsLoadToken && !handleSessionExpiredIfNeeded(err)) {
                                 facultyRequestsError = err.message ?: "Unable to load permission requests."
                             }
                         }
-                        isLoadingFacultyRequests = false
+                        if (loadToken == facultyRequestsLoadToken) {
+                            isLoadingFacultyRequests = false
+                        }
                     }
                 }
 
@@ -1114,7 +1139,7 @@ class MainActivity : ComponentActivity() {
                         NotificationNavigator.DEST_MY_REQUESTS -> Screen.MyRequests
                         NotificationNavigator.DEST_FACULTY_REQUESTS -> Screen.FacultyPermissionRequests
                         NotificationNavigator.DEST_PRINCIPAL_APPROVALS -> Screen.PrincipalPendingApprovals
-                        NotificationNavigator.DEST_NOTIFICATIONS -> Screen.Notifications
+                        NotificationNavigator.DEST_NOTIFICATIONS -> if (effectiveRole == "faculty") Screen.FacultyNotifications else Screen.Notifications
                         else -> null
                     }
                     return when (target) {
@@ -1216,6 +1241,61 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                fun openFacultyNotifications() {
+                    if (currentScreen != Screen.FacultyNotifications) {
+                        facultyNotificationsReturnScreen = currentScreen
+                    }
+                    facultyNotifications = emptyList()
+                    facultyNotificationsError = null
+                    isLoadingFacultyNotifications = true
+                    currentScreen = Screen.FacultyNotifications
+                }
+
+                fun loadFacultyNotifications() {
+                    val token = accessToken ?: return
+                    val loadToken = ++facultyNotificationsLoadToken
+                    isLoadingFacultyNotifications = true
+                    facultyNotificationsError = null
+                    coroutineScope.launch {
+                        notificationRepository.getNotifications(
+                            accessToken = token,
+                            page = 1,
+                            pageSize = 50
+                        ).onSuccess {
+                            if (loadToken == facultyNotificationsLoadToken) {
+                                facultyNotifications = it
+                            }
+                        }.onFailure { err ->
+                            if (loadToken == facultyNotificationsLoadToken && !handleSessionExpiredIfNeeded(err)) {
+                                facultyNotificationsError = err.message ?: "Unable to load notifications."
+                            }
+                        }
+                        if (loadToken == facultyNotificationsLoadToken) {
+                            isLoadingFacultyNotifications = false
+                        }
+                    }
+                }
+
+                fun markFacultyNotificationAsRead(notificationId: String) {
+                    val token = accessToken ?: return
+                    coroutineScope.launch {
+                        notificationRepository.markAsRead(token, notificationId).onSuccess {
+                            facultyNotifications = facultyNotifications.map {
+                                if (it.id == notificationId) it.copy(is_read = true) else it
+                            }
+                        }
+                    }
+                }
+
+                fun markAllFacultyNotificationsAsRead() {
+                    val token = accessToken ?: return
+                    coroutineScope.launch {
+                        notificationRepository.markAllAsRead(token).onSuccess {
+                            facultyNotifications = facultyNotifications.map { it.copy(is_read = true) }
+                        }
+                    }
+                }
+
                 val isFacultySession = accessToken != null &&
                     loggedInProfile?.role?.equals("faculty", ignoreCase = true) == true &&
                     loggedInProfile?.must_change_password != true
@@ -1236,6 +1316,7 @@ class MainActivity : ComponentActivity() {
                             Screen.FacultyPermissionRequests -> loadFacultyRequests()
                             Screen.FacultyLive -> loadFacultyCurrentlyOutside()
                             Screen.FacultyProfile -> loadFacultyProfile()
+                            Screen.FacultyNotifications -> loadFacultyNotifications()
                             else -> {}
                         }
                     }
@@ -1519,6 +1600,9 @@ class MainActivity : ComponentActivity() {
                             } else {
                                 Screen.FacultyPermissionRequests
                             }
+
+                        Screen.FacultyNotifications ->
+                            currentScreen = facultyNotificationsReturnScreen
 
                         // Principal back navigation
                         Screen.PrincipalReviewRequest ->
@@ -2349,14 +2433,21 @@ class MainActivity : ComponentActivity() {
                                 isLoading = isLoadingFacultyDashboard,
                                 errorMessage = facultyDashboardError,
                                 onRetryClick = { loadFacultyDashboard() },
+                                onNotificationClick = { openFacultyNotifications() },
                                 onPendingRequestsClick = {
                                     selectedFacultySection = null
                                     facultyRequestFilter = FacultyRequestFilter.PENDING
+                                    facultyRequestsSelectedTab = 0
+                                    facultyRequests = emptyList()
+                                    isLoadingFacultyRequests = true
                                     currentScreen = Screen.FacultyPermissionRequests
                                 },
                                 onApprovedRequestsClick = {
                                     selectedFacultySection = null
                                     facultyRequestFilter = FacultyRequestFilter.APPROVED
+                                    facultyRequestsSelectedTab = 0
+                                    facultyRequests = emptyList()
+                                    isLoadingFacultyRequests = true
                                     currentScreen = Screen.FacultyPermissionRequests
                                 },
                                 onOutsideClick = {
@@ -2365,11 +2456,17 @@ class MainActivity : ComponentActivity() {
                                 onExpiredClick = {
                                     selectedFacultySection = null
                                     facultyRequestFilter = FacultyRequestFilter.EXPIRED
+                                    facultyRequestsSelectedTab = 0
+                                    facultyRequests = emptyList()
+                                    isLoadingFacultyRequests = true
                                     currentScreen = Screen.FacultyPermissionRequests
                                 },
                                 onReportsClick = {
                                     selectedFacultySection = null
-                                    facultyRequestFilter = FacultyRequestFilter.ALL
+                                    facultyRequestFilter = null
+                                    facultyRequestsSelectedTab = 0
+                                    facultyRequests = emptyList()
+                                    isLoadingFacultyRequests = true
                                     currentScreen = Screen.FacultyPermissionRequests
                                 },
                                 onAttentionClick = { requestId ->
@@ -2381,6 +2478,9 @@ class MainActivity : ComponentActivity() {
                                 onQueueClick = {
                                     selectedFacultySection = null
                                     facultyRequestFilter = FacultyRequestFilter.PENDING
+                                    facultyRequestsSelectedTab = 0
+                                    facultyRequests = emptyList()
+                                    isLoadingFacultyRequests = true
                                     currentScreen = Screen.FacultyPermissionRequests
                                 },
                                 onHomeTabClick = {
@@ -2564,9 +2664,13 @@ class MainActivity : ComponentActivity() {
                                 isLoading = isLoadingFacultySections,
                                 errorMessage = facultySectionsError,
                                 onRetryClick = { loadFacultySections() },
+                                onNotificationClick = { openFacultyNotifications() },
                                 onSectionClick = { section ->
                                     selectedFacultySection = section
                                     facultyRequestFilter = FacultyRequestFilter.PENDING
+                                    facultyRequestsSelectedTab = 1
+                                    facultyRequests = emptyList()
+                                    isLoadingFacultyRequests = true
                                     currentScreen = Screen.FacultyPermissionRequests
                                 },
                                 onHomeTabClick = {
@@ -2605,9 +2709,18 @@ class MainActivity : ComponentActivity() {
                                 searchQuery = facultyRequestSearch,
                                 onSearchQueryChange = { facultyRequestSearch = it },
                                 selectedFilter = facultyRequestFilter,
-                                onFilterSelected = { facultyRequestFilter = it },
+                                onFilterSelected = { newFilter ->
+                                    if (newFilter != facultyRequestFilter) {
+                                        facultyRequestFilter = newFilter
+                                        facultyRequests = emptyList()
+                                        facultyRequestsError = null
+                                        isLoadingFacultyRequests = true
+                                    }
+                                },
+                                selectedBottomTabIndex = facultyRequestsSelectedTab,
                                 onClearSectionFilter = { selectedFacultySection = null },
                                 onRetryClick = { loadFacultyRequests() },
+                                onNotificationClick = { openFacultyNotifications() },
                                 onRequestClick = { requestId ->
                                     selectedFacultyRequestId = requestId
                                     facultyRequestDetail = null
@@ -2647,6 +2760,7 @@ class MainActivity : ComponentActivity() {
                                 onBackClick = {
                                     currentScreen = Screen.FacultyPermissionRequests
                                 },
+                                onNotificationClick = { openFacultyNotifications() },
                                 onOpenDocumentClick = { doc ->
                                     val url = doc.signed_url
                                     if (!url.isNullOrBlank()) {
@@ -2737,6 +2851,7 @@ class MainActivity : ComponentActivity() {
                                 isLoading = isLoadingFacultyOutside,
                                 errorMessage = facultyOutsideError,
                                 onRetryClick = { loadFacultyCurrentlyOutside() },
+                                onNotificationClick = { openFacultyNotifications() },
                                 onViewPassClick = { requestId ->
                                     selectedFacultyRequestId = requestId
                                     facultyRequestDetail = null
@@ -2765,6 +2880,7 @@ class MainActivity : ComponentActivity() {
                     Screen.FacultyOverview -> {
                         FacultyTypography {
                             FacultyOverviewScreen(
+                                onNotificationClick = { openFacultyNotifications() },
                                 onOpenQueueClick = {
                                     currentScreen = Screen.FacultyPermissionRequests
                                 },
@@ -2780,7 +2896,48 @@ class MainActivity : ComponentActivity() {
                     // -----------------------------------------
                     Screen.FacultyReports -> {
                         FacultyTypography {
-                            FacultyReportsScreen()
+                            FacultyReportsScreen(
+                                onNotificationClick = { openFacultyNotifications() }
+                            )
+                        }
+                    }
+
+                    // -----------------------------------------
+                    // FACULTY NOTIFICATIONS
+                    // -----------------------------------------
+                    Screen.FacultyNotifications -> {
+                        FacultyTypography {
+                            FacultyNotificationsScreen(
+                                notifications = facultyNotifications,
+                                isLoading = isLoadingFacultyNotifications,
+                                errorMessage = facultyNotificationsError,
+                                onBackClick = {
+                                    currentScreen = facultyNotificationsReturnScreen
+                                },
+                                onRetryClick = {
+                                    loadFacultyNotifications()
+                                },
+                                onMarkAllReadClick = {
+                                    markAllFacultyNotificationsAsRead()
+                                },
+                                onNotificationClick = { dto ->
+                                    if (!dto.is_read) {
+                                        markFacultyNotificationAsRead(dto.id)
+                                    }
+                                    val dest = NotificationNavigator.destinationKey(
+                                        eventType = dto.event_type,
+                                        requestId = dto.request_id,
+                                        userRole = loggedInProfile?.role
+                                    )
+                                    if (dest != null && dest != NotificationNavigator.DEST_NOTIFICATIONS) {
+                                        navigateFromNotification(
+                                            eventType = dto.event_type,
+                                            requestId = dto.request_id,
+                                            returnToForStudent = Screen.Notifications
+                                        )
+                                    }
+                                }
+                            )
                         }
                     }
 
