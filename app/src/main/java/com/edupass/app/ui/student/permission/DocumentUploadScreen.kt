@@ -1,6 +1,8 @@
 package com.edupass.app.ui.student.permission
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -10,7 +12,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,10 +20,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -37,38 +36,53 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.edupass.app.R
+import com.edupass.app.ui.components.EduPassBanner
+import com.edupass.app.ui.components.EduPassBannerTone
+import com.edupass.app.ui.components.EduPassTopHeader
 import com.edupass.app.ui.theme.EduPassBlue
 import com.edupass.app.ui.theme.EduPassCardBorder
+import com.edupass.app.ui.theme.EduPassDimens
+import com.edupass.app.ui.theme.EduPassError
+import com.edupass.app.ui.theme.EduPassErrorSoft
+import com.edupass.app.ui.theme.EduPassFieldBg
 import com.edupass.app.ui.theme.EduPassInfoBg
 import com.edupass.app.ui.theme.EduPassInfoBorder
 import com.edupass.app.ui.theme.EduPassNavy
+import com.edupass.app.ui.theme.EduPassNeutralSoft
 import com.edupass.app.ui.theme.EduPassRed
 import com.edupass.app.ui.theme.EduPassScreenBg
-import com.edupass.app.ui.theme.EduPassTextMuted
+import com.edupass.app.ui.theme.EduPassSuccess
+import com.edupass.app.ui.theme.EduPassTeal
 import com.edupass.app.ui.theme.EduPassTextSecondary
 import com.edupass.app.ui.theme.EduPassTheme
 import com.edupass.app.ui.theme.EduPassWhite
-import com.edupass.app.ui.components.EduPassTopHeader
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 // ---------------------------------------------------------------------------
@@ -105,7 +119,7 @@ fun DocumentUploadScreen(
     var selectedDoc by remember(initialDocument) { mutableStateOf(initialDocument) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    // Activity Result Launcher for Document Picking
+    // Activity Result Launcher for Document Picking (preserves existing behavior)
     val documentPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
@@ -142,55 +156,78 @@ fun DocumentUploadScreen(
                 onBackClick = onBackClick,
                 onNotificationClick = onNotificationClick
             )
-        },
+        }
     ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(
+                    start = EduPassDimens.ScreenPadding,
+                    end = EduPassDimens.ScreenPadding,
+                    top = 12.dp,
+                    bottom = 20.dp
+                ),
             horizontalAlignment = Alignment.Start
         ) {
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // 2. Section Subtitle and Screen Heading
+            // 1. Section Subtitle and Screen Heading (tight header-to-content spacing)
             Text(
                 text = "NEW PERMISSION",
                 color = EduPassTextSecondary,
-                fontSize = 11.5.sp,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 0.8.sp
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = "Supporting document",
                 color = EduPassNavy,
-                fontSize = 28.sp,
+                fontSize = 26.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.5).sp
+                letterSpacing = (-0.4).sp
             )
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            // 3. Three-Segment Progress Indicator (Steps 1 & 2 Completed)
-            ThreeStepProgressIndicator(completedSteps = 2)
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Step counter subtext
-            Text(
-                text = "2 of 3 · Documents",
-                color = EduPassTextSecondary,
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.Normal
-            )
+            // 2. Three-Segment Progress Indicator (Steps 1 & 2 active)
+            ThreeStepProgressIndicator(completedSteps = 2)
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
-            // 4. "Add a document" Card
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "2 of 3 \u00B7 Supporting document",
+                    color = EduPassTextSecondary,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Normal
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (requiresDocument) EduPassErrorSoft else EduPassNeutralSoft)
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (requiresDocument) "Required" else "Optional",
+                        color = if (requiresDocument) EduPassError else EduPassTextSecondary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // 3. Compact Modern Upload Area
             AddDocumentCard(
+                hasSelectedDocument = selectedDoc != null,
                 onChooseFileClick = {
                     documentPickerLauncher.launch(
                         arrayOf("application/pdf", "image/jpeg", "image/png")
@@ -198,21 +235,18 @@ fun DocumentUploadScreen(
                 }
             )
 
-            // Validation Error Message (if any)
+            // Validation Error Banner (if any)
             if (errorMessage != null) {
                 Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = errorMessage.orEmpty(),
-                    color = EduPassRed,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(horizontal = 4.dp)
+                EduPassBanner(
+                    message = errorMessage.orEmpty(),
+                    tone = EduPassBannerTone.ERROR
                 )
             }
 
-            // 5. Selected Document Card (Shown when file is chosen or in preview)
+            // 4. Selected Document Preview Card
             if (selectedDoc != null) {
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 SelectedDocumentCard(
                     document = selectedDoc!!,
                     onDeleteClick = {
@@ -223,44 +257,48 @@ fun DocumentUploadScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            // 6. Supporting Documents Informational Banner
+            // 5. Compact Informational Banner
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(EduPassInfoBg, RoundedCornerShape(16.dp))
-                    .border(1.dp, EduPassInfoBorder, RoundedCornerShape(16.dp))
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .background(EduPassInfoBg, RoundedCornerShape(EduPassDimens.BannerCornerRadius))
+                    .border(1.dp, EduPassInfoBorder, RoundedCornerShape(EduPassDimens.BannerCornerRadius))
+                    .padding(horizontal = 14.dp, vertical = 11.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
-                            .size(20.dp)
+                            .size(18.dp)
                             .border(1.5.dp, EduPassBlue, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = "i",
                             color = EduPassBlue,
-                            fontSize = 11.sp,
+                            fontSize = 10.5.sp,
                             fontWeight = FontWeight.Bold
                         )
                     }
-                    Spacer(modifier = Modifier.width(12.dp))
+                    Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = "Supporting documents help faculty verify your request.",
+                        text = if (requiresDocument) {
+                            "A supporting document is required so faculty can verify this request."
+                        } else {
+                            "Supporting documents help faculty verify your request."
+                        },
                         color = EduPassTextSecondary,
-                        fontSize = 13.5.sp,
+                        fontSize = 12.5.sp,
                         fontWeight = FontWeight.Normal,
-                        lineHeight = 18.sp
+                        lineHeight = 17.sp
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(18.dp))
 
-            // 7. Navigation Buttons: Back and Continue
+            // 6. Navigation Buttons: Back and Continue
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -269,8 +307,8 @@ fun DocumentUploadScreen(
                     onClick = onBackClick,
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp),
-                    shape = RoundedCornerShape(12.dp),
+                        .height(EduPassDimens.ButtonHeightCompact),
+                    shape = RoundedCornerShape(EduPassDimens.ControlCornerRadius),
                     border = BorderStroke(1.dp, EduPassCardBorder),
                     colors = ButtonDefaults.outlinedButtonColors(
                         containerColor = EduPassWhite,
@@ -295,8 +333,8 @@ fun DocumentUploadScreen(
                     },
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp),
-                    shape = RoundedCornerShape(12.dp),
+                        .height(EduPassDimens.ButtonHeightCompact),
+                    shape = RoundedCornerShape(EduPassDimens.ControlCornerRadius),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = EduPassBlue,
                         contentColor = EduPassWhite
@@ -315,7 +353,7 @@ fun DocumentUploadScreen(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "→",
+                            text = "\u2192",
                             color = EduPassWhite,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold
@@ -323,12 +361,9 @@ fun DocumentUploadScreen(
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.height(24.dp))
         }
     }
 }
-
 
 // ---------------------------------------------------------------------------
 // 3-Segment Progress Indicator (Steps 1 & 2 completed, step 3 incomplete)
@@ -355,87 +390,96 @@ private fun ThreeStepProgressIndicator(completedSteps: Int) {
 }
 
 // ---------------------------------------------------------------------------
-// Card: "Add a document"
+// Card: Compact Modern Upload Area
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun AddDocumentCard(onChooseFileClick: () -> Unit) {
+private fun AddDocumentCard(
+    hasSelectedDocument: Boolean,
+    onChooseFileClick: () -> Unit
+) {
     Card(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(EduPassDimens.CardCornerRadius),
         colors = CardDefaults.cardColors(containerColor = EduPassWhite),
         border = BorderStroke(1.dp, EduPassCardBorder),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
+        val dropZoneShape = RoundedCornerShape(14.dp)
+        val dashColor = EduPassBlue.copy(alpha = 0.38f)
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp)
+                .padding(14.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // Blue container document icon
-                Box(
-                    modifier = Modifier
-                        .size(46.dp)
-                        .background(Color(0xFFEBF3FE), RoundedCornerShape(12.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Image(
-                        imageVector = UploadScreenIcons.DocumentFilledLines,
-                        contentDescription = null,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(14.dp))
-
-                Column {
-                    Text(
-                        text = "Add a document",
-                        color = EduPassNavy,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "PDF, JPG or PNG · Max 10 MB",
-                        color = EduPassTextSecondary,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Normal
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            // "Choose file" Outlined Button
-            OutlinedButton(
-                onClick = onChooseFileClick,
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp),
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, EduPassCardBorder),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = EduPassWhite,
-                    contentColor = EduPassBlue
-                )
+                    .clip(dropZoneShape)
+                    .background(EduPassFieldBg)
+                    .drawBehind {
+                        drawRoundRect(
+                            color = dashColor,
+                            cornerRadius = CornerRadius(14.dp.toPx(), 14.dp.toPx()),
+                            style = Stroke(
+                                width = 1.2.dp.toPx(),
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f), 0f)
+                            )
+                        )
+                    }
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = if (hasSelectedDocument) "Replace supporting document" else "Choose supporting document",
+                        onClick = onChooseFileClick
+                    )
+                    .padding(horizontal = 16.dp, vertical = if (hasSelectedDocument) 14.dp else 22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(EduPassInfoBg),
+                    contentAlignment = Alignment.Center
                 ) {
                     Image(
                         imageVector = UploadScreenIcons.UploadArrow,
                         contentDescription = null,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(20.dp)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Text(
+                    text = if (hasSelectedDocument) "Tap to replace file" else "Upload supporting document",
+                    color = EduPassNavy,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(modifier = Modifier.height(3.dp))
+                Text(
+                    text = "PDF, JPG or PNG \u00B7 Max 10 MB",
+                    color = EduPassTextSecondary,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Normal
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = EduPassWhite,
+                    border = BorderStroke(1.dp, EduPassInfoBorder)
+                ) {
                     Text(
-                        text = "Choose file",
+                        text = if (hasSelectedDocument) "Change file" else "Choose file",
                         color = EduPassBlue,
-                        fontSize = 14.5.sp,
-                        fontWeight = FontWeight.Medium
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                 }
             }
@@ -444,7 +488,7 @@ private fun AddDocumentCard(onChooseFileClick: () -> Unit) {
 }
 
 // ---------------------------------------------------------------------------
-// Card: Selected Document
+// Card: Selected Document Preview
 // ---------------------------------------------------------------------------
 
 @Composable
@@ -452,77 +496,215 @@ private fun SelectedDocumentCard(
     document: SelectedDocument,
     onDeleteClick: () -> Unit
 ) {
+    val context = LocalContext.current
+    val isImage = document.mimeType.startsWith("image/", ignoreCase = true)
+    val isPdf = document.mimeType.equals("application/pdf", ignoreCase = true) ||
+        document.fileName.endsWith(".pdf", ignoreCase = true)
+
+    var previewBitmap by remember(document.uri, document.mimeType) { mutableStateOf<Bitmap?>(null) }
+
+    LaunchedEffect(document.uri, document.mimeType) {
+        previewBitmap = if (isImage && document.uri != Uri.EMPTY) {
+            loadImageThumbnail(context, document.uri)
+        } else {
+            null
+        }
+    }
+
+    val typeLabel = when {
+        isPdf -> "PDF Document"
+        document.mimeType.equals("image/png", ignoreCase = true) -> "PNG Image"
+        document.mimeType.equals("image/jpeg", ignoreCase = true) -> "JPG Image"
+        else -> "Document"
+    }
+
+    val metadataLine = listOfNotNull(
+        document.formattedSize.takeIf { it.isNotBlank() },
+        typeLabel
+    ).joinToString(" \u00B7 ")
+
     Card(
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = EduPassInfoBg),
+        shape = RoundedCornerShape(EduPassDimens.CardCornerRadius),
+        colors = CardDefaults.cardColors(containerColor = EduPassWhite),
         border = BorderStroke(1.dp, EduPassInfoBorder),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 18.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(14.dp)
         ) {
-            Image(
-                imageVector = UploadScreenIcons.DocumentOutline,
-                contentDescription = null,
-                modifier = Modifier.size(24.dp)
-            )
-
-            Spacer(modifier = Modifier.width(14.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = document.fileName,
-                    color = EduPassNavy,
-                    fontSize = 14.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(3.dp))
-                Text(
-                    text = document.formattedSize,
-                    color = EduPassTextSecondary,
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Normal
-                )
-                Spacer(modifier = Modifier.height(3.dp))
-                Text(
-                    text = document.statusText,
-                    color = Color(0xFF0284C7), // Teal/cyan "Ready to upload"
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Medium
-                )
+            // Optional inline image thumbnail preview (falls back gracefully if unavailable)
+            previewBitmap?.let { bitmap ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(156.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(EduPassFieldBg)
+                        .border(1.dp, EduPassCardBorder, RoundedCornerShape(12.dp))
+                ) {
+                    Image(
+                        bitmap = bitmap.asImageBitmap(),
+                        contentDescription = "Preview of ${document.fileName}",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                Spacer(modifier = Modifier.height(12.dp))
             }
 
-            Spacer(modifier = Modifier.width(8.dp))
-
-            // Delete trash icon
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) { onDeleteClick() },
-                contentAlignment = Alignment.Center
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Image(
-                    imageVector = UploadScreenIcons.TrashBinOutline,
-                    contentDescription = "Remove file",
-                    modifier = Modifier.size(19.dp)
-                )
+                // Distinct file-type representation badge
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            when {
+                                isPdf -> EduPassErrorSoft
+                                isImage -> EduPassInfoBg
+                                else -> EduPassNeutralSoft
+                            }
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    when {
+                        isPdf -> Text(
+                            text = "PDF",
+                            color = EduPassError,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.4.sp
+                        )
+                        isImage -> Image(
+                            imageVector = UploadScreenIcons.ImageFileOutline,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        else -> Image(
+                            imageVector = UploadScreenIcons.DocumentOutline,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = document.fileName,
+                        color = EduPassNavy,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        lineHeight = 18.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = metadataLine,
+                        color = EduPassTextSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Normal,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(EduPassSuccess)
+                        )
+                        Text(
+                            text = document.statusText,
+                            color = EduPassTeal,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(4.dp))
+
+                // Accessible red remove/delete action (48dp touch target, compact 36dp chip)
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(EduPassDimens.MinTouchTarget)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = "Remove selected document",
+                            onClick = onDeleteClick
+                        )
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(EduPassErrorSoft)
+                    ) {
+                        Image(
+                            imageVector = UploadScreenIcons.TrashBinRed,
+                            contentDescription = "Remove file",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
             }
         }
     }
 }
 
 // ---------------------------------------------------------------------------
-// Utility: Content Resolver File Details Resolver
+// Utility: Content Resolver & Thumbnail Helpers
 // ---------------------------------------------------------------------------
+
+private suspend fun loadImageThumbnail(
+    context: Context,
+    uri: Uri,
+    maxDimensionPx: Int = 800
+): Bitmap? = withContext(Dispatchers.IO) {
+    try {
+        val boundsOptions = BitmapFactory.Options().apply {
+            inJustDecodeBounds = true
+        }
+        context.contentResolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, boundsOptions)
+        }
+        if (boundsOptions.outWidth <= 0 || boundsOptions.outHeight <= 0) return@withContext null
+
+        var sampleSize = 1
+        while (boundsOptions.outWidth / sampleSize > maxDimensionPx ||
+            boundsOptions.outHeight / sampleSize > maxDimensionPx
+        ) {
+            sampleSize *= 2
+        }
+
+        val decodeOptions = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+        }
+        context.contentResolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, decodeOptions)
+        }
+    } catch (_: Exception) {
+        null
+    }
+}
 
 private fun resolveDocumentDetails(context: Context, uri: Uri): SelectedDocument? {
     return try {
@@ -577,58 +759,6 @@ private fun formatFileSize(bytes: Long): String {
 // ---------------------------------------------------------------------------
 
 private object UploadScreenIcons {
-    val NotificationBell: ImageVector = ImageVector.Builder(
-        name = "NotificationBell",
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f
-    ).path(
-        stroke = SolidColor(EduPassNavy),
-        strokeLineWidth = 1.8f
-    ) {
-        moveTo(18f, 8f)
-        curveTo(18f, 5.79f, 16.21f, 4f, 14f, 4f)
-        lineTo(10f, 4f)
-        curveTo(7.79f, 4f, 6f, 5.79f, 6f, 8f)
-        curveTo(6f, 13f, 4f, 15f, 4f, 17f)
-        lineTo(20f, 17f)
-        curveTo(20f, 15f, 18f, 13f, 18f, 8f)
-        close()
-        moveTo(10f, 19f)
-        curveTo(10f, 20.1f, 10.9f, 21f, 12f, 21f)
-        curveTo(13.1f, 21f, 14f, 20.1f, 14f, 19f)
-    }.build()
-
-    val DocumentFilledLines: ImageVector = ImageVector.Builder(
-        name = "DocumentFilledLines",
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f
-    ).path(
-        stroke = SolidColor(EduPassBlue),
-        strokeLineWidth = 1.8f
-    ) {
-        moveTo(6f, 4f)
-        lineTo(14f, 4f)
-        lineTo(19f, 9f)
-        lineTo(19f, 20f)
-        curveTo(19f, 20.6f, 18.6f, 21f, 18f, 21f)
-        lineTo(6f, 21f)
-        curveTo(5.4f, 21f, 5f, 20.6f, 5f, 20f)
-        lineTo(5f, 5f)
-        curveTo(5f, 4.4f, 5.4f, 4f, 6f, 4f)
-        close()
-        moveTo(14f, 4f)
-        lineTo(14f, 9f)
-        lineTo(19f, 9f)
-        moveTo(9f, 13f)
-        lineTo(15f, 13f)
-        moveTo(9f, 17f)
-        lineTo(13f, 17f)
-    }.build()
-
     val UploadArrow: ImageVector = ImageVector.Builder(
         name = "UploadArrow",
         defaultWidth = 24.dp,
@@ -637,7 +767,7 @@ private object UploadScreenIcons {
         viewportHeight = 24f
     ).path(
         stroke = SolidColor(EduPassBlue),
-        strokeLineWidth = 1.8f
+        strokeLineWidth = 1.9f
     ) {
         moveTo(4f, 17f)
         lineTo(4f, 19f)
@@ -659,7 +789,7 @@ private object UploadScreenIcons {
         viewportWidth = 24f,
         viewportHeight = 24f
     ).path(
-        stroke = SolidColor(EduPassBlue),
+        stroke = SolidColor(EduPassTextSecondary),
         strokeLineWidth = 1.8f
     ) {
         moveTo(6f, 4f)
@@ -677,15 +807,48 @@ private object UploadScreenIcons {
         lineTo(19f, 9f)
     }.build()
 
-    val TrashBinOutline: ImageVector = ImageVector.Builder(
-        name = "TrashBinOutline",
+    val ImageFileOutline: ImageVector = ImageVector.Builder(
+        name = "ImageFileOutline",
         defaultWidth = 24.dp,
         defaultHeight = 24.dp,
         viewportWidth = 24f,
         viewportHeight = 24f
     ).path(
-        stroke = SolidColor(EduPassTextSecondary),
-        strokeLineWidth = 1.7f
+        stroke = SolidColor(EduPassBlue),
+        strokeLineWidth = 1.8f
+    ) {
+        moveTo(4f, 6f)
+        curveTo(4f, 4.9f, 4.9f, 4f, 6f, 4f)
+        lineTo(18f, 4f)
+        curveTo(19.1f, 4f, 20f, 4.9f, 20f, 6f)
+        lineTo(20f, 18f)
+        curveTo(20f, 19.1f, 19.1f, 20f, 18f, 20f)
+        lineTo(6f, 20f)
+        curveTo(4.9f, 20f, 4f, 19.1f, 4f, 18f)
+        close()
+        moveTo(4f, 16f)
+        lineTo(9f, 11f)
+        lineTo(14f, 16f)
+        moveTo(13f, 15f)
+        lineTo(16f, 12f)
+        lineTo(20f, 16f)
+        moveTo(8.5f, 9f)
+        curveTo(9.05f, 9f, 9.5f, 8.55f, 9.5f, 8f)
+        curveTo(9.5f, 7.45f, 9.05f, 7f, 8.5f, 7f)
+        curveTo(7.95f, 7f, 7.5f, 7.45f, 7.5f, 8f)
+        curveTo(7.5f, 8.55f, 7.95f, 9f, 8.5f, 9f)
+        close()
+    }.build()
+
+    val TrashBinRed: ImageVector = ImageVector.Builder(
+        name = "TrashBinRed",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).path(
+        stroke = SolidColor(EduPassRed),
+        strokeLineWidth = 1.8f
     ) {
         moveTo(4f, 7f)
         lineTo(20f, 7f)
@@ -704,104 +867,10 @@ private object UploadScreenIcons {
         lineTo(15f, 4f)
         lineTo(15f, 7f)
     }.build()
-
-    val NavHome: ImageVector = ImageVector.Builder(
-        name = "NavHome",
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f
-    ).path(
-        stroke = SolidColor(EduPassTextMuted),
-        strokeLineWidth = 1.8f
-    ) {
-        moveTo(4f, 11f)
-        lineTo(12f, 4f)
-        lineTo(20f, 11f)
-        lineTo(20f, 19f)
-        curveTo(20f, 19.6f, 19.6f, 20f, 19f, 20f)
-        lineTo(5f, 20f)
-        curveTo(4.4f, 20f, 4f, 19.6f, 4f, 19f)
-        close()
-    }.build()
-
-    val NavRequests: ImageVector = ImageVector.Builder(
-        name = "NavRequests",
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f
-    ).path(
-        stroke = SolidColor(EduPassBlue), // Active Blue on Requests
-        strokeLineWidth = 1.8f
-    ) {
-        moveTo(7f, 4f)
-        lineTo(17f, 4f)
-        lineTo(17f, 19f)
-        lineTo(7f, 19f)
-        close()
-        moveTo(10f, 8f)
-        lineTo(14f, 8f)
-        moveTo(10f, 12f)
-        lineTo(14f, 12f)
-    }.build()
-
-    val NavPasses: ImageVector = ImageVector.Builder(
-        name = "NavPasses",
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f
-    ).path(
-        stroke = SolidColor(EduPassTextMuted),
-        strokeLineWidth = 1.8f
-    ) {
-        moveTo(4f, 4f)
-        lineTo(10f, 4f)
-        lineTo(10f, 10f)
-        lineTo(4f, 10f)
-        close()
-        moveTo(14f, 4f)
-        lineTo(20f, 4f)
-        lineTo(20f, 10f)
-        lineTo(14f, 10f)
-        close()
-        moveTo(4f, 14f)
-        lineTo(10f, 14f)
-        lineTo(10f, 20f)
-        lineTo(4f, 20f)
-        close()
-        moveTo(14f, 14f)
-        lineTo(20f, 14f)
-        lineTo(20f, 20f)
-        lineTo(14f, 20f)
-        close()
-    }.build()
-
-    val NavProfile: ImageVector = ImageVector.Builder(
-        name = "NavProfile",
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f
-    ).path(
-        stroke = SolidColor(EduPassTextMuted),
-        strokeLineWidth = 1.8f
-    ) {
-        moveTo(12f, 11f)
-        curveTo(13.65f, 11f, 15f, 9.65f, 15f, 8f)
-        curveTo(15f, 6.35f, 13.65f, 5f, 12f, 5f)
-        curveTo(10.35f, 5f, 9f, 6.35f, 9f, 8f)
-        curveTo(9f, 9.65f, 10.35f, 11f, 12f, 11f)
-        close()
-        moveTo(5f, 19f)
-        curveTo(5f, 15.7f, 8.1f, 14f, 12f, 14f)
-        curveTo(15.9f, 14f, 19f, 15.7f, 19f, 19f)
-    }.build()
 }
 
 // ---------------------------------------------------------------------------
-// Preview (Matches Figma Mockup State)
+// Preview
 // ---------------------------------------------------------------------------
 
 @Preview(

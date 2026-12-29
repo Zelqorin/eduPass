@@ -1909,13 +1909,24 @@ class MainActivity : ComponentActivity() {
                     // -----------------------------------------
                     Screen.RequestReview -> {
                         val studentIdDisplay = loggedInStudentProfile?.roll_number ?: loggedInStudentRoll
+                        val studentDeptCode = loggedInStudentProfile?.department_code?.trim()
+                            ?.ifBlank { loggedInStudentProfile?.department.orEmpty() }
+                            .orEmpty()
                         val requiresPrincipal = permissionDraft.workflowSteps.any {
                             it.approver_role.equals("principal", ignoreCase = true)
                         } || permissionDraft.permissionTypeCode.equals("INTERNSHIP", ignoreCase = true)
+                        val isDocumentRetry = permissionDraft.createdRequestId != null &&
+                            permissionDraft.selectedDocument != null &&
+                            !permissionDraft.documentUploaded
 
                         RequestReviewScreen(
                             reviewData = RequestReviewData(
                                 studentNameWithId = "$studentFullName · $studentIdDisplay",
+                                studentName = studentFullName,
+                                studentId = studentIdDisplay,
+                                departmentCode = studentDeptCode,
+                                academicYear = studentYear,
+                                section = loggedInStudentProfile?.section.orEmpty(),
                                 permissionType = permissionDraft.permissionTypeName,
                                 schedule = PermissionDateTimeFormatter.formatScheduleSummary(
                                     permissionDraft.startDate,
@@ -1923,16 +1934,24 @@ class MainActivity : ComponentActivity() {
                                     permissionDraft.startTime,
                                     permissionDraft.endTime
                                 ),
+                                startDate = permissionDraft.startDate,
+                                endDate = permissionDraft.endDate,
+                                startTime = permissionDraft.startTime,
+                                endTime = permissionDraft.endTime,
                                 destination = permissionDraft.organization,
                                 reason = permissionDraft.reason,
+                                contactDetails = permissionDraft.contactDetails.trim().ifBlank { null },
                                 documentName = permissionDraft.selectedDocument?.fileName,
-                                requiresPrincipalApproval = requiresPrincipal
+                                requiresPrincipalApproval = requiresPrincipal,
+                                workflowSteps = permissionDraft.workflowSteps,
+                                completedStageCount = if (permissionDraft.createdRequestId != null) 1 else 0
                             ),
                             isSubmitting = isSubmittingPermission,
                             errorMessage = submitPermissionError,
-                            isDocumentRetry = permissionDraft.createdRequestId != null &&
-                                permissionDraft.selectedDocument != null &&
-                                !permissionDraft.documentUploaded,
+                            isDocumentRetry = isDocumentRetry,
+                            onBackClick = {
+                                currentScreen = Screen.DocumentUpload
+                            },
                             onNotificationClick = {
                                 currentScreen = Screen.Notifications
                             },
