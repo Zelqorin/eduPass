@@ -114,7 +114,7 @@ fun HodDashboardScreen(
             onQueueClick = onQueueClick
         )
 
-        if (errorMessage != null) {
+        if (errorMessage != null && dashboard != null) {
             Spacer(modifier = Modifier.height(12.dp))
             Row(
                 modifier = Modifier
@@ -152,45 +152,146 @@ fun HodDashboardScreen(
 
         Spacer(modifier = Modifier.height(11.dp))
 
-        if (isLoading && dashboard == null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 24.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(26.dp),
-                    strokeWidth = 2.5.dp,
-                    color = FacultyColors.Blue
+        when {
+            isLoading && dashboard == null -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(FacultyColors.White, RoundedCornerShape(16.dp))
+                        .border(1.dp, FacultyColors.Border, RoundedCornerShape(16.dp))
+                        .padding(vertical = 32.dp, horizontal = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(28.dp),
+                        strokeWidth = 2.5.dp,
+                        color = FacultyColors.Blue
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = "Loading department overview...",
+                        color = FacultyColors.Slate,
+                        fontSize = 13.5.sp
+                    )
+                }
+            }
+            errorMessage != null && dashboard == null -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(FacultyColors.RedSoft, RoundedCornerShape(16.dp))
+                        .border(1.dp, FacultyColors.Red.copy(alpha = 0.28f), RoundedCornerShape(16.dp))
+                        .padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = "Unable to load dashboard",
+                        color = FacultyColors.Navy,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = errorMessage,
+                        color = FacultyColors.Red,
+                        fontSize = 13.sp
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(FacultyColors.Blue)
+                            .clickable { onRetryClick() }
+                            .padding(horizontal = 24.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Retry",
+                            color = FacultyColors.White,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+            dashboard == null -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(FacultyColors.White, RoundedCornerShape(16.dp))
+                        .border(1.dp, FacultyColors.Border, RoundedCornerShape(16.dp))
+                        .padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = "Dashboard data unavailable",
+                        color = FacultyColors.Navy,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Could not retrieve department statistics. Please try again.",
+                        color = FacultyColors.Slate,
+                        fontSize = 13.sp
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Text(
+                        text = "Retry",
+                        color = FacultyColors.Blue,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickable { onRetryClick() }
+                    )
+                }
+            }
+            else -> {
+                val isGenuineEmpty = sectionsCount == 0 &&
+                    pendingCount == 0 &&
+                    approvedCount == 0 &&
+                    rejectedCount == 0
+                if (isGenuineEmpty) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(FacultyColors.BlueSoft, RoundedCornerShape(12.dp))
+                            .border(1.dp, FacultyColors.Blue.copy(alpha = 0.2f), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                    ) {
+                        Text(
+                            text = "No sections or permission requests found for your department yet.",
+                            color = FacultyColors.Navy,
+                            fontSize = 13.sp
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    HodStatCard(stats[0], Modifier.weight(1f)) { onPendingRequestsClick() }
+                    HodStatCard(stats[1], Modifier.weight(1f)) { onApprovedRequestsClick() }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    HodStatCard(stats[2], Modifier.weight(1f)) { onOutsideClick() }
+                    HodStatCard(stats[3], Modifier.weight(1f)) { onRejectedClick() }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                HodRequestStatusCard(
+                    approvedCount = approvedCount,
+                    pendingCount = pendingCount,
+                    rejectedCount = rejectedCount,
+                    onSnapshotClick = onReportsClick
                 )
             }
-        } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                HodStatCard(stats[0], Modifier.weight(1f)) { onPendingRequestsClick() }
-                HodStatCard(stats[1], Modifier.weight(1f)) { onApprovedRequestsClick() }
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                HodStatCard(stats[2], Modifier.weight(1f)) { onOutsideClick() }
-                HodStatCard(stats[3], Modifier.weight(1f)) { onRejectedClick() }
-            }
         }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        HodRequestStatusCard(
-            approvedCount = approvedCount,
-            pendingCount = pendingCount,
-            rejectedCount = rejectedCount,
-            onSnapshotClick = onReportsClick
-        )
 
         Spacer(modifier = Modifier.height(24.dp))
     }

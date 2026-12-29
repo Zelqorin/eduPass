@@ -314,15 +314,28 @@ class StudentRequestDetailTest {
             NotificationNavigator.destinationKey("permission_approved", "req-789", "faculty")
         )
 
-        // HOD and Principal navigation remain unchanged
+        // HOD notifications route into the HOD workflow (never FacultyPermissionRequests)
         assertEquals(
-            NotificationNavigator.DEST_FACULTY_REQUESTS,
+            NotificationNavigator.DEST_HOD_REQUEST_DETAIL,
             NotificationNavigator.destinationKey("permission_forwarded_to_hod", "req-789", "hod")
         )
         assertEquals(
-            NotificationNavigator.DEST_FACULTY_REQUESTS,
+            NotificationNavigator.DEST_HOD_REQUEST_DETAIL,
             NotificationNavigator.destinationKey("permission_submitted", "req-789", "hod")
         )
+        assertEquals(
+            NotificationNavigator.DEST_HOD_REQUEST_DETAIL,
+            NotificationNavigator.destinationKey("pending_approval_reminder", "req-789", "hod")
+        )
+        assertEquals(
+            NotificationNavigator.DEST_HOD_REQUEST_DETAIL,
+            NotificationNavigator.destinationKey(null, "req-789", "hod")
+        )
+        assertEquals(
+            NotificationNavigator.DEST_HOD_REQUESTS,
+            NotificationNavigator.destinationKey("permission_forwarded_to_hod", "  ", "hod")
+        )
+        // Principal navigation remains unchanged
         assertEquals(
             NotificationNavigator.DEST_PRINCIPAL_APPROVALS,
             NotificationNavigator.destinationKey("permission_forwarded_to_principal", "req-789", "principal")

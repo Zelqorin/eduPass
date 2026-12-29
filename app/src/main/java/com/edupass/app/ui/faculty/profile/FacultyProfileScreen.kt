@@ -35,7 +35,6 @@ import com.edupass.app.ui.faculty.FacultyBottomNavBar
 import com.edupass.app.ui.faculty.FacultyColors
 import com.edupass.app.ui.faculty.FacultyDimens
 import com.edupass.app.ui.faculty.FacultyFormatters
-import com.edupass.app.ui.faculty.FacultyHeaderTrailing
 import com.edupass.app.ui.faculty.FacultyIconChip
 import com.edupass.app.ui.faculty.FacultyIcons
 import com.edupass.app.ui.components.EduPassTopHeader

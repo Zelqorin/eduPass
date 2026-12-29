@@ -14,8 +14,10 @@ package com.edupass.app.ui.notifications
  * - For faculty:
  *   - permission_submitted / pending_approval_reminder (or blank event_type) with requestId -> faculty_review_request
  *   - without requestId -> faculty_requests
- * - For hod / principal (unchanged):
- *   - permission_submitted / permission_forwarded_to_hod / pending_approval_reminder -> faculty_requests
+ * - For hod:
+ *   - permission_forwarded_to_hod / permission_submitted / pending_approval_reminder (or blank event_type) with requestId -> hod_request_detail
+ *   - without requestId -> hod_requests
+ * - For principal (unchanged):
  *   - permission_forwarded_to_principal / pending_approval_reminder -> principal_approvals
  *
  * Returns a destination key string that the caller maps to the appropriate
@@ -28,6 +30,8 @@ object NotificationNavigator {
     const val DEST_MY_REQUESTS = "my_requests"
     const val DEST_FACULTY_REQUESTS = "faculty_requests"
     const val DEST_FACULTY_REVIEW_REQUEST = "faculty_review_request"
+    const val DEST_HOD_REQUESTS = "hod_requests"
+    const val DEST_HOD_REQUEST_DETAIL = "hod_request_detail"
     const val DEST_PRINCIPAL_APPROVALS = "principal_approvals"
     const val DEST_NOTIFICATIONS = "notifications"
 
@@ -45,6 +49,12 @@ object NotificationNavigator {
     )
 
     private val FACULTY_REVIEW_EVENTS = setOf(
+        "permission_submitted",
+        "pending_approval_reminder"
+    )
+
+    private val HOD_REVIEW_EVENTS = setOf(
+        "permission_forwarded_to_hod",
         "permission_submitted",
         "pending_approval_reminder"
     )
@@ -71,6 +81,7 @@ object NotificationNavigator {
             return when {
                 role == "student" && cleanRequestId != null -> DEST_STUDENT_REQUEST_DETAIL
                 role == "faculty" && cleanRequestId != null -> DEST_FACULTY_REVIEW_REQUEST
+                role == "hod" && cleanRequestId != null -> DEST_HOD_REQUEST_DETAIL
                 else -> null
             }
         }
@@ -88,14 +99,19 @@ object NotificationNavigator {
             return DEST_FACULTY_REVIEW_REQUEST
         }
 
+        if (role == "hod" && cleanEventType in HOD_REVIEW_EVENTS) {
+            return if (cleanRequestId != null) DEST_HOD_REQUEST_DETAIL else DEST_HOD_REQUESTS
+        }
+
         return when (cleanEventType) {
             "permission_submitted" -> {
                 if (role == "student") DEST_MY_REQUESTS
-                else if (role == "faculty" || role == "hod") DEST_FACULTY_REQUESTS
+                else if (role == "faculty") DEST_FACULTY_REQUESTS
+                else if (role == "hod") DEST_HOD_REQUESTS
                 else DEST_NOTIFICATIONS
             }
             "permission_forwarded_to_hod" -> {
-                if (role == "hod") DEST_FACULTY_REQUESTS
+                if (role == "hod") DEST_HOD_REQUESTS
                 else if (role == "principal") DEST_PRINCIPAL_APPROVALS
                 else if (role == "student") DEST_MY_REQUESTS
                 else DEST_NOTIFICATIONS
@@ -122,7 +138,8 @@ object NotificationNavigator {
                 else DEST_NOTIFICATIONS
             }
             "pending_approval_reminder" -> {
-                if (role == "faculty" || role == "hod") DEST_FACULTY_REQUESTS
+                if (role == "faculty") DEST_FACULTY_REQUESTS
+                else if (role == "hod") DEST_HOD_REQUESTS
                 else if (role == "principal") DEST_PRINCIPAL_APPROVALS
                 else DEST_NOTIFICATIONS
             }

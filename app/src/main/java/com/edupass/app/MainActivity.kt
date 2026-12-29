@@ -413,11 +413,19 @@ class MainActivity : ComponentActivity() {
                 var isLoadingHodDeptActivity by remember { mutableStateOf(false) }
                 var hodDeptActivityError by remember { mutableStateOf<String?>(null) }
 
+                // HOD notification / deep-link state
+                var selectedHodRequestId by remember { mutableStateOf<String?>(null) }
+                var pendingHodOpenRequests by remember { mutableStateOf(false) }
+
                 fun resetHodWorkflowState() {
                     hodDashboard = null
+                    isLoadingHodDashboard = false
                     hodError = null
                     hodDeptActivity = null
+                    isLoadingHodDeptActivity = false
                     hodDeptActivityError = null
+                    selectedHodRequestId = null
+                    pendingHodOpenRequests = false
                 }
 
                 // Principal workflow state
@@ -485,6 +493,8 @@ class MainActivity : ComponentActivity() {
                             val target = when (key) {
                                 NotificationNavigator.DEST_STUDENT_REQUEST_DETAIL -> Screen.StudentRequestDetail
                                 NotificationNavigator.DEST_FACULTY_REVIEW_REQUEST -> Screen.FacultyReviewRequest
+                                NotificationNavigator.DEST_HOD_REQUEST_DETAIL,
+                                NotificationNavigator.DEST_HOD_REQUESTS -> Screen.HodDashboard
                                 NotificationNavigator.DEST_PASSES -> Screen.Passes
                                 NotificationNavigator.DEST_MY_REQUESTS -> Screen.MyRequests
                                 NotificationNavigator.DEST_FACULTY_REQUESTS -> Screen.FacultyPermissionRequests
@@ -492,8 +502,13 @@ class MainActivity : ComponentActivity() {
                                 NotificationNavigator.DEST_NOTIFICATIONS -> Screen.Notifications
                                 else -> null
                             }
-                            if (target == Screen.StudentRequestDetail || target == Screen.FacultyReviewRequest) {
-                                studentRequestDetailReturnScreen = Screen.MyRequests
+                            if (target == Screen.StudentRequestDetail ||
+                                target == Screen.FacultyReviewRequest ||
+                                target == Screen.HodDashboard
+                            ) {
+                                if (target == Screen.StudentRequestDetail) {
+                                    studentRequestDetailReturnScreen = Screen.MyRequests
+                                }
                                 pendingNotificationEventType = notificationEventType
                                 pendingNotificationRequestId = notificationRequestId
                                 pendingNotificationNavigate = true
@@ -912,9 +927,15 @@ class MainActivity : ComponentActivity() {
                         loggedInProfile?.role?.equals("faculty", ignoreCase = true) == true &&
                         loggedInProfile?.must_change_password != true
 
+                fun isAuthenticatedHod(): Boolean =
+                    accessToken != null &&
+                        loggedInProfile?.role?.equals("hod", ignoreCase = true) == true &&
+                        loggedInProfile?.must_change_password != true
+
                 fun loadFacultyRequestDetail(requestId: String) {
                     val token = accessToken ?: return
                     val isFacultyRole = loggedInProfile?.role?.equals("faculty", ignoreCase = true) == true
+                    val isHodRole = loggedInProfile?.role?.equals("hod", ignoreCase = true) == true
                     val cleanId = requestId.trim()
                     if (cleanId.isEmpty()) {
                         facultyRequestDetail = null
@@ -927,15 +948,21 @@ class MainActivity : ComponentActivity() {
                     facultyDecisionError = null
                     coroutineScope.launch {
                         facultyRepository.getRequestDetail(token, cleanId).onSuccess {
-                            if (isFacultyRole && selectedFacultyRequestId != cleanId) return@onSuccess
+                            val isStale = (isFacultyRole && selectedFacultyRequestId != cleanId) ||
+                                (isHodRole && selectedHodRequestId != null && selectedHodRequestId != cleanId)
+                            if (isStale) return@onSuccess
                             facultyRequestDetail = it
                         }.onFailure { err ->
-                            if (isFacultyRole && selectedFacultyRequestId != cleanId) return@onFailure
+                            val isStale = (isFacultyRole && selectedFacultyRequestId != cleanId) ||
+                                (isHodRole && selectedHodRequestId != null && selectedHodRequestId != cleanId)
+                            if (isStale) return@onFailure
                             if (!handleSessionExpiredIfNeeded(err)) {
                                 facultyDetailError = err.message ?: "Unable to load request details."
                             }
                         }
-                        if (!isFacultyRole || selectedFacultyRequestId == cleanId) {
+                        val isCurrent = (!isFacultyRole || selectedFacultyRequestId == cleanId) &&
+                            (!isHodRole || selectedHodRequestId == null || selectedHodRequestId == cleanId)
+                        if (isCurrent) {
                             isLoadingFacultyDetail = false
                         }
                     }
@@ -958,6 +985,38 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                fun openHodRequestsQueue() {
+                    if (!isAuthenticatedHod()) return
+                    selectedHodRequestId = null
+                    facultyRequestDetail = null
+                    facultyDetailError = null
+                    facultyDecisionError = null
+                    pendingHodOpenRequests = true
+                    currentScreen = Screen.HodDashboard
+                    loadHodDashboard()
+                    loadFacultyRequests()
+                }
+
+                fun openHodRequestDetail(requestId: String?) {
+                    if (!isAuthenticatedHod()) return
+                    val cleanId = requestId?.trim()
+                    facultyRequestDetail = null
+                    facultyDetailError = null
+                    facultyDecisionError = null
+                    pendingHodOpenRequests = true
+                    currentScreen = Screen.HodDashboard
+                    loadHodDashboard()
+                    loadFacultyRequests()
+                    if (cleanId.isNullOrEmpty()) {
+                        selectedHodRequestId = null
+                        isLoadingFacultyDetail = false
+                        facultyDetailError = "This permission request identifier is missing or invalid."
+                    } else {
+                        selectedHodRequestId = cleanId
+                        loadFacultyRequestDetail(cleanId)
+                    }
+                }
+
                 fun navigateFromNotification(
                     eventType: String?,
                     requestId: String?,
@@ -971,6 +1030,20 @@ class MainActivity : ComponentActivity() {
                         requestId = cleanRequestId,
                         userRole = effectiveRole
                     )
+                    if (key == NotificationNavigator.DEST_HOD_REQUEST_DETAIL) {
+                        if (effectiveRole == "hod") {
+                            openHodRequestDetail(cleanRequestId)
+                            return true
+                        }
+                        return false
+                    }
+                    if (key == NotificationNavigator.DEST_HOD_REQUESTS) {
+                        if (effectiveRole == "hod") {
+                            openHodRequestsQueue()
+                            return true
+                        }
+                        return false
+                    }
                     val target = when (key) {
                         NotificationNavigator.DEST_STUDENT_REQUEST_DETAIL -> Screen.StudentRequestDetail
                         NotificationNavigator.DEST_FACULTY_REVIEW_REQUEST -> Screen.FacultyReviewRequest
@@ -1047,8 +1120,8 @@ class MainActivity : ComponentActivity() {
                     val hasReadySession = accessToken != null &&
                         loggedInProfile != null &&
                         loggedInProfile?.must_change_password != true
-                    val isStudentOrFaculty = loggedInProfile?.role?.trim()?.lowercase() in setOf("student", "faculty")
-                    if (hasReadySession && isStudentOrFaculty && pendingNotificationNavigate &&
+                    val isSupportedDeepLinkRole = loggedInProfile?.role?.trim()?.lowercase() in setOf("student", "faculty", "hod")
+                    if (hasReadySession && isSupportedDeepLinkRole && pendingNotificationNavigate &&
                         currentScreen != Screen.Login && currentScreen != Screen.ChangePassword
                     ) {
                         pendingNotificationNavigate = false
@@ -1362,17 +1435,25 @@ class MainActivity : ComponentActivity() {
                         Screen.StudentCrPanel ->
                             currentScreen = Screen.StudentDashBoard
 
-                        // Faculty back navigation
+                        // Faculty / HOD guard back navigation
                         Screen.FacultySectionOverview,
                         Screen.FacultyPermissionRequests,
                         Screen.FacultyLive,
                         Screen.FacultyProfile,
                         Screen.FacultyOverview,
                         Screen.FacultyReports ->
-                            currentScreen = Screen.FacultyDashboard
+                            currentScreen = if (loggedInProfile?.role?.equals("hod", ignoreCase = true) == true) {
+                                Screen.HodDashboard
+                            } else {
+                                Screen.FacultyDashboard
+                            }
 
                         Screen.FacultyReviewRequest ->
-                            currentScreen = Screen.FacultyPermissionRequests
+                            currentScreen = if (loggedInProfile?.role?.equals("hod", ignoreCase = true) == true) {
+                                Screen.HodDashboard
+                            } else {
+                                Screen.FacultyPermissionRequests
+                            }
 
                         // Principal back navigation
                         Screen.PrincipalReviewRequest ->
@@ -2238,9 +2319,31 @@ class MainActivity : ComponentActivity() {
                             hodDeptActivity = hodDeptActivity,
                             isLoadingHodDeptActivity = isLoadingHodDeptActivity,
                             hodDeptActivityError = hodDeptActivityError,
+                            // HOD deep-link / selected request state
+                            selectedRequestId = selectedHodRequestId,
+                            openRequestsQueue = pendingHodOpenRequests,
+                            onDeepLinkConsumed = {
+                                pendingHodOpenRequests = false
+                            },
+                            onClearSelectedRequest = {
+                                selectedHodRequestId = null
+                                facultyRequestDetail = null
+                                facultyDetailError = null
+                                facultyDecisionError = null
+                            },
                             // HOD requests callbacks
                             onLoadHodRequests = { loadFacultyRequests() },
-                            onLoadHodRequestDetail = { loadFacultyRequestDetail(it) },
+                            onLoadHodRequestDetail = { reqId ->
+                                selectedHodRequestId = reqId
+                                facultyRequestDetail = null
+                                loadFacultyRequestDetail(reqId)
+                            },
+                            onNotificationItemClick = { item ->
+                                navigateFromNotification(
+                                    eventType = item.eventType,
+                                    requestId = item.requestId
+                                )
+                            },
                             onHodApproveClick = { reqId, remarks ->
                                 val token = accessToken
                                 if (token != null && !isSubmittingFacultyDecision) {
@@ -2324,11 +2427,17 @@ class MainActivity : ComponentActivity() {
                                         fcmTokenManager.clear()
                                     }
                                 }
+                                pendingNotificationEventType = null
+                                pendingNotificationRequestId = null
+                                pendingNotificationNavigate = false
+                                navigateToNotifications = false
                                 accessToken = null
                                 loggedInProfile = null
                                 loggedInStudentProfile = null
                                 authError = null
                                 passwordChangeError = null
+                                resetHodWorkflowState()
+                                resetFacultyWorkflowState()
                                 currentScreen = Screen.Login
                             },
                         )

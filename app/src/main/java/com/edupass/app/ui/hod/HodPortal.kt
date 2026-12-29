@@ -61,6 +61,11 @@ fun HodPortal(
     hodDeptActivity: PrincipalDepartmentActivityDto? = null,
     isLoadingHodDeptActivity: Boolean = false,
     hodDeptActivityError: String? = null,
+    // HOD deep-link / selected request state
+    selectedRequestId: String? = null,
+    openRequestsQueue: Boolean = false,
+    onDeepLinkConsumed: () -> Unit = {},
+    onClearSelectedRequest: () -> Unit = {},
     // HOD requests callbacks
     onLoadHodRequests: () -> Unit = {},
     onLoadHodRequestDetail: (String) -> Unit = {},
@@ -69,6 +74,7 @@ fun HodPortal(
     onLoadHodDashboard: () -> Unit = {},
     onLoadHodDepartmentActivity: () -> Unit = {},
     onOpenDocumentClick: (String) -> Unit = {},
+    onNotificationItemClick: (com.edupass.app.ui.student.notifications.NotificationItem) -> Unit = {},
     onSignOutClick: () -> Unit = {},
 ) {
     var activeTab by remember { mutableStateOf(HodTab.HOME) }
@@ -76,22 +82,43 @@ fun HodPortal(
     var showRequests by remember { mutableStateOf(false) }
     var selectedRequest by remember { mutableStateOf<FacultyRequestDetailDto?>(null) }
 
+    // Sync deep-link requests queue trigger
+    LaunchedEffect(openRequestsQueue) {
+        if (openRequestsQueue) {
+            showNotifications = false
+            activeTab = HodTab.HOME
+            showRequests = true
+            onDeepLinkConsumed()
+        }
+    }
+
+    // Sync deep-link or list-tapped request id
+    LaunchedEffect(selectedRequestId) {
+        if (selectedRequestId != null) {
+            showNotifications = false
+            activeTab = HodTab.HOME
+        }
+    }
+
     // Sync hodRequestDetail prop into local state so ReviewRequestScreen can show
     LaunchedEffect(hodRequestDetail) {
         selectedRequest = hodRequestDetail
     }
 
+    val isShowingReviewDetail = selectedRequestId != null || selectedRequest != null
+
     // BackHandler priority: notifications overlay > review detail > requests list > tab navigation
     BackHandler(enabled = showNotifications) {
         showNotifications = false
     }
-    BackHandler(enabled = selectedRequest != null && !showNotifications) {
+    BackHandler(enabled = isShowingReviewDetail && !showNotifications) {
         selectedRequest = null
+        onClearSelectedRequest()
     }
-    BackHandler(enabled = showRequests && selectedRequest == null && !showNotifications) {
+    BackHandler(enabled = showRequests && !isShowingReviewDetail && !showNotifications) {
         showRequests = false
     }
-    BackHandler(enabled = activeTab != HodTab.HOME && showRequests == false && selectedRequest == null && !showNotifications) {
+    BackHandler(enabled = activeTab != HodTab.HOME && !showRequests && !isShowingReviewDetail && !showNotifications) {
         activeTab = HodTab.HOME
     }
 
@@ -100,12 +127,14 @@ fun HodPortal(
                 accessToken = accessToken,
                 onBackClick = { showNotifications = false },
                 onNotificationHeaderClick = { showNotifications = false },
-                onNotificationItemClick = { _ ->
-                    // Keep interaction inside HOD — never navigate to Student screens
+                onNotificationItemClick = { item ->
+                    showNotifications = false
+                    onNotificationItemClick(item)
                 }
             )
-        } else if (selectedRequest != null) {
-            val detail = selectedRequest
+        } else if (isShowingReviewDetail) {
+            val detail = selectedRequest?.takeIf { selectedRequestId == null || it.id == selectedRequestId }
+            val retryRequestId = selectedRequestId ?: detail?.id
             ReviewRequestScreen(
                 detail = detail,
                 isLoading = isLoadingHodDetail,
@@ -113,10 +142,11 @@ fun HodPortal(
                 isSubmitting = isSubmittingHodDecision,
                 decisionError = hodDecisionError,
                 onRetryClick = {
-                    detail?.id?.let { onLoadHodRequestDetail(it) }
+                    retryRequestId?.let { onLoadHodRequestDetail(it) }
                 },
                 onBackClick = {
                     selectedRequest = null
+                    onClearSelectedRequest()
                 },
                 onOpenDocumentClick = { doc ->
                     val url = doc.signed_url
@@ -126,18 +156,16 @@ fun HodPortal(
                 },
                 onApproveClick = { remarks ->
                     val token = accessToken
-                    if (token != null && !isSubmittingHodDecision) {
-                        selectedRequest?.id?.let { reqId: String ->
-                            onHodApproveClick(reqId, remarks)
-                        }
+                    val targetId = selectedRequest?.id ?: selectedRequestId
+                    if (token != null && !isSubmittingHodDecision && targetId != null) {
+                        onHodApproveClick(targetId, remarks)
                     }
                 },
                 onRejectClick = { reason ->
                     val token = accessToken
-                    if (token != null && !isSubmittingHodDecision) {
-                        selectedRequest?.id?.let { reqId: String ->
-                            onHodRejectClick(reqId, reason)
-                        }
+                    val targetId = selectedRequest?.id ?: selectedRequestId
+                    if (token != null && !isSubmittingHodDecision && targetId != null) {
+                        onHodRejectClick(targetId, reason)
                     }
                 },
             )

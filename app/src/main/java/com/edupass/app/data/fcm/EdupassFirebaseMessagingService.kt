@@ -13,6 +13,7 @@ import com.edupass.app.MainActivity
 import com.edupass.app.R
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Handles Firebase Cloud Messaging events:
@@ -26,6 +27,10 @@ import com.google.firebase.messaging.RemoteMessage
 class EdupassFirebaseMessagingService : FirebaseMessagingService() {
 
     private val TAG = "EdupassFcmService"
+
+    companion object {
+        private val notificationRequestCode = AtomicInteger(1000)
+    }
 
     override fun onNewToken(token: String) {
         super.onNewToken(token)
@@ -59,9 +64,12 @@ class EdupassFirebaseMessagingService : FirebaseMessagingService() {
         val eventType = message.data["event_type"]
         val requestId = message.data["request_id"]
 
-        // Tap opens the app; MainActivity inspects the intent and navigates to NotificationsScreen
+        // Tap opens the app; MainActivity inspects the intent and navigates to the target screen.
+        val notifId = notificationId()
         val openIntent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra("from_notification", true)
             clickAction?.let { putExtra("click_action", it) }
             eventType?.let { putExtra("event_type", it) }
@@ -69,13 +77,13 @@ class EdupassFirebaseMessagingService : FirebaseMessagingService() {
         }
         val pendingIntent = PendingIntent.getActivity(
             this,
-            0,
+            notifId,
             openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
         NotificationManagerCompat.from(this).notify(
-            notificationId(),
+            notifId,
             NotificationCompat.Builder(this, channelId)
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .setContentTitle(title)
@@ -119,8 +127,8 @@ class EdupassFirebaseMessagingService : FirebaseMessagingService() {
     }
 
     private fun notificationId(): Int {
-        // Use a simple incrementing ID so multiple notifications are shown separately
-        return (System.currentTimeMillis() % 100000).toInt()
+        // Unique monotonically increasing ID so concurrent notifications never overwrite each other.
+        return notificationRequestCode.incrementAndGet() and 0x7FFFFFFF
     }
 
     private fun getStringResource(resId: Int, default: String): String {
