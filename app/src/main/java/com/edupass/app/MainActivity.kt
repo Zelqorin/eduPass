@@ -27,7 +27,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import com.edupass.app.data.auth.PersistedSession
+import com.edupass.app.data.auth.SessionManager
+import com.edupass.app.data.auth.SessionRestoreResult
 import com.edupass.app.data.fcm.FcmTokenManager
+import com.edupass.app.data.remote.ApiClient
 import com.edupass.app.data.remote.dto.ActivePassDto
 import com.edupass.app.data.remote.dto.CrRequestDto
 import com.edupass.app.data.remote.dto.CrSectionSummaryDto
@@ -229,6 +233,9 @@ class MainActivity : ComponentActivity() {
         val notificationRequestId = intent.getStringExtra("request_id")
         val navigateFromNotification = hasNotificationTapExtra(intent)
 
+        val sessionManager = SessionManager.get(applicationContext)
+        ApiClient.attachSessionManager(sessionManager)
+
         setContent {
             EduPassTheme(darkTheme = false) {
 
@@ -277,13 +284,23 @@ class MainActivity : ComponentActivity() {
                 }
 
                 var navigateToNotifications by remember {
+                    mutableStateOf(false)
+                }
+
+                // Pending notification tap data preserved through session restoration and login
+                var pendingNotificationEventType by remember {
+                    mutableStateOf(if (navigateFromNotification) notificationEventType else null)
+                }
+                var pendingNotificationRequestId by remember {
+                    mutableStateOf(if (navigateFromNotification) notificationRequestId else null)
+                }
+                var pendingNotificationNavigate by remember {
                     mutableStateOf(navigateFromNotification)
                 }
 
-                // Pending notification tap data preserved through login for cold-start
-                var pendingNotificationEventType by remember { mutableStateOf<String?>(null) }
-                var pendingNotificationRequestId by remember { mutableStateOf<String?>(null) }
-                var pendingNotificationNavigate by remember { mutableStateOf(false) }
+                var isSessionRestoring by remember {
+                    mutableStateOf(true)
+                }
 
                 var currentScreen by remember {
                     mutableStateOf(Screen.Splash)
@@ -565,54 +582,76 @@ class MainActivity : ComponentActivity() {
                     principalActivityMonth = null
                 }
 
-                LaunchedEffect(navigateToNotifications) {
-                    if (navigateToNotifications) {
-                        navigateToNotifications = false
-                        // Cold-start push tap: do not navigate directly to a dashboard
-                        // without a restored authenticated session.
-                        if (accessToken != null && loggedInProfile != null && loggedInProfile?.must_change_password != true) {
-                            val role = loggedInProfile?.role?.trim()?.lowercase()
-                            val key = NotificationNavigator.destinationKey(
-                                eventType = notificationEventType,
-                                requestId = notificationRequestId,
-                                userRole = role
-                            )
-                            val target = when (key) {
-                                NotificationNavigator.DEST_STUDENT_REQUEST_DETAIL -> Screen.StudentRequestDetail
-                                NotificationNavigator.DEST_FACULTY_REVIEW_REQUEST -> Screen.FacultyReviewRequest
-                                NotificationNavigator.DEST_HOD_REQUEST_DETAIL,
-                                NotificationNavigator.DEST_HOD_REQUESTS -> Screen.HodDashboard
-                                NotificationNavigator.DEST_PASSES -> Screen.Passes
-                                NotificationNavigator.DEST_MY_REQUESTS -> Screen.MyRequests
-                                NotificationNavigator.DEST_FACULTY_REQUESTS -> Screen.FacultyPermissionRequests
-                                NotificationNavigator.DEST_PRINCIPAL_APPROVALS -> Screen.PrincipalPendingApprovals
-                                NotificationNavigator.DEST_NOTIFICATIONS -> if (role == "faculty") Screen.FacultyNotifications else Screen.Notifications
-                                else -> null
-                            }
-                            if (target == Screen.StudentRequestDetail ||
-                                target == Screen.FacultyReviewRequest ||
-                                target == Screen.HodDashboard
-                            ) {
-                                if (target == Screen.StudentRequestDetail) {
-                                    studentRequestDetailReturnScreen = Screen.MyRequests
-                                }
-                                pendingNotificationEventType = notificationEventType
-                                pendingNotificationRequestId = notificationRequestId
-                                pendingNotificationNavigate = true
-                            } else if (target != null) {
-                                currentScreen = target
-                                if (target == Screen.Passes || target == Screen.MyRequests) {
-                                    selectedPassRequestId = notificationRequestId?.trim()?.takeIf { it.isNotEmpty() }
-                                }
-                                if (target == Screen.FacultyPermissionRequests) {
-                                    selectedFacultyRequestId = notificationRequestId?.trim()?.takeIf { it.isNotEmpty() }
-                                }
-                            }
+                fun applySessionToMemory(session: PersistedSession) {
+                    accessToken = session.accessToken
+                    loggedInProfile = session.profile
+                    loggedInStudentProfile = session.studentProfile
+                    if (session.profile.role.equals("student", ignoreCase = true)) {
+                        loggedInStudentRoll = session.profile.college_id.trim().uppercase()
+                    }
+                    fcmTokenManager.setAccessToken(session.accessToken)
+                }
+
+                fun clearInMemorySessionAndWorkflows() {
+                    accessToken = null
+                    loggedInProfile = null
+                    loggedInStudentProfile = null
+                    loggedInStudentRoll = ""
+                    authError = null
+                    passwordChangeError = null
+                    resetStudentWorkflowState()
+                    resetFacultyWorkflowState()
+                    resetPrincipalWorkflowState()
+                    resetHodWorkflowState()
+                }
+
+                fun performLogout(resetWorkflows: () -> Unit = {}) {
+                    val currentAccessToken = accessToken
+                    val currentFcmToken = fcmTokenManager.getCurrentToken()
+                    sessionManager.clearSessionSync()
+                    pendingNotificationEventType = null
+                    pendingNotificationRequestId = null
+                    pendingNotificationNavigate = false
+                    navigateToNotifications = false
+                    accessToken = null
+                    loggedInProfile = null
+                    loggedInStudentProfile = null
+                    loggedInStudentRoll = ""
+                    authError = null
+                    passwordChangeError = null
+                    resetWorkflows()
+                    currentScreen = Screen.Login
+
+                    coroutineScope.launch {
+                        if (currentAccessToken != null && currentFcmToken != null) {
+                            fcmTokenManager.unregister(currentAccessToken)
                         } else {
-                            // No valid session: preserve notification data and go to login.
-                            pendingNotificationEventType = notificationEventType
-                            pendingNotificationRequestId = notificationRequestId
-                            pendingNotificationNavigate = true
+                            fcmTokenManager.clear()
+                        }
+                    }
+                }
+
+                // Keep in-memory accessToken in sync when OkHttp refreshes tokens transparently.
+                LaunchedEffect(sessionManager) {
+                    sessionManager.currentSession.collect { session ->
+                        if (session != null && accessToken != null && session.accessToken != accessToken) {
+                            accessToken = session.accessToken
+                            loggedInProfile = session.profile
+                            fcmTokenManager.setAccessToken(session.accessToken)
+                        }
+                    }
+                }
+
+                // Redirect to login only on unrecoverable auth failure (e.g. revoked refresh token).
+                LaunchedEffect(sessionManager) {
+                    sessionManager.unrecoverableAuthFailure.collect {
+                        if (currentScreen != Screen.Splash && currentScreen != Screen.Login) {
+                            clearInMemorySessionAndWorkflows()
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Session expired. Please sign in again.",
+                                Toast.LENGTH_LONG
+                            ).show()
                             currentScreen = Screen.Login
                         }
                     }
@@ -620,20 +659,18 @@ class MainActivity : ComponentActivity() {
 
                 fun handleSessionExpiredIfNeeded(error: Throwable): Boolean {
                     if (error is SessionExpiredException) {
-                        accessToken = null
-                        loggedInProfile = null
-                        loggedInStudentProfile = null
-                        resetStudentWorkflowState()
-                        resetFacultyWorkflowState()
-                        resetPrincipalWorkflowState()
-                        resetHodWorkflowState()
-                        Toast.makeText(
-                            this@MainActivity,
-                            error.message ?: "Session expired. Please sign in again.",
-                            Toast.LENGTH_LONG
-                        ).show()
-                        currentScreen = Screen.Login
-                        return true
+                        // Only force logout when SessionManager confirmed no recoverable session remains.
+                        // Transient refresh failures (e.g. offline/5xx) keep the stored session intact.
+                        if (sessionManager.currentSession.value == null) {
+                            clearInMemorySessionAndWorkflows()
+                            Toast.makeText(
+                                this@MainActivity,
+                                error.message ?: "Session expired. Please sign in again.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                            currentScreen = Screen.Login
+                            return true
+                        }
                     }
                     return false
                 }
@@ -1374,7 +1411,12 @@ class MainActivity : ComponentActivity() {
                 onNotificationTapReceived = { newIntent ->
                     val newEventType = newIntent.getStringExtra("event_type")
                     val newRequestId = newIntent.getStringExtra("request_id")
-                    if (accessToken != null && loggedInProfile != null && loggedInProfile?.must_change_password != true) {
+                    if (isSessionRestoring || currentScreen == Screen.Splash) {
+                        // Preserve notification data while startup session restoration completes.
+                        pendingNotificationEventType = newEventType
+                        pendingNotificationRequestId = newRequestId
+                        pendingNotificationNavigate = true
+                    } else if (accessToken != null && loggedInProfile != null && loggedInProfile?.must_change_password != true) {
                         navigateFromNotification(
                             eventType = newEventType,
                             requestId = newRequestId,
@@ -1391,13 +1433,13 @@ class MainActivity : ComponentActivity() {
                     navigateToNotifications = false
                 }
 
-                LaunchedEffect(isStudentSession, loggedInProfile?.role, accessToken, pendingNotificationNavigate) {
+                LaunchedEffect(isStudentSession, loggedInProfile?.role, accessToken, pendingNotificationNavigate, currentScreen) {
                     val hasReadySession = accessToken != null &&
                         loggedInProfile != null &&
                         loggedInProfile?.must_change_password != true
-                    val isSupportedDeepLinkRole = loggedInProfile?.role?.trim()?.lowercase() in setOf("student", "faculty", "hod")
+                    val isSupportedDeepLinkRole = loggedInProfile?.role?.trim()?.lowercase() in setOf("student", "faculty", "hod", "principal")
                     if (hasReadySession && isSupportedDeepLinkRole && pendingNotificationNavigate &&
-                        currentScreen != Screen.Login && currentScreen != Screen.ChangePassword
+                        currentScreen != Screen.Splash && currentScreen != Screen.Login && currentScreen != Screen.ChangePassword
                     ) {
                         pendingNotificationNavigate = false
                         val pendingEventType = pendingNotificationEventType
@@ -1821,8 +1863,76 @@ class MainActivity : ComponentActivity() {
                         SplashScreen()
 
                         LaunchedEffect(Unit) {
-                            delay(2000)
-                            currentScreen = Screen.Login
+                            val startTimeMs = System.currentTimeMillis()
+                            val restoreResult = sessionManager.restoreSession()
+                            val restoredSession = when (restoreResult) {
+                                is SessionRestoreResult.Restored -> restoreResult.session
+                                is SessionRestoreResult.TransientError -> restoreResult.session
+                                SessionRestoreResult.NoSession,
+                                SessionRestoreResult.AuthFailed -> null
+                            }
+
+                            // Keep a brief splash on normal launch; skip extra wait on notification tap.
+                            if (!pendingNotificationNavigate) {
+                                val elapsed = System.currentTimeMillis() - startTimeMs
+                                val remaining = 1200L - elapsed
+                                if (remaining > 0) delay(remaining)
+                            }
+
+                            isSessionRestoring = false
+
+                            if (restoredSession == null) {
+                                currentScreen = Screen.Login
+                                return@LaunchedEffect
+                            }
+
+                            val actualRole = restoredSession.profile.role.trim().lowercase()
+                            val supportedRoles = setOf("student", "faculty", "hod", "principal")
+                            if (actualRole !in supportedRoles) {
+                                sessionManager.clearSession()
+                                currentScreen = Screen.Login
+                                return@LaunchedEffect
+                            }
+
+                            applySessionToMemory(restoredSession)
+
+                            if (restoreResult is SessionRestoreResult.Restored) {
+                                coroutineScope.launch {
+                                    fcmTokenManager.registerAfterLogin(restoredSession.accessToken)
+                                }
+                            }
+
+                            if (restoredSession.mustChangePassword || restoredSession.profile.must_change_password) {
+                                currentScreen = Screen.ChangePassword
+                                return@LaunchedEffect
+                            }
+
+                            val defaultScreen = when (actualRole) {
+                                "student" -> Screen.StudentDashBoard
+                                "faculty" -> Screen.FacultyDashboard
+                                "hod" -> Screen.HodDashboard
+                                "principal" -> Screen.PrincipalDashboard
+                                else -> Screen.Login
+                            }
+
+                            if (pendingNotificationNavigate) {
+                                pendingNotificationNavigate = false
+                                val pendingEventType = pendingNotificationEventType
+                                val pendingRequestId = pendingNotificationRequestId
+                                pendingNotificationEventType = null
+                                pendingNotificationRequestId = null
+                                val handled = navigateFromNotification(
+                                    eventType = pendingEventType,
+                                    requestId = pendingRequestId,
+                                    roleOverride = actualRole,
+                                    returnToForStudent = Screen.MyRequests
+                                )
+                                if (!handled) {
+                                    currentScreen = defaultScreen
+                                }
+                            } else {
+                                currentScreen = defaultScreen
+                            }
                         }
                     }
 
@@ -1856,13 +1966,6 @@ class MainActivity : ComponentActivity() {
 
                                             val supportedRoles =
                                                 setOf("student", "faculty", "hod", "principal")
-                                        // Register FCM token after successful authentication
-                                        fcmTokenManager.setAccessToken(auth.accessToken)
-                                        fcmTokenManager.registerAfterLogin(auth.accessToken)
-
-                                        val role = auth.profile.role
-                                            .trim()
-                                            .lowercase()
 
                                             // Unsupported mobile role (e.g. Admin): discard session,
                                             // stay on Login, never reveal a matched dashboard.
@@ -1886,16 +1989,20 @@ class MainActivity : ComponentActivity() {
                                                 return@onSuccess
                                             }
 
-                                            accessToken = auth.accessToken
-                                            loggedInProfile = auth.profile
-                                            loggedInStudentProfile = auth.studentProfile
+                                            val persistedSession = PersistedSession(
+                                                accessToken = auth.accessToken,
+                                                refreshToken = auth.refreshToken,
+                                                tokenType = auth.tokenType,
+                                                expiresAtEpochSeconds = auth.expiresAtEpochSeconds,
+                                                mustChangePassword = auth.mustChangePassword || auth.profile.must_change_password,
+                                                profile = auth.profile,
+                                                studentProfile = auth.studentProfile
+                                            )
+                                            sessionManager.saveSession(persistedSession)
+                                            applySessionToMemory(persistedSession)
 
-                                            if (actualRole == "student") {
-                                                loggedInStudentRoll =
-                                                    auth.profile.college_id
-                                                        .trim()
-                                                        .uppercase()
-                                            }
+                                            // Register FCM token after role validation succeeds.
+                                            fcmTokenManager.registerAfterLogin(auth.accessToken)
 
                                             if (
                                                 auth.mustChangePassword ||
@@ -1992,6 +2099,7 @@ class MainActivity : ComponentActivity() {
                                             )
 
                                         result.onSuccess {
+                                            sessionManager.updateMustChangePassword(false)
 
                                             loggedInProfile =
                                                 loggedInProfile?.copy(
@@ -2497,23 +2605,10 @@ class MainActivity : ComponentActivity() {
                             },
 
                             onSignOutClick = {
-                                coroutineScope.launch {
-                                    val currentAccessToken = accessToken
-                                    val currentFcmToken = fcmTokenManager.getCurrentToken()
-                                    if (currentAccessToken != null && currentFcmToken != null) {
-                                        fcmTokenManager.unregister(currentAccessToken)
-                                    } else {
-                                        fcmTokenManager.clear()
-                                    }
+                                performLogout {
+                                    resetStudentWorkflowState()
+                                    resetHodWorkflowState()
                                 }
-                                accessToken = null
-                                loggedInProfile = null
-                                loggedInStudentProfile = null
-                                authError = null
-                                passwordChangeError = null
-                                resetStudentWorkflowState()
-                                resetHodWorkflowState()
-                                currentScreen = Screen.Login
                             },
 
                             onNotificationPreferencesClick = {
@@ -2828,26 +2923,9 @@ class MainActivity : ComponentActivity() {
                                 }
                             },
                             onSignOutClick = {
-                                coroutineScope.launch {
-                                    val currentAccessToken = accessToken
-                                    val currentFcmToken = fcmTokenManager.getCurrentToken()
-                                    if (currentAccessToken != null && currentFcmToken != null) {
-                                        fcmTokenManager.unregister(currentAccessToken)
-                                    } else {
-                                        fcmTokenManager.clear()
-                                    }
+                                performLogout {
+                                    resetHodWorkflowState()
                                 }
-                                pendingNotificationEventType = null
-                                pendingNotificationRequestId = null
-                                pendingNotificationNavigate = false
-                                navigateToNotifications = false
-                                accessToken = null
-                                loggedInProfile = null
-                                loggedInStudentProfile = null
-                                authError = null
-                                passwordChangeError = null
-                                resetHodWorkflowState()
-                                currentScreen = Screen.Login
                             },
                         )
                     }
@@ -3196,21 +3274,10 @@ class MainActivity : ComponentActivity() {
                                 department = deptName,
                                 sectionsSummary = sectionsSummary,
                                 onSignOutClick = {
-                                    coroutineScope.launch {
-                                        val currentAccessToken = accessToken
-                                        val currentFcmToken = fcmTokenManager.getCurrentToken()
-                                        if (currentAccessToken != null && currentFcmToken != null) {
-                                            fcmTokenManager.unregister(currentAccessToken)
-                                        } else {
-                                            fcmTokenManager.clear()
-                                        }
+                                    performLogout {
+                                        resetFacultyWorkflowState()
+                                        resetHodWorkflowState()
                                     }
-                                    accessToken = null
-                                    loggedInProfile = null
-                                    authError = null
-                                    resetFacultyWorkflowState()
-                                    resetHodWorkflowState()
-                                    currentScreen = Screen.Login
                                 },
                                 onHomeTabClick = {
                                     currentScreen = Screen.FacultyDashboard
@@ -3533,21 +3600,10 @@ class MainActivity : ComponentActivity() {
                             },
                             onHelpSupportClick = openSupportEmail,
                             onSignOutClick = {
-                                coroutineScope.launch {
-                                    val currentAccessToken = accessToken
-                                    val currentFcmToken = fcmTokenManager.getCurrentToken()
-                                    if (currentAccessToken != null && currentFcmToken != null) {
-                                        fcmTokenManager.unregister(currentAccessToken)
-                                    } else {
-                                        fcmTokenManager.clear()
-                                    }
+                                performLogout {
+                                    resetPrincipalWorkflowState()
+                                    resetHodWorkflowState()
                                 }
-                                accessToken = null
-                                loggedInProfile = null
-                                authError = null
-                                resetPrincipalWorkflowState()
-                                resetHodWorkflowState()
-                                currentScreen = Screen.Login
                             },
                             onHomeTabClick = {
                                 currentScreen = Screen.PrincipalDashboard

@@ -25,6 +25,7 @@ import com.edupass.app.data.remote.dto.FacultySectionDto
 import com.edupass.app.data.remote.dto.FacultySectionStudentDto
 import com.edupass.app.data.remote.dto.LoginRequest
 import com.edupass.app.data.remote.dto.LoginResponse
+import com.edupass.app.data.remote.dto.RefreshRequest
 import com.edupass.app.data.remote.dto.PermissionCreateRequest
 import com.edupass.app.data.remote.dto.PermissionCreateResponse
 import com.edupass.app.data.remote.dto.PermissionDocumentDto
@@ -54,6 +55,11 @@ interface ApiService {
     @POST("api/v1/auth/login")
     suspend fun login(
         @Body request: LoginRequest
+    ): LoginResponse
+
+    @POST("api/v1/auth/refresh")
+    suspend fun refreshSession(
+        @Body request: RefreshRequest
     ): LoginResponse
 
     @GET("api/v1/users/me")

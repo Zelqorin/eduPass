@@ -9,5 +9,6 @@ data class AuthResult(
     val tokenType: String,
     val mustChangePassword: Boolean,
     val profile: UserProfile,
-    val studentProfile: StudentProfile? = null
+    val studentProfile: StudentProfile? = null,
+    val expiresAtEpochSeconds: Long? = null
 )
