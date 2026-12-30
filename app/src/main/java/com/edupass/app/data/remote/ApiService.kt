@@ -308,4 +308,10 @@ interface ApiService {
     suspend fun markAllNotificationsRead(
         @Header("Authorization") authorization: String
     )
+
+    // Permanently delete all notifications for the authenticated user
+    @DELETE("api/v1/notifications/")
+    suspend fun clearAllNotifications(
+        @Header("Authorization") authorization: String
+    )
 }

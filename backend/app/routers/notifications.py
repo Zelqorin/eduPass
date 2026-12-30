@@ -28,6 +28,23 @@ def get_notifications(
     return query.execute().data
 
 
+@router.delete("/")
+def clear_all_notifications(
+    user: dict = Depends(require_roles(
+        "student", "faculty", "hod", "principal", "admin"
+    )),
+):
+    """Permanently delete all notifications belonging to the authenticated user."""
+    (
+        admin_supabase.table("notifications")
+        .delete()
+        .eq("user_id", user["id"])
+        .execute()
+    )
+
+    return {"message": "All notifications cleared"}
+
+
 @router.patch("/read-all")
 def mark_all_read(
     user: dict = Depends(require_roles(

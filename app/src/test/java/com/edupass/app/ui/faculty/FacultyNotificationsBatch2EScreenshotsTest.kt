@@ -94,7 +94,7 @@ class FacultyNotificationsBatch2EScreenshotsTest {
     @Test
     fun capturePopulatedGroupedNotificationsAndVerifyInteractions() {
         var clickedNotification: NotificationDto? = null
-        var markAllClicked = false
+        var clearAllClicked = false
         var backClicked = false
 
         // Unit verification of grouping and timestamp formatting
@@ -127,7 +127,7 @@ class FacultyNotificationsBatch2EScreenshotsTest {
                         notifications = sampleNotifications,
                         todayOverride = fixedToday,
                         onBackClick = { backClicked = true },
-                        onMarkAllReadClick = { markAllClicked = true },
+                        onClearAllClick = { clearAllClicked = true },
                         onNotificationClick = { clickedNotification = it }
                     )
                 }
@@ -144,8 +144,8 @@ class FacultyNotificationsBatch2EScreenshotsTest {
         composeRule.onNodeWithText("New permission request").performClick()
         assertEquals("n-1", clickedNotification?.id)
 
-        composeRule.onNodeWithText("Mark all read").performClick()
-        assertTrue(markAllClicked)
+        composeRule.onNodeWithText("Clear all").performClick()
+        assertTrue(clearAllClicked)
 
         composeRule.onNodeWithContentDescription("Back").performClick()
         assertTrue(backClicked)

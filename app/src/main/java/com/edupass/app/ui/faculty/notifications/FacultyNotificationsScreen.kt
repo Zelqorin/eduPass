@@ -15,9 +15,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -62,11 +64,13 @@ import com.edupass.app.ui.theme.EduPassDimens
 import com.edupass.app.ui.theme.EduPassInfoBg
 import com.edupass.app.ui.theme.EduPassInfoBorder
 import com.edupass.app.ui.theme.EduPassNeutralSoft
+import com.edupass.app.ui.theme.EduPassRed
 import com.edupass.app.ui.theme.EduPassSuccess
 import com.edupass.app.ui.theme.EduPassSuccessSoft
 import com.edupass.app.ui.theme.EduPassTheme
 import com.edupass.app.ui.theme.EduPassWarning
 import com.edupass.app.ui.theme.EduPassWarningSoft
+import com.edupass.app.ui.theme.EduPassWhite
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneId
@@ -133,11 +137,11 @@ private fun extractContextLine(dto: NotificationDto): String? {
         .ifBlank { null }
 }
 
-private fun isNavigableForFaculty(dto: NotificationDto): Boolean {
+private fun isNavigableForRole(dto: NotificationDto, userRole: String): Boolean {
     val dest = NotificationNavigator.destinationKey(
         eventType = dto.event_type,
         requestId = dto.request_id,
-        userRole = "faculty"
+        userRole = userRole
     )
     return dest != null && dest != NotificationNavigator.DEST_NOTIFICATIONS
 }
@@ -147,13 +151,16 @@ fun FacultyNotificationsScreen(
     modifier: Modifier = Modifier,
     notifications: List<NotificationDto> = emptyList(),
     isLoading: Boolean = false,
+    isClearingAll: Boolean = false,
     errorMessage: String? = null,
+    userRole: String = "faculty",
     todayOverride: LocalDate = LocalDate.now(ZoneId.systemDefault()),
     onBackClick: () -> Unit = {},
     onRetryClick: () -> Unit = {},
-    onMarkAllReadClick: () -> Unit = {},
+    onClearAllClick: () -> Unit = {},
     onNotificationClick: (NotificationDto) -> Unit = {}
 ) {
+    val isStudent = userRole.equals("student", ignoreCase = true)
     val listState = rememberLazyListState()
     val showStickyDivider by remember {
         derivedStateOf { listState.canScrollBackward }
@@ -181,7 +188,7 @@ fun FacultyNotificationsScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            // Sticky Header: Compact title + unread count + Mark all read
+            // Sticky Header: Compact title + unread count + Clear all
             Surface(
                 color = FacultyColors.Background,
                 modifier = Modifier.fillMaxWidth()
@@ -198,18 +205,41 @@ fun FacultyNotificationsScreen(
                             ),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(EduPassInfoBg),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Image(
-                                imageVector = FacultyIcons.Bell(EduPassBlue),
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
+                        Box(contentAlignment = Alignment.Center) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(EduPassInfoBg),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Image(
+                                    imageVector = FacultyIcons.Bell(EduPassBlue),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            if (!isLoading && errorMessage == null && unreadCount > 0) {
+                                val badgeText = if (unreadCount > 99) "99+" else unreadCount.toString()
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .offset(x = 5.dp, y = (-5).dp)
+                                        .defaultMinSize(minWidth = 17.dp, minHeight = 17.dp)
+                                        .clip(CircleShape)
+                                        .background(EduPassRed)
+                                        .padding(horizontal = 4.dp)
+                                ) {
+                                    Text(
+                                        text = badgeText,
+                                        color = EduPassWhite,
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
                         }
                         Spacer(modifier = Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
@@ -235,20 +265,22 @@ fun FacultyNotificationsScreen(
                             )
                         }
 
-                        if (!isLoading && errorMessage == null && unreadCount > 0) {
+                        if (!isLoading && errorMessage == null && notifications.isNotEmpty()) {
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Mark all read",
-                                color = EduPassBlue,
+                                text = if (isClearingAll) "Clearing..." else "Clear all",
+                                color = Color(0xFFB91C1C),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier
                                     .clip(CircleShape)
-                                    .background(EduPassInfoBg)
+                                    .background(FacultyColors.RedSoft)
+                                    .alpha(if (isClearingAll) 0.6f else 1f)
                                     .clickable(
+                                        enabled = !isClearingAll,
                                         role = Role.Button,
-                                        onClickLabel = "Mark all notifications as read",
-                                        onClick = onMarkAllReadClick
+                                        onClickLabel = "Clear all notifications",
+                                        onClick = onClearAllClick
                                     )
                                     .padding(horizontal = 11.dp, vertical = 6.dp)
                             )
@@ -296,7 +328,11 @@ fun FacultyNotificationsScreen(
                         item(key = "notif-empty") {
                             EduPassEmptyState(
                                 title = "No notifications yet",
-                                message = "You will see new permission requests and reminders here."
+                                message = if (isStudent) {
+                                    "You will see new permission updates here."
+                                } else {
+                                    "You will see new permission requests and reminders here."
+                                }
                             )
                         }
                     }
@@ -317,6 +353,7 @@ fun FacultyNotificationsScreen(
                             ) { dto ->
                                 FacultyNotificationCard(
                                     notification = dto,
+                                    userRole = userRole,
                                     today = todayOverride,
                                     onClick = { onNotificationClick(dto) }
                                 )
@@ -367,17 +404,19 @@ private fun eventIconStyle(eventType: String?, isRead: Boolean): EventIconStyle 
 @Composable
 private fun FacultyNotificationCard(
     notification: NotificationDto,
+    userRole: String,
     today: LocalDate,
     onClick: () -> Unit
 ) {
     val isUnread = !notification.is_read
+    val isStudent = userRole.equals("student", ignoreCase = true)
     val iconStyle = eventIconStyle(notification.event_type, notification.is_read)
     val contextLine = remember(notification.data) { extractContextLine(notification) }
     val timestampText = remember(notification.created_at, today) {
         formatNotificationTimestamp(notification.created_at, today)
     }
-    val hasDeepLink = remember(notification.event_type, notification.request_id) {
-        isNavigableForFaculty(notification)
+    val hasDeepLink = remember(notification.event_type, notification.request_id, userRole) {
+        isNavigableForRole(notification, userRole)
     }
 
     val cardShape = RoundedCornerShape(16.dp)
@@ -481,7 +520,7 @@ private fun FacultyNotificationCard(
                     if (hasDeepLink) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = "Review",
+                                text = if (isStudent) "View" else "Review",
                                 color = if (isUnread) EduPassBlue else FacultyColors.Slate,
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.SemiBold

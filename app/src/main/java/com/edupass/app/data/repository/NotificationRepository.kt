@@ -70,6 +70,20 @@ open class NotificationRepository {
         )
     }
 
+    /**
+     * Permanently deletes all notifications for the authenticated user from the database.
+     *
+     * @param accessToken the Supabase access token (Bearer)
+     * @return [Result.success] on success, or [Result.failure] on error
+     */
+    open suspend fun clearAll(
+        accessToken: String
+    ): Result<Unit> = safeApiCall {
+        api.clearAllNotifications(
+            authorization = bearer(accessToken)
+        )
+    }
+
     private fun bearer(accessToken: String): String = "Bearer $accessToken"
 
     private suspend fun <T> safeApiCall(block: suspend () -> T): Result<T> {

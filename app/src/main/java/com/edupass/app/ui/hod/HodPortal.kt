@@ -75,6 +75,7 @@ fun HodPortal(
     onLoadHodDepartmentActivity: () -> Unit = {},
     onOpenDocumentClick: (String) -> Unit = {},
     onNotificationItemClick: (com.edupass.app.ui.student.notifications.NotificationItem) -> Unit = {},
+    onUnreadCountChanged: (Int) -> Unit = {},
     onSignOutClick: () -> Unit = {},
 ) {
     var activeTab by remember { mutableStateOf(HodTab.HOME) }
@@ -126,8 +127,10 @@ fun HodPortal(
     if (showNotifications) {
             NotificationsScreen(
                 accessToken = accessToken,
+                userRole = "hod",
                 onBackClick = { showNotifications = false },
                 onNotificationHeaderClick = { showNotifications = false },
+                onUnreadCountChanged = onUnreadCountChanged,
                 onNotificationItemClick = { item ->
                     showNotifications = false
                     onNotificationItemClick(item)

@@ -21,12 +21,15 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import com.edupass.app.ui.components.LocalUnreadNotificationCount
 import com.edupass.app.data.auth.PersistedSession
 import com.edupass.app.data.auth.SessionManager
 import com.edupass.app.data.auth.SessionRestoreResult
@@ -445,8 +448,10 @@ class MainActivity : ComponentActivity() {
                 var facultyOutsideError by remember { mutableStateOf<String?>(null) }
 
                 val notificationRepository = remember { NotificationRepository() }
+                var unreadNotificationCount by remember { mutableIntStateOf(0) }
                 var facultyNotifications by remember { mutableStateOf<List<NotificationDto>>(emptyList()) }
                 var isLoadingFacultyNotifications by remember { mutableStateOf(false) }
+                var isClearingFacultyNotifications by remember { mutableStateOf(false) }
                 var facultyNotificationsError by remember { mutableStateOf<String?>(null) }
                 var facultyNotificationsLoadToken by remember { mutableStateOf(0) }
                 var facultyNotificationsReturnScreen by remember { mutableStateOf(Screen.FacultyDashboard) }
@@ -482,6 +487,7 @@ class MainActivity : ComponentActivity() {
                     facultyOutsideError = null
                     facultyNotifications = emptyList()
                     isLoadingFacultyNotifications = false
+                    isClearingFacultyNotifications = false
                     facultyNotificationsError = null
                     facultyNotificationsLoadToken = 0
                     facultyNotificationsReturnScreen = Screen.FacultyDashboard
@@ -597,6 +603,7 @@ class MainActivity : ComponentActivity() {
                     loggedInProfile = null
                     loggedInStudentProfile = null
                     loggedInStudentRoll = ""
+                    unreadNotificationCount = 0
                     authError = null
                     passwordChangeError = null
                     resetStudentWorkflowState()
@@ -617,6 +624,7 @@ class MainActivity : ComponentActivity() {
                     loggedInProfile = null
                     loggedInStudentProfile = null
                     loggedInStudentRoll = ""
+                    unreadNotificationCount = 0
                     authError = null
                     passwordChangeError = null
                     resetWorkflows()
@@ -967,6 +975,19 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                fun refreshUnreadNotificationCount() {
+                    val token = accessToken ?: return
+                    coroutineScope.launch {
+                        notificationRepository.getNotifications(
+                            accessToken = token,
+                            page = 1,
+                            pageSize = 50
+                        ).onSuccess { list ->
+                            unreadNotificationCount = list.count { !it.is_read }
+                        }
+                    }
+                }
+
                 val isStudentSession = accessToken != null &&
                     loggedInProfile?.role?.equals("student", ignoreCase = true) == true &&
                     loggedInProfile?.must_change_password != true
@@ -977,6 +998,7 @@ class MainActivity : ComponentActivity() {
                         loadRecentRequests()
                         loadActivePasses()
                         loadStudentCrData(refreshStatus = true)
+                        refreshUnreadNotificationCount()
                     }
                 }
 
@@ -986,6 +1008,7 @@ class MainActivity : ComponentActivity() {
                             Screen.StudentDashBoard -> {
                                 loadRecentRequests()
                                 loadStudentCrData(refreshStatus = true)
+                                refreshUnreadNotificationCount()
                             }
                             Screen.StudentCrPanel -> loadStudentCrData(refreshStatus = true)
                             Screen.MyRequests -> loadMyRequests()
@@ -1493,6 +1516,7 @@ class MainActivity : ComponentActivity() {
                         ).onSuccess {
                             if (loadToken == facultyNotificationsLoadToken) {
                                 facultyNotifications = it
+                                unreadNotificationCount = it.count { dto -> !dto.is_read }
                             }
                         }.onFailure { err ->
                             if (loadToken == facultyNotificationsLoadToken && !handleSessionExpiredIfNeeded(err)) {
@@ -1509,19 +1533,33 @@ class MainActivity : ComponentActivity() {
                     val token = accessToken ?: return
                     coroutineScope.launch {
                         notificationRepository.markAsRead(token, notificationId).onSuccess {
-                            facultyNotifications = facultyNotifications.map {
+                            val updated = facultyNotifications.map {
                                 if (it.id == notificationId) it.copy(is_read = true) else it
                             }
+                            facultyNotifications = updated
+                            unreadNotificationCount = updated.count { dto -> !dto.is_read }
                         }
                     }
                 }
 
-                fun markAllFacultyNotificationsAsRead() {
+                fun clearAllFacultyNotifications() {
                     val token = accessToken ?: return
+                    if (isClearingFacultyNotifications) return
+                    isClearingFacultyNotifications = true
                     coroutineScope.launch {
-                        notificationRepository.markAllAsRead(token).onSuccess {
-                            facultyNotifications = facultyNotifications.map { it.copy(is_read = true) }
+                        notificationRepository.clearAll(token).onSuccess {
+                            facultyNotifications = emptyList()
+                            unreadNotificationCount = 0
+                        }.onFailure { err ->
+                            if (!handleSessionExpiredIfNeeded(err)) {
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    err.message ?: "Unable to clear notifications.",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
                         }
+                        isClearingFacultyNotifications = false
                     }
                 }
 
@@ -1534,13 +1572,17 @@ class MainActivity : ComponentActivity() {
                         loadFacultyProfile()
                         loadFacultyDashboard()
                         loadFacultySections()
+                        refreshUnreadNotificationCount()
                     }
                 }
 
                 LaunchedEffect(currentScreen, isFacultySession) {
                     if (isFacultySession) {
                         when (currentScreen) {
-                            Screen.FacultyDashboard -> loadFacultyDashboard()
+                            Screen.FacultyDashboard -> {
+                                loadFacultyDashboard()
+                                refreshUnreadNotificationCount()
+                            }
                             Screen.FacultySectionOverview -> loadFacultySections()
                             Screen.FacultyPermissionRequests -> loadFacultyRequests()
                             Screen.FacultyLive -> loadFacultyCurrentlyOutside()
@@ -1566,12 +1608,14 @@ class MainActivity : ComponentActivity() {
                     if (isHodSession) {
                         loadHodDashboard()
                         loadHodRequests()
+                        refreshUnreadNotificationCount()
                     }
                 }
 
                 LaunchedEffect(currentScreen, isHodSession) {
                     if (isHodSession && currentScreen == Screen.HodDashboard) {
                         loadHodDashboard()
+                        refreshUnreadNotificationCount()
                     }
                 }
 
@@ -1698,13 +1742,17 @@ class MainActivity : ComponentActivity() {
                         loadPrincipalProfile()
                         loadPrincipalDashboard()
                         loadPrincipalDepartmentActivity()
+                        refreshUnreadNotificationCount()
                     }
                 }
 
                 LaunchedEffect(currentScreen, isPrincipalSession) {
                     if (isPrincipalSession) {
                         when (currentScreen) {
-                            Screen.PrincipalDashboard -> loadPrincipalDashboard()
+                            Screen.PrincipalDashboard -> {
+                                loadPrincipalDashboard()
+                                refreshUnreadNotificationCount()
+                            }
                             Screen.PrincipalPendingApprovals -> loadPrincipalRequests()
                             Screen.PrincipalCurrentlyOutside -> {
                                 loadPrincipalOutside()
@@ -1854,6 +1902,9 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                CompositionLocalProvider(
+                    LocalUnreadNotificationCount provides unreadNotificationCount
+                ) {
                 when (currentScreen) {
 
                     // -----------------------------------------
@@ -2637,9 +2688,11 @@ class MainActivity : ComponentActivity() {
                     Screen.Notifications -> {
                         NotificationsScreen(
                             accessToken = accessToken,
+                            userRole = "student",
                             onBackClick = {
                                 currentScreen = Screen.StudentDashBoard
                             },
+                            onUnreadCountChanged = { unreadNotificationCount = it },
                             onNotificationItemClick = { item ->
                                 // Mark as read handled inside NotificationsScreen
                                 navigateFromNotification(
@@ -2849,6 +2902,7 @@ class MainActivity : ComponentActivity() {
                                     requestId = item.requestId
                                 )
                             },
+                            onUnreadCountChanged = { unreadNotificationCount = it },
                             onHodApproveClick = { reqId, remarks ->
                                 val token = accessToken
                                 if (token != null && !isSubmittingHodDecision) {
@@ -3218,15 +3272,17 @@ class MainActivity : ComponentActivity() {
                             FacultyNotificationsScreen(
                                 notifications = facultyNotifications,
                                 isLoading = isLoadingFacultyNotifications,
+                                isClearingAll = isClearingFacultyNotifications,
                                 errorMessage = facultyNotificationsError,
+                                userRole = "faculty",
                                 onBackClick = {
                                     currentScreen = facultyNotificationsReturnScreen
                                 },
                                 onRetryClick = {
                                     loadFacultyNotifications()
                                 },
-                                onMarkAllReadClick = {
-                                    markAllFacultyNotificationsAsRead()
+                                onClearAllClick = {
+                                    clearAllFacultyNotifications()
                                 },
                                 onNotificationClick = { dto ->
                                     if (!dto.is_read) {
@@ -3526,6 +3582,7 @@ class MainActivity : ComponentActivity() {
                     Screen.PrincipalNotifications -> {
                         PrincipalNotificationsScreen(
                             accessToken = accessToken,
+                            onUnreadCountChanged = { unreadNotificationCount = it },
                             onHomeNavClick = {
                                 currentScreen = Screen.PrincipalDashboard
                             },
@@ -3617,6 +3674,7 @@ class MainActivity : ComponentActivity() {
                             }
                         )
                     }
+                }
                 }
             }
             }

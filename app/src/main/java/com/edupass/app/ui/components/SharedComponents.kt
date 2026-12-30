@@ -40,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,6 +88,12 @@ data class EduPassNavItem(
 )
 
 /**
+ * Provides the authenticated user's current unread notification count to every
+ * [EduPassTopHeader] bell icon without manually threading props through each screen.
+ */
+val LocalUnreadNotificationCount = compositionLocalOf { 0 }
+
+/**
  * Shared sticky top header component used across VignanPass screens.
  *
  * Features:
@@ -106,7 +113,7 @@ fun EduPassTopHeader(
     showBackButton: Boolean = false,
     onBackClick: () -> Unit = {},
     showNotificationBell: Boolean = true,
-    unreadNotificationCount: Int = 0,
+    unreadNotificationCount: Int = LocalUnreadNotificationCount.current,
     trailingLabel: String? = null,
     trailingContent: (@Composable () -> Unit)? = null,
     onNotificationClick: () -> Unit = {}
