@@ -54,7 +54,8 @@ fun PrincipalNotificationsScreen(
     onLiveNavClick: () -> Unit = {},
     onProfileNavClick: () -> Unit = {},
     onUnreadCountChanged: (Int) -> Unit = {},
-    onNotificationItemClick: (String, String?) -> Unit = { _, _ -> }
+    onNotificationItemClick: (String, String?) -> Unit = { _, _ -> },
+    onNotificationDtoClick: ((NotificationDto) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val notificationRepository = remember { NotificationRepository() }
@@ -134,17 +135,18 @@ fun PrincipalNotificationsScreen(
             isClearingAll = isClearingAll,
             errorMessage = errorMessage,
             userRole = "principal",
-            onBackClick = {
-                onBackClick()
-                onHomeNavClick()
-            },
+            onBackClick = onBackClick,
             onRetryClick = { loadNotifications() },
             onClearAllClick = { clearAllNotifications() },
             onNotificationClick = { dto ->
                 if (!dto.is_read) {
                     markAsRead(dto.id)
                 }
-                onNotificationItemClick(dto.id, dto.request_id)
+                if (onNotificationDtoClick != null) {
+                    onNotificationDtoClick(dto)
+                } else {
+                    onNotificationItemClick(dto.id, dto.request_id)
+                }
             }
         )
     }

@@ -1,6 +1,7 @@
 package com.edupass.app.ui.principal
 
 import com.edupass.app.data.remote.dto.PrincipalRequestSummaryDto
+import com.edupass.app.ui.notifications.NotificationNavigator
 import com.edupass.app.ui.principal.approvals.PrincipalQueueFilter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -36,5 +37,21 @@ class PrincipalWorkflowTest {
         assertTrue(summary.can_principal_act)
         assertEquals("principal", summary.current_approver_role)
         assertFalse(PrincipalQueueFilter.AWAITING_PRINCIPAL.label.isBlank())
+    }
+
+    @Test
+    fun `principal notifications route to principal approvals for forwarded, reminder, and blank event`() {
+        assertEquals(
+            NotificationNavigator.DEST_PRINCIPAL_APPROVALS,
+            NotificationNavigator.destinationKey("permission_forwarded_to_principal", "req-1", "principal")
+        )
+        assertEquals(
+            NotificationNavigator.DEST_PRINCIPAL_APPROVALS,
+            NotificationNavigator.destinationKey("pending_approval_reminder", "req-1", "principal")
+        )
+        assertEquals(
+            NotificationNavigator.DEST_PRINCIPAL_APPROVALS,
+            NotificationNavigator.destinationKey(null, "req-1", "principal")
+        )
     }
 }

@@ -82,6 +82,7 @@ object NotificationNavigator {
                 role == "student" && cleanRequestId != null -> DEST_STUDENT_REQUEST_DETAIL
                 role == "faculty" && cleanRequestId != null -> DEST_FACULTY_REVIEW_REQUEST
                 role == "hod" && cleanRequestId != null -> DEST_HOD_REQUEST_DETAIL
+                role == "principal" && cleanRequestId != null -> DEST_PRINCIPAL_APPROVALS
                 else -> null
             }
         }

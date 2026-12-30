@@ -78,6 +78,7 @@ fun PrincipalDepartmentActivityScreen(
     errorMessage: String? = null,
     onRetryClick: () -> Unit = {},
     onBackClick: () -> Unit = {},
+    onNotificationClick: () -> Unit = {},
     onMonthSelected: (String?) -> Unit = {},
     onDepartmentSelected: (String?) -> Unit = {},
     onLiveSnapshotClick: () -> Unit = {},
@@ -95,7 +96,7 @@ fun PrincipalDepartmentActivityScreen(
         modifier = modifier.fillMaxSize(),
         containerColor = EduPassScreenBg,
         topBar = {
-            EduPassTopHeader(showNotificationBell = false)
+            EduPassTopHeader(onNotificationClick = onNotificationClick)
         }
     ) { innerPadding ->
         Column(

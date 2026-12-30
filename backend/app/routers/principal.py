@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime, timezone
 from typing import Literal
 from uuid import UUID
@@ -7,7 +8,12 @@ from pydantic import BaseModel, Field
 
 from app.core.permissions import require_roles
 from app.core.supabase import admin_supabase
+from app.services.workflow_notifications import (
+    notify_principal_approval,
+    notify_rejection,
+)
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/principal", tags=["Principal"])
 
 DOCUMENT_BUCKET = "permission-documents"
@@ -373,6 +379,38 @@ def decide_principal_request(
                 "p_remarks": cleaned_remarks,
             },
         ).execute()
+
+        decision_result = result.data or {}
+
+        # Trigger workflow notifications (best-effort; never breaks approval).
+        try:
+            request_row = (
+                admin_supabase.table("permission_requests")
+                .select("id, student_id, section_id")
+                .eq("id", str(request_id))
+                .maybe_single()
+                .execute()
+            ).data
+            actor = {
+                "id": user["id"],
+                "full_name": user.get("full_name", ""),
+                "role": user.get("role", ""),
+            }
+
+            if request_row:
+                decision_status = decision_result.get("status")
+                if decision_status == "rejected":
+                    notify_rejection(request_row, actor, cleaned_remarks)
+                elif decision_status == "approved":
+                    notify_principal_approval(
+                        request_row,
+                        pass_code=decision_result.get("pass_code"),
+                    )
+        except Exception:
+            logger.exception(
+                "Workflow notification failed for principal decision on request %s",
+                request_id,
+            )
 
         return result.data
 

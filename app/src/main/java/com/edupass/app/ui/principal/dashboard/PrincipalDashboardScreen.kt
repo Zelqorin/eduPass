@@ -70,6 +70,7 @@ fun PrincipalDashboardScreen(
     isLoading: Boolean = false,
     errorMessage: String? = null,
     onRetryClick: () -> Unit = {},
+    onNotificationClick: () -> Unit = {},
     onAttentionRequestClick: (String) -> Unit = {},
     onReviewApprovalsClick: () -> Unit = {},
     onViewLiveClick: () -> Unit = {},
@@ -90,7 +91,7 @@ fun PrincipalDashboardScreen(
         modifier = modifier.fillMaxSize(),
         containerColor = EduPassScreenBg,
         topBar = {
-            EduPassTopHeader(showNotificationBell = false)
+            EduPassTopHeader(onNotificationClick = onNotificationClick)
         },
         bottomBar = {
             PrincipalBottomNavBar(

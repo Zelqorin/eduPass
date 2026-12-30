@@ -94,6 +94,7 @@ fun PrincipalPermissionDetailsScreen(
     modifier: Modifier = Modifier,
     initialState: PrincipalPermissionFormState = remember { PrincipalPermissionFormState() },
     onBackToType: () -> Unit = {},
+    onNotificationClick: () -> Unit = {},
     onContinueToDocument: (PrincipalPermissionFormState) -> Unit = {}
 ) {
     // Form field states
@@ -110,7 +111,7 @@ fun PrincipalPermissionDetailsScreen(
         modifier = modifier.fillMaxSize(),
         containerColor = EduPassScreenBg,
         topBar = {
-            EduPassTopHeader(showNotificationBell = false)
+            EduPassTopHeader(onNotificationClick = onNotificationClick)
         }
     ) { innerPadding ->
         Column(

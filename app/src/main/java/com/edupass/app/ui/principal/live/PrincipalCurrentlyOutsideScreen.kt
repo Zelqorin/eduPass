@@ -76,6 +76,7 @@ fun PrincipalCurrentlyOutsideScreen(
     isLoading: Boolean = false,
     errorMessage: String? = null,
     onRetryClick: () -> Unit = {},
+    onNotificationClick: () -> Unit = {},
     onViewPassClick: (String) -> Unit = {},
     onHomeTabClick: () -> Unit = {},
     onSectionsTabClick: () -> Unit = {},
@@ -113,7 +114,7 @@ fun PrincipalCurrentlyOutsideScreen(
         modifier = modifier.fillMaxSize(),
         containerColor = EduPassScreenBg,
         topBar = {
-            EduPassTopHeader(showNotificationBell = false)
+            EduPassTopHeader(onNotificationClick = onNotificationClick)
         },
         bottomBar = {
             PrincipalBottomNavBar(

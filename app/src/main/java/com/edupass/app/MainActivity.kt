@@ -567,6 +567,7 @@ class MainActivity : ComponentActivity() {
                 var principalActivityError by remember { mutableStateOf<String?>(null) }
                 var principalActivityDeptId by remember { mutableStateOf<String?>(null) }
                 var principalActivityMonth by remember { mutableStateOf<String?>(null) }
+                var principalNotificationsReturnScreen by remember { mutableStateOf(Screen.PrincipalDashboard) }
 
                 fun resetPrincipalWorkflowState() {
                     principalProfile = null
@@ -586,6 +587,7 @@ class MainActivity : ComponentActivity() {
                     principalActivityError = null
                     principalActivityDeptId = null
                     principalActivityMonth = null
+                    principalNotificationsReturnScreen = Screen.PrincipalDashboard
                 }
 
                 fun applySessionToMemory(session: PersistedSession) {
@@ -1352,6 +1354,39 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                fun loadPrincipalRequestDetail(requestId: String) {
+                    val token = accessToken ?: return
+                    isLoadingPrincipalDetail = true
+                    principalDetailError = null
+                    principalDecisionError = null
+                    coroutineScope.launch {
+                        principalRepository.getRequestDetail(token, requestId).onSuccess {
+                            principalRequestDetail = it
+                        }.onFailure { err ->
+                            if (!handleSessionExpiredIfNeeded(err)) {
+                                principalDetailError = err.message ?: "Unable to load request details."
+                            }
+                        }
+                        isLoadingPrincipalDetail = false
+                    }
+                }
+
+                fun openPrincipalNotifications() {
+                    if (currentScreen != Screen.PrincipalNotifications) {
+                        principalNotificationsReturnScreen = currentScreen
+                    }
+                    currentScreen = Screen.PrincipalNotifications
+                }
+
+                fun openPrincipalRequestDetail(requestId: String) {
+                    selectedPrincipalRequestId = requestId
+                    principalRequestDetail = null
+                    principalDetailError = null
+                    principalDecisionError = null
+                    currentScreen = Screen.PrincipalReviewRequest
+                    loadPrincipalRequestDetail(requestId)
+                }
+
                 fun navigateFromNotification(
                     eventType: String?,
                     requestId: String?,
@@ -1386,7 +1421,11 @@ class MainActivity : ComponentActivity() {
                         NotificationNavigator.DEST_MY_REQUESTS -> Screen.MyRequests
                         NotificationNavigator.DEST_FACULTY_REQUESTS -> Screen.FacultyPermissionRequests
                         NotificationNavigator.DEST_PRINCIPAL_APPROVALS -> Screen.PrincipalPendingApprovals
-                        NotificationNavigator.DEST_NOTIFICATIONS -> if (effectiveRole == "faculty") Screen.FacultyNotifications else Screen.Notifications
+                        NotificationNavigator.DEST_NOTIFICATIONS -> when (effectiveRole) {
+                            "faculty" -> Screen.FacultyNotifications
+                            "principal" -> Screen.PrincipalNotifications
+                            else -> Screen.Notifications
+                        }
                         else -> null
                     }
                     return when (target) {
@@ -1411,6 +1450,27 @@ class MainActivity : ComponentActivity() {
                                 selectedPassRequestId = cleanRequestId
                                 currentScreen = Screen.Passes
                                 loadActivePasses()
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                        Screen.PrincipalPendingApprovals -> {
+                            if (effectiveRole == "principal") {
+                                if (cleanRequestId != null) {
+                                    openPrincipalRequestDetail(cleanRequestId)
+                                } else {
+                                    principalQueueFilter = PrincipalQueueFilter.AWAITING_PRINCIPAL
+                                    currentScreen = Screen.PrincipalPendingApprovals
+                                }
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                        Screen.PrincipalNotifications -> {
+                            if (effectiveRole == "principal") {
+                                openPrincipalNotifications()
                                 true
                             } else {
                                 false
@@ -1677,23 +1737,6 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                fun loadPrincipalRequestDetail(requestId: String) {
-                    val token = accessToken ?: return
-                    isLoadingPrincipalDetail = true
-                    principalDetailError = null
-                    principalDecisionError = null
-                    coroutineScope.launch {
-                        principalRepository.getRequestDetail(token, requestId).onSuccess {
-                            principalRequestDetail = it
-                        }.onFailure { err ->
-                            if (!handleSessionExpiredIfNeeded(err)) {
-                                principalDetailError = err.message ?: "Unable to load request details."
-                            }
-                        }
-                        isLoadingPrincipalDetail = false
-                    }
-                }
-
                 fun loadPrincipalOutside() {
                     val token = accessToken ?: return
                     isLoadingPrincipalOutside = true
@@ -1894,9 +1937,11 @@ class MainActivity : ComponentActivity() {
                         Screen.PrincipalPendingApprovals,
                         Screen.PrincipalCurrentlyOutside,
                         Screen.PrincipalDepartmentActivity,
-                        Screen.PrincipalProfile,
-                        Screen.PrincipalNotifications ->
+                        Screen.PrincipalProfile ->
                             currentScreen = Screen.PrincipalDashboard
+
+                        Screen.PrincipalNotifications ->
+                            currentScreen = principalNotificationsReturnScreen
 
                         else -> currentScreen = Screen.StudentDashBoard
                     }
@@ -3364,6 +3409,7 @@ class MainActivity : ComponentActivity() {
                             isLoading = isLoadingPrincipalDashboard,
                             errorMessage = principalDashboardError,
                             onRetryClick = { loadPrincipalDashboard() },
+                            onNotificationClick = { openPrincipalNotifications() },
                             onAttentionRequestClick = { requestId ->
                                 selectedPrincipalRequestId = requestId
                                 principalRequestDetail = null
@@ -3413,6 +3459,7 @@ class MainActivity : ComponentActivity() {
                             onBackClick = {
                                 currentScreen = Screen.PrincipalDashboard
                             },
+                            onNotificationClick = { openPrincipalNotifications() },
                             onRequestClick = { requestId ->
                                 selectedPrincipalRequestId = requestId
                                 principalRequestDetail = null
@@ -3438,6 +3485,7 @@ class MainActivity : ComponentActivity() {
                             onBackClick = {
                                 currentScreen = Screen.PrincipalPendingApprovals
                             },
+                            onNotificationClick = { openPrincipalNotifications() },
                             onDocumentClick = { doc ->
                                 val url = doc.signed_url
                                 if (!url.isNullOrBlank()) {
@@ -3525,6 +3573,7 @@ class MainActivity : ComponentActivity() {
                             isLoading = isLoadingPrincipalOutside,
                             errorMessage = principalOutsideError,
                             onRetryClick = { loadPrincipalOutside() },
+                            onNotificationClick = { openPrincipalNotifications() },
                             onViewPassClick = { reqId ->
                                 selectedPrincipalRequestId = reqId
                                 principalRequestDetail = null
@@ -3558,6 +3607,7 @@ class MainActivity : ComponentActivity() {
                             onBackClick = {
                                 currentScreen = Screen.PrincipalDashboard
                             },
+                            onNotificationClick = { openPrincipalNotifications() },
                             onMonthSelected = { month ->
                                 principalActivityMonth = month
                                 loadPrincipalDepartmentActivity(principalActivityDeptId, month)
@@ -3582,6 +3632,9 @@ class MainActivity : ComponentActivity() {
                     Screen.PrincipalNotifications -> {
                         PrincipalNotificationsScreen(
                             accessToken = accessToken,
+                            onBackClick = {
+                                currentScreen = principalNotificationsReturnScreen
+                            },
                             onUnreadCountChanged = { unreadNotificationCount = it },
                             onHomeNavClick = {
                                 currentScreen = Screen.PrincipalDashboard
@@ -3593,23 +3646,18 @@ class MainActivity : ComponentActivity() {
                             onProfileNavClick = {
                                 currentScreen = Screen.PrincipalProfile
                             },
-                            onNotificationItemClick = { notificationId, requestId ->
-                                val key = NotificationNavigator.destinationKey(
-                                    eventType = null,
-                                    requestId = requestId,
+                            onNotificationDtoClick = { dto ->
+                                val dest = NotificationNavigator.destinationKey(
+                                    eventType = dto.event_type,
+                                    requestId = dto.request_id,
                                     userRole = loggedInProfile?.role
                                 )
-                                val target = when (key) {
-                                    "principal_approvals" -> Screen.PrincipalPendingApprovals
-                                    "my_requests" -> Screen.MyRequests
-                                    "notifications" -> Screen.Notifications
-                                    else -> null
-                                }
-                                if (target != null) {
-                                    currentScreen = target
-                                    if (target == Screen.PrincipalPendingApprovals) {
-                                        selectedPassRequestId = requestId
-                                    }
+                                if (dest != null && dest != NotificationNavigator.DEST_NOTIFICATIONS) {
+                                    navigateFromNotification(
+                                        eventType = dto.event_type,
+                                        requestId = dto.request_id,
+                                        roleOverride = "principal"
+                                    )
                                 }
                             }
                         )

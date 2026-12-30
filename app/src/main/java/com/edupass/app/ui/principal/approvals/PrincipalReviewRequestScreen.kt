@@ -110,6 +110,7 @@ fun PrincipalReviewRequestScreen(
     decisionError: String? = null,
     onRetryClick: () -> Unit = {},
     onBackClick: () -> Unit = {},
+    onNotificationClick: () -> Unit = {},
     onApproveClick: (String?) -> Unit = {},
     onRejectClick: (String) -> Unit = {},
     onDocumentClick: (FacultyDocumentDto) -> Unit = {}
@@ -123,7 +124,7 @@ fun PrincipalReviewRequestScreen(
         modifier = modifier.fillMaxSize(),
         containerColor = EduPassScreenBg,
         topBar = {
-            EduPassTopHeader(showNotificationBell = false)
+            EduPassTopHeader(onNotificationClick = onNotificationClick)
         }
     ) { innerPadding ->
         Column(

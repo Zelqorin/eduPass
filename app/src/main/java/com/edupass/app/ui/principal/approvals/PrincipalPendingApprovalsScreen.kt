@@ -87,13 +87,14 @@ fun PrincipalPendingApprovalsScreen(
     onSearchQueryChange: (String) -> Unit = {},
     onRetryClick: () -> Unit = {},
     onBackClick: () -> Unit = {},
+    onNotificationClick: () -> Unit = {},
     onRequestClick: (String) -> Unit = {}
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = EduPassScreenBg,
         topBar = {
-            EduPassTopHeader(showNotificationBell = false)
+            EduPassTopHeader(onNotificationClick = onNotificationClick)
         }
     ) { innerPadding ->
         Column(
