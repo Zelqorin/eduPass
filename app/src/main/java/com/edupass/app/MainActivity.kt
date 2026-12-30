@@ -123,6 +123,7 @@ import com.edupass.app.ui.student.requests.RequestFilterStatus
 import com.edupass.app.ui.theme.EduPassTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import retrofit2.HttpException
 
 enum class Screen {
     Splash,
@@ -1832,6 +1833,7 @@ class MainActivity : ComponentActivity() {
                         LoginScreen(
                             isLoading = isAuthLoading,
                             errorMessage = authError,
+                            onErrorDismiss = { authError = null },
                             onSignInClick = { collegeId, password, selectedRole ->
 
                                 authError = null
@@ -1869,31 +1871,18 @@ class MainActivity : ComponentActivity() {
                                                 loggedInProfile = null
                                                 loggedInStudentProfile = null
                                                 loggedInStudentRoll = ""
-                                                authError =
-                                                    "This account ($actualRole) cannot sign in here. " +
-                                                        "Please use the appropriate portal."
+                                                authError = "Login Failed"
                                                 return@onSuccess
                                             }
 
                                             // Role mismatch: discard session, stay on Login,
-                                            // show a clear error. Do not navigate or fetch dashboard data.
+                                            // do not leak account role details.
                                             if (actualRole != expectedRole) {
                                                 accessToken = null
                                                 loggedInProfile = null
                                                 loggedInStudentProfile = null
                                                 loggedInStudentRoll = ""
-                                                val actualDisplay =
-                                                    UserRole.entries.firstOrNull {
-                                                        it.name.equals(
-                                                            actualRole,
-                                                            ignoreCase = true
-                                                        )
-                                                    }?.displayName
-                                                        ?: actualRole
-                                                authError =
-                                                    "This account is registered as $actualDisplay. " +
-                                                        "Please select '$actualDisplay' under " +
-                                                        "'Sign in as' to continue."
+                                                authError = "Id or password is incorrect"
                                                 return@onSuccess
                                             }
 
@@ -1927,8 +1916,7 @@ class MainActivity : ComponentActivity() {
                                                         Screen.PrincipalDashboard
 
                                                     else -> {
-                                                        authError =
-                                                            "Your account role is not supported."
+                                                        authError = "Login Failed"
                                                         Screen.Login
                                                     }
                                                 }
@@ -1957,8 +1945,14 @@ class MainActivity : ComponentActivity() {
                                         }
 
                                         .onFailure { error ->
-                                            authError = error.message
-                                                ?: "Login failed. Please try again."
+                                            authError = if (
+                                                error is HttpException &&
+                                                (error.code() == 401 || error.code() == 403)
+                                            ) {
+                                                "Id or password is incorrect"
+                                            } else {
+                                                "Login Failed"
+                                            }
                                         }
                                     } finally {
                                         isAuthLoading = false
