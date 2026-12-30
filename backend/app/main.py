@@ -35,6 +35,7 @@ app.add_middleware(
         "http://localhost:5173",
         "http://127.0.0.1:5173",
         "http://10.11.52.155:5173",
+        "http://localhost:5173/viitsmartpass/"
     ],
     allow_credentials=True,
     allow_methods=["*"],
