@@ -1,5 +1,6 @@
 package com.edupass.app.ui.login
 
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -23,11 +24,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-<<<<<<< HEAD
 import androidx.compose.foundation.layout.ime
-=======
 import androidx.compose.foundation.layout.imePadding
->>>>>>> dbdf0c4 (redesigned login page and changed the error messages)
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
@@ -146,13 +144,6 @@ fun LoginScreen(
         modifier = modifier
             .fillMaxSize()
             .background(EduPassScreenBg)
-<<<<<<< HEAD
-            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.ime))
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-=======
->>>>>>> dbdf0c4 (redesigned login page and changed the error messages)
     ) {
         // Subtle curved header backdrop using the original EduPass palette
         Canvas(
