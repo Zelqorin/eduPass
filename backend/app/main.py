@@ -1,5 +1,7 @@
 
 from fastapi import FastAPI, HTTPException
+import os
+from dotenv import load_dotenv
 
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.supabase import admin_supabase
@@ -28,10 +30,11 @@ app = FastAPI(
     description="Backend API for EduPass",
     version="1.0.0",
 )
-
+load_dotenv()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
+        os.getenv("ADMIN_FRONTEND"),
         "http://localhost:5173",
         "http://127.0.0.1:5173",
         "http://10.11.52.155:5173",
