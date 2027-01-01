@@ -197,6 +197,200 @@ class AcademicDepartmentTests(unittest.TestCase):
         self.assertEqual(response.json(), [{**academic_year, "section_count": 0}])
         mock_supabase.table.assert_any_call("academic_years")
 
+    @patch("app.routers.academic.admin_supabase")
+    def test_admin_can_create_academic_year_without_sections(self, mock_supabase):
+        academic_year = {
+            "id": str(uuid4()),
+            "name": "2026-27",
+            "start_date": "2026-07-01",
+            "end_date": "2027-06-30",
+            "is_active": True,
+            "created_at": "2026-01-01T00:00:00Z",
+        }
+        mock_supabase.table.side_effect = lambda table: (
+            FakeDepartmentQuery([academic_year])
+            if table == "academic_years"
+            else FakeDepartmentQuery([])
+        )
+
+        response = self.client.post(
+            "/api/v1/admin/academic/academic-years",
+            json={
+                "name": "2026-27",
+                "start_date": "2026-07-01",
+                "end_date": "2027-06-30",
+                "is_active": True,
+            },
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.json(), {**academic_year, "section_count": 0})
+
+    @patch("app.routers.academic.admin_supabase")
+    def test_admin_can_create_academic_year_with_sections(self, mock_supabase):
+        year_id = str(uuid4())
+        academic_year = {
+            "id": year_id,
+            "name": "1st Year",
+            "start_date": None,
+            "end_date": None,
+            "is_active": True,
+            "created_at": "2026-01-01T00:00:00Z",
+        }
+        inserted_sections_payload = []
+
+        class RecordingQuery(FakeDepartmentQuery):
+            def __init__(self, table, result=None, execute_error=None):
+                super().__init__(result=result, execute_error=execute_error)
+                self.table_name = table
+
+            def insert(self, payload):
+                if self.table_name == "sections":
+                    inserted_sections_payload.extend(payload)
+                return self
+
+        def table_side_effect(table):
+            if table == "departments":
+                return RecordingQuery(table, [{"id": self.department_id}])
+            if table == "academic_years":
+                return RecordingQuery(table, [academic_year])
+            if table == "sections":
+                return RecordingQuery(
+                    table,
+                    [
+                        {
+                            "id": str(uuid4()),
+                            "department_id": self.department_id,
+                            "academic_year_id": year_id,
+                            "name": "A",
+                        },
+                        {
+                            "id": str(uuid4()),
+                            "department_id": self.department_id,
+                            "academic_year_id": year_id,
+                            "name": "B",
+                        },
+                    ],
+                )
+            return RecordingQuery(table, [])
+
+        mock_supabase.table.side_effect = table_side_effect
+
+        response = self.client.post(
+            "/api/v1/admin/academic/academic-years",
+            json={
+                "name": "1st Year",
+                "is_active": True,
+                "sections": [
+                    {"department_id": self.department_id, "name": " a "},
+                    {"department_id": self.department_id, "name": "b"},
+                ],
+            },
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.json()["section_count"], 2)
+        self.assertEqual(
+            inserted_sections_payload,
+            [
+                {
+                    "department_id": self.department_id,
+                    "academic_year_id": year_id,
+                    "name": "A",
+                },
+                {
+                    "department_id": self.department_id,
+                    "academic_year_id": year_id,
+                    "name": "B",
+                },
+            ],
+        )
+
+    def test_create_academic_year_rejects_duplicate_sections(self):
+        response = self.client.post(
+            "/api/v1/admin/academic/academic-years",
+            json={
+                "name": "1st Year",
+                "sections": [
+                    {"department_id": self.department_id, "name": "a"},
+                    {"department_id": self.department_id, "name": "A"},
+                ],
+            },
+        )
+
+        self.assertEqual(response.status_code, 422)
+
+    @patch("app.routers.academic.admin_supabase")
+    def test_create_academic_year_rejects_missing_department(self, mock_supabase):
+        missing_dept_id = str(uuid4())
+        calls = []
+
+        def table_side_effect(table):
+            calls.append(table)
+            return FakeDepartmentQuery([])
+
+        mock_supabase.table.side_effect = table_side_effect
+
+        response = self.client.post(
+            "/api/v1/admin/academic/academic-years",
+            json={
+                "name": "2nd Year",
+                "sections": [{"department_id": missing_dept_id, "name": "A"}],
+            },
+        )
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(calls, ["departments"])
+
+    @patch("app.routers.academic.admin_supabase")
+    def test_create_academic_year_rolls_back_when_section_insert_fails(
+        self,
+        mock_supabase,
+    ):
+        year_id = str(uuid4())
+        academic_year = {
+            "id": year_id,
+            "name": "3rd Year",
+            "start_date": None,
+            "end_date": None,
+            "is_active": True,
+            "created_at": "2026-01-01T00:00:00Z",
+        }
+        year_deleted = False
+
+        class TrackingYearQuery(FakeDepartmentQuery):
+            def delete(self):
+                nonlocal year_deleted
+                year_deleted = True
+                return self
+
+        def table_side_effect(table):
+            if table == "departments":
+                return FakeDepartmentQuery([{"id": self.department_id}])
+            if table == "academic_years":
+                return TrackingYearQuery([academic_year])
+            if table == "sections":
+                return FakeDepartmentQuery(
+                    execute_error=APIError({
+                        "code": "23505",
+                        "message": "Duplicate section",
+                    })
+                )
+            return FakeDepartmentQuery([])
+
+        mock_supabase.table.side_effect = table_side_effect
+
+        response = self.client.post(
+            "/api/v1/admin/academic/academic-years",
+            json={
+                "name": "3rd Year",
+                "sections": [{"department_id": self.department_id, "name": "A"}],
+            },
+        )
+
+        self.assertEqual(response.status_code, 409)
+        self.assertTrue(year_deleted)
+
 
 if __name__ == "__main__":
     unittest.main()

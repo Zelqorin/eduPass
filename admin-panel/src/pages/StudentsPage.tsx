@@ -212,6 +212,12 @@ export function StudentsPage() {
   const academicYears = academicYearQuery.data ?? [];
   const sections = sectionQuery.data ?? [];
 
+  const departmentCodeById = useMemo(
+    () =>
+      Object.fromEntries(departments.map((dept) => [dept.id, dept.code])),
+    [departments]
+  );
+
   const yearNameById = useMemo(
     () =>
       Object.fromEntries(academicYears.map((year) => [year.id, year.name])),
@@ -239,6 +245,7 @@ export function StudentsPage() {
         student.college_id,
         student.roll_number,
         student.department_name,
+        departmentCodeById[student.department_id] ?? "",
         student.academic_year_name,
         student.section_name,
       ]
@@ -246,7 +253,7 @@ export function StudentsPage() {
         .toLocaleLowerCase()
         .includes(normalizedSearch);
     });
-  }, [search, statusFilter, students]);
+  }, [search, statusFilter, students, departmentCodeById]);
 
   const selectedDepartmentName = departments.find(
     (d) => d.id === departmentId
@@ -586,13 +593,13 @@ export function StudentsPage() {
                 <thead>
                   <tr className="border-b border-border text-xs uppercase tracking-wide text-muted-foreground">
                     <th scope="col" className="px-3 py-3 font-semibold">
-                      College ID / Roll No.
+                      College ID
                     </th>
                     <th scope="col" className="px-3 py-3 font-semibold">
                       Student name
                     </th>
                     <th scope="col" className="px-3 py-3 font-semibold">
-                      Department
+                      Department code
                     </th>
                     <th scope="col" className="px-3 py-3 font-semibold">
                       Academic year
@@ -621,11 +628,8 @@ export function StudentsPage() {
                       className="transition-colors hover:bg-muted/40"
                     >
                       <td className="px-3 py-4">
-                        <p className="font-mono text-xs font-medium text-foreground">
+                        <p className="font-mono text-sm font-semibold text-foreground">
                           {student.college_id}
-                        </p>
-                        <p className="font-mono text-xs text-muted-foreground">
-                          Roll: {student.roll_number}
                         </p>
                       </td>
                       <td className="px-3 py-4">
@@ -644,8 +648,12 @@ export function StudentsPage() {
                           </p>
                         </div>
                       </td>
-                      <td className="px-3 py-4 text-muted-foreground">
-                        {student.department_name}
+                      <td
+                        className="px-3 py-4 font-mono text-sm font-semibold text-foreground"
+                        title={student.department_name}
+                      >
+                        {departmentCodeById[student.department_id] ??
+                          student.department_name}
                       </td>
                       <td className="px-3 py-4 text-muted-foreground">
                         <span className="inline-flex items-center gap-1.5">
@@ -876,8 +884,8 @@ function CreateStudentDialog({
     if (parsedSemester.error) {
       nextErrors.semester = parsedSemester.error;
     }
-    if (password.length < 12) {
-      nextErrors.password = "Password must be at least 12 characters.";
+    if (password.length < 8) {
+      nextErrors.password = "Password must be at least 8 characters.";
     }
 
     setErrors(nextErrors);
@@ -1082,6 +1090,7 @@ function CreateStudentDialog({
                 id="new-student-password"
                 type="password"
                 autoComplete="new-password"
+                minLength={8}
                 aria-invalid={Boolean(errors.password)}
                 value={password}
                 onChange={(event) => {
@@ -1096,7 +1105,7 @@ function CreateStudentDialog({
                 </p>
               ) : (
                 <p className="text-xs text-muted-foreground">
-                  At least 12 characters.
+                  At least 8 characters.
                 </p>
               )}
             </div>
@@ -1900,7 +1909,7 @@ function BulkUploadStudentsDialog({
             <p className="text-xs text-muted-foreground">
               Required columns are marked with *. Roll number is used as the
               student&apos;s login ID, semester is optional (1–8), and password
-              must be at least 12 characters.
+              must be at least 8 characters.
             </p>
           </div>
 

@@ -115,8 +115,13 @@ export function AcademicStructurePage() {
 
   const createYear = useMutation({
     mutationFn: endpoints.academic.createAcademicYear,
-    onSuccess: async () => {
-      toast.success("Academic year created successfully.");
+    onSuccess: async (created) => {
+      const sectionCount = created.section_count ?? 0;
+      toast.success(
+        sectionCount > 0
+          ? `Academic year created with ${sectionCount} ${sectionCount === 1 ? "section" : "sections"}.`
+          : "Academic year created successfully."
+      );
       setDialog(null);
       await invalidateAll();
     },
@@ -753,6 +758,7 @@ export function AcademicStructurePage() {
         <AcademicYearFormDialog
           key={dialog.kind === "edit-year" ? dialog.year.id : "new-year"}
           year={dialog.kind === "edit-year" ? dialog.year : undefined}
+          departments={departments}
           isSaving={createYear.isPending || updateYear.isPending}
           onClose={() => setDialog(null)}
           onSubmit={(payload) => {
@@ -840,11 +846,13 @@ export function AcademicStructurePage() {
 
 function AcademicYearFormDialog({
   year,
+  departments,
   isSaving,
   onClose,
   onSubmit,
 }: {
   year?: AcademicYear;
+  departments: Department[];
   isSaving: boolean;
   onClose: () => void;
   onSubmit: (payload: AcademicYearInput) => void;
@@ -853,9 +861,95 @@ function AcademicYearFormDialog({
   const [startDate, setStartDate] = useState(year?.start_date ?? "");
   const [endDate, setEndDate] = useState(year?.end_date ?? "");
   const [isActive, setIsActive] = useState(year?.is_active ?? true);
+  const [pendingSections, setPendingSections] = useState<
+    Array<{ department_id: string; name: string }>
+  >([]);
+  const [sectionDepartmentId, setSectionDepartmentId] = useState("");
+  const [sectionNamesInput, setSectionNamesInput] = useState("");
+  const [sectionError, setSectionError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const deptById = useMemo(
+    () => Object.fromEntries(departments.map((d) => [d.id, d])),
+    [departments]
+  );
+
   useEscapeToClose(!isSaving, onClose);
+
+  const parseDraftSections = (
+    deptId: string,
+    rawNames: string,
+    existing: Array<{ department_id: string; name: string }>
+  ):
+    | { ok: true; added: Array<{ department_id: string; name: string }> }
+    | { ok: false; message: string } => {
+    const tokens = rawNames
+      .split(",")
+      .map((part) => part.trim().toUpperCase())
+      .filter(Boolean);
+
+    if (!deptId) {
+      return { ok: false, message: "Select a department for the section(s)." };
+    }
+    if (tokens.length === 0) {
+      return {
+        ok: false,
+        message: "Enter at least one section name (e.g. A or A, B, C).",
+      };
+    }
+
+    const existingKeys = new Set(
+      existing.map((s) => `${s.department_id}::${s.name}`)
+    );
+    const added: Array<{ department_id: string; name: string }> = [];
+    for (const token of tokens) {
+      if (token.length > 20) {
+        return {
+          ok: false,
+          message: `Section name "${token}" must be 20 characters or fewer.`,
+        };
+      }
+      const key = `${deptId}::${token}`;
+      if (existingKeys.has(key)) {
+        continue;
+      }
+      existingKeys.add(key);
+      added.push({ department_id: deptId, name: token });
+    }
+
+    if (added.length === 0) {
+      return {
+        ok: false,
+        message: "All entered sections are already added for this department.",
+      };
+    }
+
+    return { ok: true, added };
+  };
+
+  const handleAddSections = () => {
+    const result = parseDraftSections(
+      sectionDepartmentId,
+      sectionNamesInput,
+      pendingSections
+    );
+    if (!result.ok) {
+      setSectionError(result.message);
+      return;
+    }
+    setPendingSections((prev) => [...prev, ...result.added]);
+    setSectionNamesInput("");
+    setSectionError(null);
+  };
+
+  const handleRemoveSection = (departmentId: string, sectionName: string) => {
+    setPendingSections((prev) =>
+      prev.filter(
+        (item) =>
+          !(item.department_id === departmentId && item.name === sectionName)
+      )
+    );
+  };
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -868,12 +962,31 @@ function AcademicYearFormDialog({
       setError("End date must be on or after the start date.");
       return;
     }
+
+    let finalSections = pendingSections;
+    if (!year && (sectionDepartmentId || sectionNamesInput.trim())) {
+      const draftResult = parseDraftSections(
+        sectionDepartmentId,
+        sectionNamesInput,
+        pendingSections
+      );
+      if (!draftResult.ok) {
+        setSectionError(draftResult.message);
+        return;
+      }
+      finalSections = [...pendingSections, ...draftResult.added];
+      setPendingSections(finalSections);
+      setSectionNamesInput("");
+      setSectionError(null);
+    }
+
     setError(null);
     onSubmit({
       name: trimmedName,
       start_date: startDate || null,
       end_date: endDate || null,
       is_active: isActive,
+      ...(!year && finalSections.length > 0 ? { sections: finalSections } : {}),
     });
   };
 
@@ -888,7 +1001,7 @@ function AcademicYearFormDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="year-dialog-title"
-        className="w-full max-w-lg rounded-2xl border border-border bg-card shadow-2xl"
+        className="w-full max-w-xl rounded-2xl border border-border bg-card shadow-2xl"
       >
         <div className="flex items-start justify-between border-b border-border px-6 py-5">
           <div>
@@ -963,6 +1076,136 @@ function AcademicYearFormDialog({
               <option value="inactive">Inactive</option>
             </select>
           </div>
+
+          {!year && (
+            <div className="space-y-3 rounded-xl border border-border bg-muted/30 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-sm font-medium text-foreground">
+                    Sections{" "}
+                    <span className="font-normal text-muted-foreground">
+                      (optional)
+                    </span>
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Add one or more comma-separated sections per department.
+                  </p>
+                </div>
+                {pendingSections.length > 0 && (
+                  <Badge variant="outline">
+                    {pendingSections.length} added
+                  </Badge>
+                )}
+              </div>
+
+              {departments.length === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  Create a department first to add sections along with this
+                  academic year.
+                </p>
+              ) : (
+                <>
+                  <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="year-section-dept" className="text-xs">
+                        Department
+                      </Label>
+                      <select
+                        id="year-section-dept"
+                        className={SELECT_CLASS}
+                        value={sectionDepartmentId}
+                        onChange={(event) => {
+                          setSectionDepartmentId(event.target.value);
+                          if (sectionError) setSectionError(null);
+                        }}
+                        disabled={isSaving}
+                      >
+                        <option value="">Select department</option>
+                        {departments.map((dept) => (
+                          <option key={dept.id} value={dept.id}>
+                            {dept.name} ({dept.code})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="year-section-names" className="text-xs">
+                        Section name(s)
+                      </Label>
+                      <Input
+                        id="year-section-names"
+                        placeholder="e.g. A, B, C"
+                        value={sectionNamesInput}
+                        onChange={(event) => {
+                          setSectionNamesInput(
+                            event.target.value.toUpperCase()
+                          );
+                          if (sectionError) setSectionError(null);
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") {
+                            event.preventDefault();
+                            handleAddSections();
+                          }
+                        }}
+                        disabled={isSaving}
+                      />
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-10"
+                      onClick={handleAddSections}
+                      disabled={isSaving}
+                    >
+                      <Plus className="h-4 w-4" />
+                      <span>Add</span>
+                    </Button>
+                  </div>
+
+                  {sectionError && (
+                    <p role="alert" className="text-xs font-medium text-red-600">
+                      {sectionError}
+                    </p>
+                  )}
+
+                  {pendingSections.length > 0 && (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {pendingSections.map((item) => {
+                        const dept = deptById[item.department_id];
+                        const deptLabel = dept ? dept.code : "DEPT";
+                        return (
+                          <span
+                            key={`${item.department_id}::${item.name}`}
+                            className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground"
+                          >
+                            <span>
+                              {deptLabel} · {item.name}
+                            </span>
+                            <button
+                              type="button"
+                              aria-label={`Remove ${deptLabel} section ${item.name}`}
+                              onClick={() =>
+                                handleRemoveSection(
+                                  item.department_id,
+                                  item.name
+                                )
+                              }
+                              disabled={isSaving}
+                              className="rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+                            >
+                              <X className="h-3 w-3" />
+                            </button>
+                          </span>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+
           {error && (
             <p role="alert" className="text-xs font-medium text-red-600">
               {error}

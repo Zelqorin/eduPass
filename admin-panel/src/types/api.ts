@@ -82,11 +82,17 @@ export interface AcademicYear {
   created_at: string;
 }
 
+export interface AcademicYearSectionInput {
+  department_id: string;
+  name: string;
+}
+
 export interface AcademicYearInput {
   name: string;
   start_date: string | null;
   end_date: string | null;
   is_active: boolean;
+  sections?: AcademicYearSectionInput[];
 }
 
 export interface Section {

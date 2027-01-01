@@ -808,8 +808,8 @@ function CreateFacultyDialog({
     if (!departmentId) {
       nextErrors.departmentId = "Select a department.";
     }
-    if (password.length < 12) {
-      nextErrors.password = "Password must be at least 12 characters.";
+    if (password.length < 8) {
+      nextErrors.password = "Password must be at least 8 characters.";
     }
 
     setErrors(nextErrors);
@@ -978,6 +978,7 @@ function CreateFacultyDialog({
               id="new-faculty-password"
               type="password"
               autoComplete="new-password"
+              minLength={8}
               value={password}
               onChange={(event) => {
                 setPassword(event.target.value);
@@ -991,7 +992,7 @@ function CreateFacultyDialog({
               </p>
             ) : (
               <p className="text-xs text-muted-foreground">
-                At least 12 characters.
+                At least 8 characters.
               </p>
             )}
           </div>
@@ -1712,7 +1713,7 @@ function BulkUploadFacultyDialog({
               Required columns are marked with *. Employee ID is used as the
               login ID, <code>role</code> accepts <code>faculty</code> (default)
               or <code>hod</code>, <code>designation</code> is optional, and
-              password must be at least 12 characters.
+              password must be at least 8 characters.
             </p>
           </div>
 

@@ -48,7 +48,19 @@ class DepartmentAssignHodRequest(BaseModel):
     hod_id: UUID | None = None
 
 
-class AcademicYearCreate(BaseModel):
+class AcademicYearSectionInput(BaseModel):
+    department_id: UUID
+    name: str = Field(min_length=1, max_length=20)
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def normalize_section_name(cls, value: str) -> str:
+        if isinstance(value, str):
+            return value.strip().upper()
+        return value
+
+
+class AcademicYearBase(BaseModel):
     name: str = Field(min_length=2, max_length=50)
     start_date: date | None = None
     end_date: date | None = None
@@ -70,7 +82,27 @@ class AcademicYearCreate(BaseModel):
         return end_date
 
 
-class AcademicYearUpdate(AcademicYearCreate):
+class AcademicYearCreate(AcademicYearBase):
+    sections: list[AcademicYearSectionInput] = Field(default_factory=list)
+
+    @field_validator("sections")
+    @classmethod
+    def validate_unique_sections(
+        cls,
+        sections: list[AcademicYearSectionInput],
+    ) -> list[AcademicYearSectionInput]:
+        seen: set[tuple[UUID, str]] = set()
+        for section in sections:
+            key = (section.department_id, section.name)
+            if key in seen:
+                raise ValueError(
+                    f"Duplicate section '{section.name}' for the same department"
+                )
+            seen.add(key)
+        return sections
+
+
+class AcademicYearUpdate(AcademicYearBase):
     pass
 
 

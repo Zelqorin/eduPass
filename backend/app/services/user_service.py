@@ -102,10 +102,10 @@ def _remove_unfinished_auth_user(user_id: str) -> None:
 
 
 def create_student(data: CreateStudentRequest):
-    if len(data.password.get_secret_value()) < 12:
+    if len(data.password.get_secret_value()) < 8:
         raise HTTPException(
             422,
-            "Temporary password must contain at least 12 characters",
+            "Temporary password must contain at least 8 characters",
         )
 
     section = (
@@ -195,10 +195,10 @@ def create_student(data: CreateStudentRequest):
 
 
 def create_faculty(data: CreateFacultyRequest):
-    if len(data.password.get_secret_value()) < 12:
+    if len(data.password.get_secret_value()) < 8:
         raise HTTPException(
             422,
-            "Temporary password must contain at least 12 characters",
+            "Temporary password must contain at least 8 characters",
         )
 
     dept_id = str(data.department_id)

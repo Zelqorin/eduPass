@@ -437,6 +437,26 @@ def create_academic_year(
     data: AcademicYearCreate,
     admin: dict = Depends(require_roles("admin")),
 ):
+    requested_sections = data.sections or []
+
+    # Validate referenced departments exist before creating the academic year.
+    if requested_sections:
+        unique_dept_ids = list({str(s.department_id) for s in requested_sections})
+        existing_depts = (
+            admin_supabase.table("departments")
+            .select("id")
+            .in_("id", unique_dept_ids)
+            .execute()
+            .data
+            or []
+        )
+        found_dept_ids = {row["id"] for row in existing_depts}
+        if len(found_dept_ids) != len(unique_dept_ids):
+            raise HTTPException(
+                404,
+                "One or more selected departments were not found",
+            )
+
     try:
         result = (
             admin_supabase.table("academic_years")
@@ -457,7 +477,62 @@ def create_academic_year(
 
     if not result.data:
         raise HTTPException(500, "Failed to create academic year")
-    return _enrich_academic_years([result.data[0]])[0]
+
+    created_year = result.data[0]
+
+    if requested_sections:
+        section_rows = [
+            {
+                "department_id": str(section.department_id),
+                "academic_year_id": created_year["id"],
+                "name": section.name.upper(),
+            }
+            for section in requested_sections
+        ]
+        try:
+            section_result = (
+                admin_supabase.table("sections")
+                .insert(section_rows)
+                .execute()
+            )
+            if not section_result.data or len(section_result.data) != len(section_rows):
+                raise HTTPException(500, "Failed to create sections for academic year")
+        except HTTPException:
+            try:
+                admin_supabase.table("academic_years").delete().eq(
+                    "id", created_year["id"]
+                ).execute()
+            except Exception:
+                pass
+            raise
+        except APIError as error:
+            try:
+                admin_supabase.table("academic_years").delete().eq(
+                    "id", created_year["id"]
+                ).execute()
+            except Exception:
+                pass
+            if error.code == "23505":
+                raise HTTPException(
+                    409,
+                    "Duplicate section name for the selected department and academic year",
+                )
+            if error.code == "23503":
+                raise HTTPException(
+                    404,
+                    "One or more selected departments were not found",
+                )
+            raise
+        except Exception:
+            try:
+                admin_supabase.table("academic_years").delete().eq(
+                    "id", created_year["id"]
+                ).execute()
+            except Exception:
+                pass
+            raise
+
+    return _enrich_academic_years([created_year])[0]
 
 
 @router.put("/academic-years/{year_id}")
