@@ -72,9 +72,12 @@ def root():
 
 @app.get("/health")
 def health_check():
+    db_status = "connected"
     try:
         admin_supabase.table("departments").select("id").limit(1).execute()
-        return {"status": "healthy", "database": "connected"}
     except Exception as e:
         print("SUPABASE ERROR:", repr(e))
-        raise HTTPException(status_code=503, detail="Database connection failed")
+        db_status = "disconnected"
+    
+    return {"status": "ok", "database": db_status}
+
