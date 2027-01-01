@@ -1,4 +1,9 @@
 import type { ApiErrorShape } from "@/types/api";
+import {
+  beginServerRequest,
+  endServerRequest,
+  SERVER_REQUEST_TIMEOUT_MS,
+} from "@/lib/server-wakeup";
 
 const RAW_BASE_URL =
   import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000/api/v1";
@@ -82,7 +87,13 @@ export async function apiRequest<T>(
   path: string,
   options: RequestOptions = {}
 ): Promise<T> {
-  const { body, skipAuth = false, headers: customHeaders, ...rest } = options;
+  const {
+    body,
+    skipAuth = false,
+    headers: customHeaders,
+    signal: externalSignal,
+    ...rest
+  } = options;
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
   const url = `${API_BASE_URL}${normalizedPath}`;
 
@@ -97,20 +108,51 @@ export async function apiRequest<T>(
     }
   }
 
+  const controller = new AbortController();
+  let didTimeout = false;
+  const onExternalAbort = () => controller.abort();
+
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+  }
+
+  const timeoutId = setTimeout(() => {
+    didTimeout = true;
+    controller.abort();
+  }, SERVER_REQUEST_TIMEOUT_MS);
+
+  beginServerRequest();
   let response: Response;
   try {
     response = await fetch(url, {
       ...rest,
       headers,
+      signal: controller.signal,
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch (err) {
+    if (didTimeout) {
+      throw new ApiError(
+        "The request timed out while waiting for the EduPass backend to wake up. Please try again.",
+        0
+      );
+    }
     const detail =
       err instanceof Error && err.message ? err.message : "Network error";
     throw new ApiError(
       `Unable to reach the EduPass backend at ${API_BASE_URL}. (${detail})`,
       0
     );
+  } finally {
+    clearTimeout(timeoutId);
+    if (externalSignal) {
+      externalSignal.removeEventListener("abort", onExternalAbort);
+    }
+    endServerRequest();
   }
 
   const contentType = response.headers.get("content-type") ?? "";

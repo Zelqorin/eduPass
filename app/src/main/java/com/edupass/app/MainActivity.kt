@@ -23,6 +23,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -30,11 +31,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import com.edupass.app.ui.components.LocalUnreadNotificationCount
+import com.edupass.app.ui.components.ServerWakeupDialog
 import com.edupass.app.data.auth.PersistedSession
 import com.edupass.app.data.auth.SessionManager
 import com.edupass.app.data.auth.SessionRestoreResult
 import com.edupass.app.data.fcm.FcmTokenManager
 import com.edupass.app.data.remote.ApiClient
+import com.edupass.app.data.remote.ServerWakeupManager
 import com.edupass.app.data.remote.dto.ActivePassDto
 import com.edupass.app.data.remote.dto.CrRequestDto
 import com.edupass.app.data.remote.dto.CrSectionSummaryDto
@@ -1950,9 +1953,14 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                val isServerWakingUp by ServerWakeupManager.isServerWakingUp.collectAsState()
+
                 CompositionLocalProvider(
                     LocalUnreadNotificationCount provides unreadNotificationCount
                 ) {
+                if (isServerWakingUp) {
+                    ServerWakeupDialog()
+                }
                 when (currentScreen) {
 
                     // -----------------------------------------

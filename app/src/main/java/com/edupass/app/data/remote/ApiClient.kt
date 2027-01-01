@@ -4,15 +4,27 @@ import com.edupass.app.BuildConfig
 import com.edupass.app.data.auth.SessionManager
 import kotlinx.coroutines.runBlocking
 import okhttp3.Authenticator
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import okhttp3.Response
 import okhttp3.Route
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
+import java.util.concurrent.TimeUnit
 
 object ApiClient {
+
+    private const val TIMEOUT_SECONDS = 75L
+
+    private val wakeupInterceptor = Interceptor { chain ->
+        ServerWakeupManager.onRequestStarted()
+        try {
+            chain.proceed(chain.request())
+        } finally {
+            ServerWakeupManager.onRequestFinished()
+        }
+    }
 
     @Volatile
     private var sessionManager: SessionManager? = null
@@ -67,12 +79,20 @@ object ApiClient {
     // (`/auth/login`, `/auth/refresh`) to prevent circular locking.
     private val authOkHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            .connectTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .readTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .writeTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .addInterceptor(wakeupInterceptor)
             .addInterceptor(loggingInterceptor)
             .build()
     }
 
     private val okHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            .connectTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .readTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .writeTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .addInterceptor(wakeupInterceptor)
             .addInterceptor(loggingInterceptor)
             .authenticator(tokenRefreshAuthenticator)
             .build()

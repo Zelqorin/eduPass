@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { Toaster } from "sonner";
+import { ServerWakeupBanner } from "@/components/ServerWakeupBanner";
 import { NAV_ITEMS } from "@/config/navigation";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import { AppShell } from "@/components/layout/AppShell";
@@ -123,6 +124,7 @@ export function App() {
         </Routes>
       </Suspense>
 
+      <ServerWakeupBanner />
       <Toaster position="top-right" richColors closeButton />
     </>
   );
