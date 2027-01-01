@@ -1305,3 +1305,14 @@ private object SnackbarIcons {
         lineTo(12f, 18.6f)
     }.build()
 }
+
+/**
+ * Returns a time-of-day greeting based on the device's local hour (0..23).
+ * Uses "Greetings" at night instead of "Good night".
+ */
+fun timeBasedGreeting(hour: Int = java.time.LocalTime.now().hour): String = when (hour) {
+    in 5..11 -> "Good morning"
+    in 12..16 -> "Good afternoon"
+    in 17..20 -> "Good evening"
+    else -> "Greetings"
+}

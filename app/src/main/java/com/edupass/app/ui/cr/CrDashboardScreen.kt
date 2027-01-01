@@ -38,6 +38,7 @@ import com.edupass.app.ui.shared.CrAssignmentStore
 import com.edupass.app.ui.shared.CrPermissionRecord
 import com.edupass.app.ui.shared.CrPermissionStatus
 import com.edupass.app.ui.components.EduPassTopHeader
+import com.edupass.app.ui.components.timeBasedGreeting
 import com.edupass.app.ui.theme.EduPassTheme
 
 /**
@@ -118,7 +119,7 @@ fun CrDashboardScreen(
             }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Good morning, $crFirstName",
+                text = "${timeBasedGreeting()}, $crFirstName",
                 color = CrColors.Navy,
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Bold,

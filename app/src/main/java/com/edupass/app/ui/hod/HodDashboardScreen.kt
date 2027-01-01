@@ -40,6 +40,7 @@ import com.edupass.app.ui.components.EduPassCard
 import com.edupass.app.ui.components.EduPassEmptyState
 import com.edupass.app.ui.components.EduPassErrorState
 import com.edupass.app.ui.components.EduPassLoadingState
+import com.edupass.app.ui.components.timeBasedGreeting
 import com.edupass.app.ui.faculty.FacultyBadge
 import com.edupass.app.ui.hod.resolveHodDepartmentName
 import com.edupass.app.ui.faculty.FacultyColors
@@ -248,7 +249,7 @@ private fun HodWorkspaceHero(
         Spacer(modifier = Modifier.height(12.dp))
 
         Text(
-            text = "Good morning, $hodName",
+            text = "${timeBasedGreeting()}, $hodName",
             color = Color.White,
             fontSize = 24.sp,
             lineHeight = 30.sp,

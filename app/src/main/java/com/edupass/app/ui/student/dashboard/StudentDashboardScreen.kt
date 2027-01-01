@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.edupass.app.ui.components.EduPassBottomNavBar
 import com.edupass.app.ui.components.EduPassTopHeader
+import com.edupass.app.ui.components.timeBasedGreeting
 import com.edupass.app.ui.faculty.FacultyColors
 import com.edupass.app.ui.theme.EduPassBlue
 import com.edupass.app.ui.theme.EduPassCardBorder
@@ -210,11 +211,14 @@ fun StudentDashboardScreen(
             }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Good morning, $studentName",
+                text = "${timeBasedGreeting()}, $studentName",
                 color = EduPassNavy,
-                fontSize = 28.sp,
+                fontSize = 26.sp,
+                lineHeight = 32.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.5).sp
+                letterSpacing = (-0.4).sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(

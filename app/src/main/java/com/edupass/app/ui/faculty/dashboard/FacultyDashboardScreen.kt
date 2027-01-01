@@ -44,6 +44,7 @@ import com.edupass.app.ui.components.EduPassBanner
 import com.edupass.app.ui.components.EduPassBannerTone
 import com.edupass.app.ui.components.EduPassLoadingState
 import com.edupass.app.ui.components.EduPassTopHeader
+import com.edupass.app.ui.components.timeBasedGreeting
 import com.edupass.app.ui.faculty.FacultyBottomNavBar
 import com.edupass.app.ui.faculty.FacultyColors
 import com.edupass.app.ui.faculty.FacultyDimens
@@ -293,7 +294,7 @@ private fun WorkspaceHero(
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = "Good morning, $facultyName",
+            text = "${timeBasedGreeting()}, $facultyName",
             color = Color.White,
             fontSize = 22.sp,
             lineHeight = 27.sp,

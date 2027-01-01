@@ -1836,8 +1836,11 @@ class MainActivity : ComponentActivity() {
                         ?.takeIf { it.isNotBlank() }
                         ?: "Student"
 
-                val studentDisplayName =
-                    studentFullName.substringBefore(" ")
+                val studentDisplayName = studentFullName
+                    .trim()
+                    .substringAfter(" ", missingDelimiterValue = studentFullName.trim())
+                    .trim()
+                    .ifBlank { studentFullName.trim() }
 
                 val studentInitials = studentFullName
                     .split(" ")
