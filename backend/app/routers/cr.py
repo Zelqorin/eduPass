@@ -18,7 +18,7 @@ def get_active_cr_section(user_id: str):
         .execute()
     )
 
-    if not result.data:
+    if not result or not result.data:
         raise HTTPException(403, "You are not currently assigned as a CR")
 
     return result.data["section_id"]
@@ -74,7 +74,7 @@ def cr_status(user: dict = Depends(require_roles("student"))):
         .execute()
     )
 
-    if not assignment.data:
+    if not assignment or not assignment.data:
         return {
             "is_cr": False,
             "section_id": None,
